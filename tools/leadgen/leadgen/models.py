@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -78,6 +78,36 @@ class ScoreResult(BaseModel):
     scored_at: str = ""
 
 
+SizeFit = Literal["right_size", "too_small", "too_big", "unclear"]
+
+
+class DecisionMakerCheck(BaseModel):
+    name: str = ""
+    title: str = ""
+    is_decision_maker: Literal["yes", "no", "unclear"] = "unclear"
+    why: str = ""
+
+
+class Verdict(BaseModel):
+    fit: bool
+    fit_score: int = Field(ge=0, le=100)
+    segment: str = ""
+    why_lead: str = ""
+    rejection_reason: str = ""
+    size_maturity: str = ""
+    business_model: str = ""
+    offerings: str = ""
+    likely_needs: str = ""
+    size_fit: SizeFit = "unclear"
+    decision_maker: DecisionMakerCheck = Field(default_factory=DecisionMakerCheck)
+    resembles_rejection: str = ""
+    prior_contact: str = ""
+
+    def reasons(self) -> dict[str, Any]:
+        """What the CRM shows under "Why the AI picked this" (leads.qualification)."""
+        return self.model_dump(exclude={"fit", "fit_score", "segment", "why_lead"})
+
+
 class Lead(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -87,6 +117,7 @@ class Lead(BaseModel):
     enrichment: Enrichment | None = None
     exclude_reasons: tuple[str, ...] = ()
     score: ScoreResult | None = None
+    verdict: Verdict | None = None  # qualify.py: the fit verdict against the brief
 
     @property
     def key(self) -> str:

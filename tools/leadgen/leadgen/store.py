@@ -21,6 +21,8 @@ PROSPECT_FIELDS = (
     "segment", "city", "state", "website", "score", "score_breakdown", "score_reason",
     "outreach_hook", "signals", "run_id", "scored_at",
 )
+# The qualifier's verdict (qualify.py): refreshed only when this run produced one.
+QUALIFY_FIELDS = ("fit_score", "fit_segment", "why_lead", "qualification")
 # Contact fields a human may correct in the CRM: only filled when currently empty.
 FILL_IF_EMPTY = ("email", "phone", "contact_name", "contact_title")
 _CHUNK = 80
@@ -41,6 +43,7 @@ def insert_payload(row: dict[str, Any], run_id: str | None) -> dict[str, Any]:
 def update_payload(row: dict[str, Any], existing: dict[str, Any], run_id: str | None) -> dict[str, Any]:
     patch = {k: row.get(k) for k in PROSPECT_FIELDS if k != "run_id"}
     patch["run_id"] = run_id
+    patch.update({k: row[k] for k in QUALIFY_FIELDS if row.get(k) is not None})
     for k in FILL_IF_EMPTY:
         if not existing.get(k) and row.get(k):
             patch[k] = row[k]

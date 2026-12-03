@@ -389,7 +389,7 @@ export async function removeDraftPersonAction(campaignId: string, recipientId: s
  * drafts to them again (the Outreach Writer only drafts new leads, and reads a person taken off one
  * of its batches as a no).
  */
-export async function notAFitAction(campaignId: string, recipientId: string): Promise<ActionResult> {
+export async function notAFitAction(campaignId: string, recipientId: string, reason?: string): Promise<ActionResult> {
   const user = await currentCrmUserEmail();
   if (!user) return { ok: false, error: "Sign in again to continue." };
   if (!UUID.test(campaignId) || !UUID.test(recipientId)) return { ok: false, error: "That person isn't on this list." };
@@ -404,7 +404,7 @@ export async function notAFitAction(campaignId: string, recipientId: string): Pr
   if (typeof off === "string") return { ok: false, error: off };
   if (off.leadId) {
     try {
-      await markLeadNotAFit(off.leadId);
+      await markLeadNotAFit(off.leadId, undefined, typeof reason === "string" ? reason : undefined);
       revalidatePath("/admin/leads");
       revalidatePath(`/admin/leads/${off.leadId}`);
     } catch (err) {

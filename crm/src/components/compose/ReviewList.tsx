@@ -456,14 +456,20 @@ function EmailCard({ email, signature, campaignId, demo, selected, onSelect, sav
   }
 
   function takeOff(notAFit: boolean) {
-    const question = notAFit
-      ? `${email.name} is not a fit? They come off this batch and the lead is closed, so nobody writes to them again.`
-      : `Take ${email.name} off the list?`;
-    if (!confirm(question)) return;
+    // Not a fit asks why (optional): lead gen learns from the reasons so it stops picking leads like this.
+    let reason = "";
+    if (notAFit) {
+      const answer = prompt(
+        `${email.name} is not a fit? They come off this batch and the lead is closed, so nobody writes to them again.\n\nWhy? (optional: lead gen learns from this)`,
+        "",
+      );
+      if (answer === null) return;
+      reason = answer;
+    } else if (!confirm(`Take ${email.name} off the list?`)) return;
     setError("");
     if (demo) return setError("Demo: nothing changes.");
     start(async () => {
-      const result = notAFit ? await notAFitAction(campaignId, email.id) : await removeDraftPersonAction(campaignId, email.id);
+      const result = notAFit ? await notAFitAction(campaignId, email.id, reason) : await removeDraftPersonAction(campaignId, email.id);
       if (result.ok) onRemoved();
       else setError(result.error);
     });

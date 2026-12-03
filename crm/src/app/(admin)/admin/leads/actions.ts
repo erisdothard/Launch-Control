@@ -59,9 +59,9 @@ export async function createLeadAction(input: CreateLeadInput, allowDuplicate = 
   return { ok: true, id: lead.id };
 }
 
-export async function markLeadNotAFitAction(id: string) {
+export async function markLeadNotAFitAction(id: string, reason?: string) {
   await requireTeam();
-  await markLeadNotAFit(id);
+  await markLeadNotAFit(id, undefined, typeof reason === "string" ? reason : undefined);
   revalidateLeads(id);
 }
 

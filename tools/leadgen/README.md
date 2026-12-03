@@ -119,6 +119,24 @@ worker run `leadgen/prospector.py` measures usable-rate (`leadgen/metrics.py`), 
 keyword (stored in `system_flags.prospector_overrides`, layered over this config at run start, rolled
 back if the next run doesn't confirm it) and otherwise escalates to `.github/workflows/prospector-review.yml`.
 
+## Brief, qualifying and learning from rejections
+
+- **Brief** (`leadgen/brief.py`): the CRM stores the team's plain-English request on the run
+  (`lead_gen_runs.brief`). Before searching, one Claude call turns it into criteria (reasoning,
+  states, config segments, extra Google Maps keywords run as a "From your brief" segment, size,
+  exclusions, decision-maker titles, proposed segments with a fit score), saved to
+  `lead_gen_runs.criteria`. States or business types picked on the page win over the brief's guess.
+- **Qualifying** (`leadgen/qualify.py`): after scoring, each kept lead is first checked for prior
+  correspondence in the database (`lead_gen_prior_contact()`: send gate, suppression list domain and
+  company entries, other leads at the same company that were contacted, closed or blocked; no model
+  call), then gets one Claude call that returns size/maturity, business model, offerings, likely
+  needs, too big/too small, a decision-maker check, a fit score, a segment and a "why this lead".
+  Rejects carry a plain-English reason. Every judged business goes to `lead_gen_candidates`.
+  Kept leads get `fit_score`, `fit_segment`, `why_lead`, `qualification`. A model failure keeps the
+  lead unjudged. Costs one extra model call per scored lead.
+- **Learning**: the newest leads a person closed as "Not a fit" (with `leads.reject_reason` when they
+  gave one) go into the brief and qualifying prompts as fenced "don't pick leads like these" examples.
+
 ## Ground rules baked in
 
 - Public business data only. Honest User-Agent, robots.txt obeyed, max 1 request/second per site,

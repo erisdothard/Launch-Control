@@ -176,6 +176,11 @@ export interface Prospect {
   signals: Record<string, unknown> | null;
   runId: string | null;
   scoredAt: string | null;
+  /** The qualifier's verdict against the team's brief (tools/leadgen/leadgen/qualify.py). */
+  fitScore?: number | null;
+  fitSegment?: string | null;
+  whyLead?: string | null;
+  qualification?: Record<string, unknown> | null;
 }
 
 // The literal `source` value the lead-gen pipeline (tools/leadgen/store.py) writes on

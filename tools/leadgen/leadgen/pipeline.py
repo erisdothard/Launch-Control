@@ -11,7 +11,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
-from leadgen import overrides
+from leadgen import overrides, qualify
 from leadgen.config import Config, supabase_env
 from leadgen.dedupe import dedupe, drop_blocked, drop_known, keys_of
 from leadgen.discover import champcar, directories, gmaps
@@ -50,6 +50,9 @@ class RunOptions:
     refresh_existing: bool = False
     seed: str | None = None
     require: list[str] | None = None  # contact fields a kept lead must have: "email", "phone"
+    # The run's brief as brief.Criteria.model_dump(), when the team wrote one (brief.apply sets it).
+    criteria: dict[str, Any] | None = None
+    qualify: bool = True  # the fit verdict after scoring (qualify.py); needs a model key
 
 
 class RunCancelled(Exception):
@@ -106,6 +109,53 @@ async def score_all(cfg: Config, leads: list[Lead], rescore: bool) -> tuple[list
         updated = with_reasons(updated, factor_reasons(updated, cfg.filters))
         out.append(updated)
     return out, scorer.stats
+
+
+# How many leads are qualified at once (each is one blocking model call, run in a thread).
+QUALIFY_CONCURRENCY = 4
+
+
+async def qualify_all(qualifier: qualify.Qualifier | None, leads: list[Lead], store: Store | None,
+                      include_crm: bool, check_prior: bool = True) -> list[Lead]:
+    """Prior correspondence first (database, no model call), then the fit verdict. A rejected lead
+    carries its plain-English reason as an exclude reason ('prior:...' or 'fit:...')."""
+    sem = asyncio.Semaphore(QUALIFY_CONCURRENCY)
+
+    async def one(lead: Lead) -> Lead:
+        if store is not None and check_prior:
+            try:
+                prior = await asyncio.to_thread(qualify.prior_contact, store, lead, include_crm)
+            except Exception as exc:
+                log.warning("prior-contact check failed for %s: %s", lead.key, str(exc)[:160])
+                prior = None
+            if prior:
+                v = qualify.prior_contact_verdict(prior)
+                return with_reasons(lead.model_copy(update={"verdict": v}), [f"prior:{v.rejection_reason}"])
+        if qualifier is None:
+            return lead
+        async with sem:
+            v = await asyncio.to_thread(qualifier.qualify, lead)
+        if v is None:
+            return lead
+        updated = lead.model_copy(update={"verdict": v})
+        return updated if v.fit else with_reasons(updated, [f"fit:{v.rejection_reason}"])
+
+    return list(await asyncio.gather(*(one(lead) for lead in leads)))
+
+
+def _report_counts(store: Store | None, run_id: str | None, counts: dict[str, int]) -> None:
+    """Live numbers for the Lead Gen page while the run is still going (finish_run writes the final ones)."""
+    if store is None or run_id is None:
+        return
+    try:
+        store._req("PATCH", "lead_gen_runs", params={"id": f"eq.{run_id}"}, prefer="return=minimal", json=counts)
+    except Exception as exc:
+        log.warning("live counts not saved: %s", str(exc)[:160])
+
+
+def make_asker() -> qualify.Asker | None:
+    """The qualifier's model; tests replace this."""
+    return qualify.default_asker()
 
 
 def _reason_key(reason: str) -> str:
@@ -187,6 +237,7 @@ async def _run(cfg: Config, opts: RunOptions, today: date, out_root: Path, summa
     if opts.limit is not None:
         candidates = candidates[: opts.limit]
     log.info("found %d unique, %d pre-excluded, enriching %d", len(leads), len(excluded), len(candidates))
+    _report_counts(store, run_id, {"found": c["found"]})
     progress("reading websites")
 
     enriched = await enrich_all(cfg, candidates, today)
@@ -198,12 +249,31 @@ async def _run(cfg: Config, opts: RunOptions, today: date, out_root: Path, summa
     # Blind leads (no readable site) skip Claude: they are kept for the call list, unscored.
     to_score = [lead for lead in enriched if not lead.excluded and not is_blind(lead)]
     c["call_list"] = sum(1 for lead in enriched if not lead.excluded and is_blind(lead))
+    _report_counts(store, run_id, {"enriched": c["enriched"]})
     progress("scoring")
     if not opts.no_score and to_score:
         scored, stats = await score_all(cfg, to_score, opts.rescore)
         c.update({f"score_{k}": v for k, v in stats.items()})
         by_key = {lead.key: lead for lead in scored}
         enriched = [by_key.get(lead.key, lead) for lead in enriched]
+
+    # Qualifying: prior correspondence and the fit verdict, on every scored lead still in.
+    to_qualify = [lead for lead in enriched if not lead.excluded and lead.score]
+    if to_qualify:
+        progress("qualifying")
+        asker = make_asker() if opts.qualify and not opts.no_score else None
+        qualifier = None
+        if asker is not None:
+            rejections = qualify.human_rejections(store) if store else []
+            qualifier = qualify.Qualifier(asker, opts.criteria, rejections, cfg.segment_labels)
+        check_prior = (opts.criteria or {}).get("exclude_prior_contacts", True) is not False
+        judged = await qualify_all(qualifier, to_qualify, store, include_crm=not opts.refresh_existing,
+                                   check_prior=check_prior)
+        by_key = {lead.key: lead for lead in judged}
+        enriched = [by_key.get(lead.key, lead) for lead in enriched]
+        if qualifier:
+            c.update({f"qualify_{k}": v for k, v in qualifier.stats.items()})
+        c["prior_contact"] = sum(1 for lead in judged if lead.verdict and lead.verdict.prior_contact)
 
     final = enriched + excluded
     kept = [lead for lead in final if not lead.excluded]
@@ -227,4 +297,20 @@ async def _run(cfg: Config, opts: RunOptions, today: date, out_root: Path, summa
         progress("saving")
         kept_rows = [{k: v for k, v in r.items() if k != "excluded"} for r in rows if not r["excluded"]]
         summary.store_counts = store.upsert_leads(kept_rows, run_id)
+        _save_candidates(store, final, run_id)
     return summary
+
+
+def _save_candidates(store: Store, final: list[Lead], run_id: str | None) -> None:
+    """Every business this run judged, kept or rejected, with why (lead_gen_candidates). Kept ones
+    link to their lead. A failure here is logged: the leads are already saved."""
+    try:
+        rows = [qualify.candidate_row(lead, run_id, lead.verdict) for lead in final]
+        kept = [r["domain"] for r in rows if r["verdict"] == "qualified" and r["domain"]]
+        ids = store.existing("domain", kept) if kept else {}
+        for r in rows:
+            match = ids.get(r["domain"] or "") if r["verdict"] == "qualified" else None
+            r["lead_id"] = match["id"] if match else None
+        qualify.save_candidates(store, rows)
+    except Exception as exc:
+        log.warning("candidates not saved for run %s: %s", run_id, str(exc)[:200])

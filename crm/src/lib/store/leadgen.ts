@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getStoreClient, type StoreClient } from "./db";
 import type { Json } from "@/lib/supabase/types";
 import { AUTOMATED_LEAD_SOURCE, type LeadGenParams, type LeadGenRun } from "./types";
@@ -77,11 +78,17 @@ export async function getFacets(client?: StoreClient): Promise<LeadGenFacets> {
 
 // The database allows one queued-or-running run at a time (unique partial index); a second
 // request fails with 23505 and is reported as "already running".
-export async function queueRun(params: LeadGenParams, requestedBy: string, client?: StoreClient): Promise<LeadGenRun> {
+// `brief` is the team's plain-English request; the worker reads it before searching (tools/leadgen/leadgen/brief.py).
+export async function queueRun(params: LeadGenParams, requestedBy: string, client?: StoreClient, brief?: string): Promise<LeadGenRun> {
   const supabase = await getStoreClient(client);
-  const { data, error } = await supabase
+  const row: Record<string, unknown> = { status: "queued", params: params as Json, requested_by: requestedBy };
+  if (brief) row.brief = brief;
+  // lead_gen_runs.brief isn't in the generated Database type yet (migration 20261204000003).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const untyped = supabase as unknown as SupabaseClient<any, any, any>;
+  const { data, error } = await untyped
     .from("lead_gen_runs")
-    .insert({ status: "queued", params: params as Json, requested_by: requestedBy })
+    .insert(row)
     .select(RUN_COLUMNS)
     .single();
 

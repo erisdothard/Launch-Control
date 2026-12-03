@@ -32,6 +32,7 @@ from typing import Any
 from leadgen import (
     agent_log,
     automation,
+    brief,
     campaigns,
     deliverability,
     mission_control,
@@ -40,6 +41,7 @@ from leadgen import (
     outreach_writer,
     pit_report,
     prospector,
+    qualify,
     strategist,
 )
 from leadgen.config import Config, supabase_env
@@ -111,8 +113,17 @@ def process_one(cfg: Config, store: Store) -> bool:
     run_id = str(job["id"])
     opts = options_from_params(job.get("params") or {}, cfg)
     log.info("claimed run %s: %s", run_id, opts)
+    progress = _progress(store, run_id)
+    run_cfg = cfg
     try:
-        summary = asyncio.run(run(cfg, opts, run_id=run_id, progress=_progress(store, run_id)))
+        text = job.get("brief")
+        if isinstance(text, str) and text.strip():
+            # The team's plain-English brief: read it before searching (brief.py).
+            progress("reading the brief")
+            criteria = brief.interpret(text, cfg, qualify.default_asker(), qualify.human_rejections(store))
+            run_agent("brief-save", lambda: brief.save(store, run_id, criteria))
+            run_cfg, opts = brief.apply(cfg, opts, criteria)
+        summary = asyncio.run(run(run_cfg, opts, run_id=run_id, progress=progress))
         log.info("run %s done: %s", run_id, summary.counts)
         run_agent("prospector", lambda: prospector.after_run(store, run_id))
     except RunCancelled:

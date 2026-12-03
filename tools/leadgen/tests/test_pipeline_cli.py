@@ -67,6 +67,8 @@ class FakeScorer:
 def patched(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(pipeline, "Crawler", FakeCrawler)
     monkeypatch.setattr(pipeline, "Scorer", FakeScorer)
+    # Never a real model call from a test: no qualifier unless a test supplies one.
+    monkeypatch.setattr(pipeline, "make_asker", lambda: None)
 
 
 async def test_pipeline_dry_run_with_seed(cfg: Config, tmp_path: Path, patched: None) -> None:
