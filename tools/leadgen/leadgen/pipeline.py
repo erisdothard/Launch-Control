@@ -143,6 +143,16 @@ async def qualify_all(qualifier: qualify.Qualifier | None, leads: list[Lead], st
     return list(await asyncio.gather(*(one(lead) for lead in leads)))
 
 
+def _report_counts(store: Store | None, run_id: str | None, counts: dict[str, int]) -> None:
+    """Live numbers for the Lead Gen page while the run is still going (finish_run writes the final ones)."""
+    if store is None or run_id is None:
+        return
+    try:
+        store._req("PATCH", "lead_gen_runs", params={"id": f"eq.{run_id}"}, prefer="return=minimal", json=counts)
+    except Exception as exc:
+        log.warning("live counts not saved: %s", str(exc)[:160])
+
+
 def make_asker() -> qualify.Asker | None:
     """The qualifier's model; tests replace this."""
     return qualify.default_asker()
@@ -227,6 +237,7 @@ async def _run(cfg: Config, opts: RunOptions, today: date, out_root: Path, summa
     if opts.limit is not None:
         candidates = candidates[: opts.limit]
     log.info("found %d unique, %d pre-excluded, enriching %d", len(leads), len(excluded), len(candidates))
+    _report_counts(store, run_id, {"found": c["found"]})
     progress("reading websites")
 
     enriched = await enrich_all(cfg, candidates, today)
@@ -238,6 +249,7 @@ async def _run(cfg: Config, opts: RunOptions, today: date, out_root: Path, summa
     # Blind leads (no readable site) skip Claude: they are kept for the call list, unscored.
     to_score = [lead for lead in enriched if not lead.excluded and not is_blind(lead)]
     c["call_list"] = sum(1 for lead in enriched if not lead.excluded and is_blind(lead))
+    _report_counts(store, run_id, {"enriched": c["enriched"]})
     progress("scoring")
     if not opts.no_score and to_score:
         scored, stats = await score_all(cfg, to_score, opts.rescore)
