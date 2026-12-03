@@ -531,7 +531,7 @@ export async function sendApprovedAction(
     const c = await getCampaign(campaignId);
     if (!c || c.status !== "draft") return { ok: false, error: "This one was already sent or deleted. Reload the page." };
     const account = await activeAccount(c.accountId ?? "");
-    if (!account) return { ok: false, error: `${c.fromAddress ?? "The sending address"} needs reconnecting in Settings first.` };
+    if (!account) return { ok: false, error: c.accountId ? `${c.fromAddress ?? "The sending address"} needs reconnecting in Settings first.` : "Pick the address it's sent from first: Change settings and follow-ups." };
     const pending = c.recipients.filter((r) => r.status === "pending");
     if (pending.length === 0) return { ok: false, error: "Nobody is on the list." };
 

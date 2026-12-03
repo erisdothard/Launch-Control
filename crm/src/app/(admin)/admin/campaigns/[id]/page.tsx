@@ -31,6 +31,7 @@ function lede(c: CampaignDetail): string {
     case "draft":
       return "Not sent yet. Finish it when you're ready; the list is checked again before it goes.";
     case "scheduled":
+      if (n.pending === 0) return "Nobody is left to send to: everyone queued was taken off. Duplicate it to start again.";
       return `Goes to ${audience} ${audience === 1 ? "person" : "people"} ${c.scheduledAt ? formatTeamTime(c.scheduledAt) : "within a minute"}. Pause or cancel any time before then.`;
     case "sending":
       return `${n.sent} of ${audience} sent so far, ${c.dailyLimit} a weekday during business hours. ${n.pending ? `${n.pending} still to go, ${sendDays(n.pending, c.dailyLimit)}.` : "Finishing up."}`;

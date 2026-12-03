@@ -340,8 +340,7 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
               <>
                 <span className="text-[16px] text-[var(--color-text)]">
                   {sendConfirmText({ approved: approved.length, held, dailyLimit: limit, start: startWords })}
-                  {fromAddress ? ` From ${fromAddress}` : ""}
-                  {signature ? ", with your signature." : ", without a signature."}
+                  {` ${fromAddress ? `Sent from ${fromAddress}` : "Sent"} ${signature ? "with your signature." : "without a signature."}`}
                 </span>
                 <ReminderSelect value={reminder} onChange={setReminder} />
                 <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setConfirming(false)}>
