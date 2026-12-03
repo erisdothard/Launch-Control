@@ -46,6 +46,7 @@ export type Database = {
       }
       automation_settings: {
         Row: {
+          agent_batches_per_day: number
           after_last_follow_up: string
           auto_send_follow_ups: boolean
           cold_after_days: number
@@ -57,6 +58,7 @@ export type Database = {
           writing_style: string
         }
         Insert: {
+          agent_batches_per_day?: number
           after_last_follow_up?: string
           auto_send_follow_ups?: boolean
           cold_after_days?: number
@@ -68,6 +70,7 @@ export type Database = {
           writing_style?: string
         }
         Update: {
+          agent_batches_per_day?: number
           after_last_follow_up?: string
           auto_send_follow_ups?: boolean
           cold_after_days?: number
@@ -135,6 +138,10 @@ export type Database = {
       }
       campaign_recipients: {
         Row: {
+          approved_at: string | null
+          approved_by: string | null
+          redraft_note: string | null
+          redraft_requested_at: string | null
           body_override: string | null
           campaign_id: string
           created_at: string
@@ -152,6 +159,10 @@ export type Database = {
           subject_override: string | null
         }
         Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          redraft_note?: string | null
+          redraft_requested_at?: string | null
           body_override?: string | null
           campaign_id: string
           created_at?: string
@@ -169,6 +180,10 @@ export type Database = {
           subject_override?: string | null
         }
         Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          redraft_note?: string | null
+          redraft_requested_at?: string | null
           body_override?: string | null
           campaign_id?: string
           created_at?: string
@@ -859,6 +874,42 @@ export type Database = {
           },
         ]
       }
+      suppression_list: {
+        Row: {
+          category: string
+          created_at: string
+          created_by: string | null
+          id: string
+          kind: string
+          label: string
+          note: string
+          source: string
+          value: string
+        }
+        Insert: {
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind: string
+          label?: string
+          note?: string
+          source?: string
+          value: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          kind?: string
+          label?: string
+          note?: string
+          source?: string
+          value?: string
+        }
+        Relationships: []
+      }
       tasks: {
         Row: {
           created_at: string
@@ -1014,6 +1065,14 @@ export type Database = {
           p_refresh_token: string
         }
         Returns: string
+      }
+      send_block_reason: {
+        Args: { p_cold?: boolean; p_emails: string[]; p_lead_id?: string }
+        Returns: {
+          category: string
+          email: string
+          reason: string
+        }[]
       }
       team_today: { Args: never; Returns: string }
     }
