@@ -1,4 +1,5 @@
 import { getStoreClient, type StoreClient } from "./db";
+import { saveRejectReason } from "./leadgenPipeline";
 import type { Database } from "@/lib/supabase/types";
 import type { ContactFilterKey } from "@/lib/leads/contactFilter";
 import { logActivity } from "./activity";
@@ -47,6 +48,10 @@ interface LeadRow {
   call_list?: unknown;
   run_id: string | null;
   scored_at: string | null;
+  fit_score?: number | null;
+  fit_segment?: string | null;
+  why_lead?: string | null;
+  qualification?: unknown;
 }
 
 // What a list of leads needs. The scorer's working (score_breakdown, signals, score_reason,
@@ -90,6 +95,10 @@ function rowToProspect(row: LeadRow): Prospect | null {
     signals: isRecord(row.signals) ? row.signals : null,
     runId: row.run_id,
     scoredAt: row.scored_at,
+    fitScore: row.fit_score ?? null,
+    fitSegment: row.fit_segment ?? null,
+    whyLead: row.why_lead ?? null,
+    qualification: isRecord(row.qualification) ? row.qualification : null,
   };
 }
 
@@ -451,8 +460,16 @@ export async function logOutsideContact(id: string, input: OutsideContactInput, 
 }
 
 // The one status a person sets: a judgment call no event can make. Stops follow-ups too.
-export async function markLeadNotAFit(id: string, client?: StoreClient): Promise<Lead | null> {
-  return updateLead(id, { status: "lost", statusReason: "Not a fit", awaiting: null, followUpOn: null, nextAction: "" }, client);
+/**
+ * Close a lead as "Not a fit". `reason` is the person's optional why ("too big", "sells parts, no
+ * bookings"): saved in leads.reject_reason, and lead gen shows the recent ones to its qualifier as
+ * leads not to pick again (tools/leadgen/leadgen/qualify.py).
+ */
+export async function markLeadNotAFit(id: string, client?: StoreClient, reason?: string): Promise<Lead | null> {
+  const supabase = await getStoreClient(client);
+  const lead = await updateLead(id, { status: "lost", statusReason: "Not a fit", awaiting: null, followUpOn: null, nextAction: "" }, supabase);
+  if (lead) await saveRejectReason(supabase, id, reason ?? "");
+  return lead;
 }
 
 /** Off the daily chase but not lost: no follow-ups until they write back or someone reopens it. */

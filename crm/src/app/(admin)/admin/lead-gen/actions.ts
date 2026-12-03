@@ -6,8 +6,8 @@ import { cancelRun, queueRun } from "@/lib/store/leadgen";
 import { LEADGEN_REQUIRE, LEADGEN_SEGMENTS, LEADGEN_SIZES, LEADGEN_STATES, type LeadGenRequireKey } from "@/lib/leadgen/catalog";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
-export async function markProspectNotAFitAction(id: string) {
-  await markLeadNotAFit(id);
+export async function markProspectNotAFitAction(id: string, reason?: string) {
+  await markLeadNotAFit(id, undefined, typeof reason === "string" ? reason : undefined);
   revalidatePath("/admin/lead-gen");
   revalidatePath("/admin/leads");
   revalidatePath(`/admin/leads/${id}`);
@@ -34,7 +34,11 @@ export interface FindLeadsInput {
   segments: string[];
   size: string;
   require: string[];
+  /** What to find, in plain English. The worker turns it into search and qualification criteria. */
+  brief?: string;
 }
+
+const MAX_BRIEF = 4000;
 
 export type FindLeadsResult = { ok: true } | { ok: false; error: string };
 
@@ -52,6 +56,9 @@ export async function findLeadsAction(input: FindLeadsInput): Promise<FindLeadsR
     REQUIRE_SET.has(r),
   );
 
+  const brief = typeof input.brief === "string" ? input.brief.trim() : "";
+  if (brief.length > MAX_BRIEF) return { ok: false, error: `Keep the brief under ${MAX_BRIEF} characters.` };
+
   const supabase = await createServerSupabaseClient();
   const {
     data: { user },
@@ -68,6 +75,8 @@ export async function findLeadsAction(input: FindLeadsInput): Promise<FindLeadsR
         ...(require.length ? { require } : {}),
       },
       user.email,
+      undefined,
+      brief || undefined,
     );
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Could not start the search." };

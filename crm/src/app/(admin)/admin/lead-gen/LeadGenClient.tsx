@@ -91,8 +91,63 @@ function ScoreFigure({ score }: { score: number | null }) {
   );
 }
 
-function ProspectRow({ lead, onNotAFit, onBlock, pending }: { lead: Lead; onNotAFit: () => void; onBlock: () => void; pending: boolean }) {
+// Quick answers for "why not a fit": the words lead gen's qualifier will read back.
+const REJECT_REASONS = ["Too big / already established", "Too small to benefit", "Wrong kind of business", "Contact isn't a decision-maker", "We already know them"];
+
+const DM_WORDS: Record<string, string> = { yes: "Decision-maker", no: "Not a decision-maker", unclear: "Decision-maker unclear" };
+const SIZE_WORDS: Record<string, string> = { right_size: "Right size", too_small: "Too small", too_big: "Too established", unclear: "Size unclear" };
+
+function text(v: unknown): string {
+  return typeof v === "string" ? v.trim() : "";
+}
+
+// The qualifier's reasons (leads.qualification), as Max listed them.
+function WhyThisLead({ lead }: { lead: Lead }) {
+  const p = lead.prospect;
+  const q = p?.qualification;
+  if (!p?.whyLead && !q) return null;
+  const dm = q && typeof q.decision_maker === "object" && q.decision_maker !== null ? (q.decision_maker as Record<string, unknown>) : null;
+  const rows = [
+    { label: "Size and maturity", value: text(q?.size_maturity), tag: SIZE_WORDS[text(q?.size_fit)] },
+    { label: "Business model", value: text(q?.business_model) },
+    { label: "Sells", value: text(q?.offerings) },
+    { label: "Likely need", value: text(q?.likely_needs) },
+    {
+      label: "Contact",
+      value: [text(dm?.name), text(dm?.title)].filter(Boolean).join(", ") + (text(dm?.why) ? ` (${text(dm?.why)})` : ""),
+      tag: DM_WORDS[text(dm?.is_decision_maker)],
+    },
+    { label: "Past contact", value: text(q?.prior_contact) || (q ? "None found" : "") },
+    { label: "Looks like a lead you rejected", value: text(q?.resembles_rejection) },
+  ].filter((r) => r.value || r.tag);
+  return (
+    <div className="well px-5 py-4">
+      <p className="text-sm text-[var(--color-text-dim)]">
+        Why the AI picked this{p.fitScore != null ? ` · fit ${p.fitScore}` : ""}
+        {p.fitSegment ? ` · ${p.fitSegment}` : ""}
+      </p>
+      {p.whyLead && <p className="mt-1 text-base leading-relaxed text-[var(--color-text)]">{p.whyLead}</p>}
+      {rows.length > 0 && (
+        <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+          {rows.map((r) => (
+            <div key={r.label}>
+              <dt className="text-[var(--color-text-dim)]">
+                {r.label}
+                {r.tag && <span className="ml-2 text-[var(--color-steel)]">{r.tag}</span>}
+              </dt>
+              {r.value && <dd className="text-[var(--color-text-muted)]">{r.value}</dd>}
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  );
+}
+
+function ProspectRow({ lead, onNotAFit, onBlock, pending }: { lead: Lead; onNotAFit: (reason: string) => void; onBlock: () => void; pending: boolean }) {
   const [open, setOpen] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState("");
   const p = lead.prospect;
   const location = [p?.city, p?.state].filter(Boolean).join(", ");
   const website = safeHref(p?.website ?? null);
@@ -114,7 +169,15 @@ function ProspectRow({ lead, onNotAFit, onBlock, pending }: { lead: Lead; onNotA
           <p className="mt-0.5 truncate text-sm text-[var(--color-text-dim)]">
             {[p?.segment, location].filter(Boolean).join(" · ") || "Unclassified"}
           </p>
-          {p?.scoreReason && <p className="mt-2 line-clamp-2 text-[15px] leading-relaxed text-[var(--color-text-muted)]">{p.scoreReason}</p>}
+          {p?.fitScore != null && (
+            <p className="mt-1 text-sm text-[var(--color-steel)] tabular">
+              Fit {p.fitScore}
+              {p.fitSegment ? ` · ${p.fitSegment}` : ""}
+            </p>
+          )}
+          {(p?.whyLead || p?.scoreReason) && (
+            <p className="mt-2 line-clamp-2 text-[15px] leading-relaxed text-[var(--color-text-muted)]">{p?.whyLead || p?.scoreReason}</p>
+          )}
           <span className="mt-2.5 flex items-center justify-between sm:hidden">
             <StatusBadge status={lead.status} />
             <span className="text-sm text-[var(--color-text-dim)]">{open ? "Hide details" : "Details"}</span>
@@ -160,6 +223,8 @@ function ProspectRow({ lead, onNotAFit, onBlock, pending }: { lead: Lead; onNotA
             </div>
           </div>
 
+          <WhyThisLead lead={lead} />
+
           {p?.outreachHook && (
             <div className="well px-5 py-4">
               <p className="text-sm text-[var(--color-text-dim)]">Opening angle</p>
@@ -197,13 +262,49 @@ function ProspectRow({ lead, onNotAFit, onBlock, pending }: { lead: Lead; onNotA
             <Link href={`/admin/leads/${lead.id}`} className="btn btn-secondary btn-sm">
               Open lead
             </Link>
-            <button type="button" disabled={pending || lead.status === "lost"} onClick={onNotAFit} className="btn-quiet text-[15px] disabled:opacity-50">
+            <button type="button" disabled={pending || lead.status === "lost"} onClick={() => setRejecting((v) => !v)} aria-expanded={rejecting} className="btn-quiet text-[15px] disabled:opacity-50">
               Not a fit
             </button>
             <button type="button" disabled={pending} onClick={onBlock} title="Never email them and never find them again. Their emails stay." className="btn-quiet text-[15px] disabled:opacity-50">
               Block
             </button>
           </div>
+          {rejecting && lead.status !== "lost" && (
+            <div className="rounded-[var(--radius-sm)] bg-[var(--color-bg-secondary)] px-4 py-4">
+              <label htmlFor={`reject-${lead.id}`} className="text-[15px] text-[var(--color-text)]">
+                Why isn&rsquo;t it a fit? <span className="text-sm text-[var(--color-text-dim)]">Optional. Lead gen learns from this and stops picking leads like it.</span>
+              </label>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {REJECT_REASONS.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    aria-pressed={reason === r}
+                    onClick={() => setReason(r)}
+                    className={`min-h-9 rounded-[var(--radius-sm)] px-3 py-1.5 text-sm ${reason === r ? "bg-[var(--color-steel)] font-medium text-[var(--color-on-accent)]" : "bg-[var(--color-bg-card)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]"}`}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
+              <input
+                id={`reject-${lead.id}`}
+                value={reason}
+                maxLength={500}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Or say it in your words"
+                className="field mt-3"
+              />
+              <div className="mt-3 flex items-center gap-3">
+                <button type="button" disabled={pending} onClick={() => onNotAFit(reason)} className="btn btn-secondary btn-sm">
+                  Close as not a fit
+                </button>
+                <button type="button" onClick={() => setRejecting(false)} className="btn-quiet text-[15px]">
+                  Keep it
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </li>
@@ -215,9 +316,10 @@ interface LeadGenClientProps {
   runs: LeadGenRun[];
   facets: { segments: string[]; states: string[] };
   filters: LeadGenFilters;
+  lastBrief?: string | null;
 }
 
-export default function LeadGenClient({ prospects, runs, facets, filters }: LeadGenClientProps) {
+export default function LeadGenClient({ prospects, runs, facets, filters, lastBrief = null }: LeadGenClientProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -232,8 +334,8 @@ export default function LeadGenClient({ prospects, runs, facets, filters }: Lead
     router.push(`${pathname}?${sp.toString()}`);
   }
 
-  function handleNotAFit(id: string) {
-    change(id, markProspectNotAFitAction);
+  function handleNotAFit(id: string, reason: string) {
+    change(id, (leadId) => markProspectNotAFitAction(leadId, reason));
   }
 
   function change(id: string, action: (id: string) => Promise<void>) {
@@ -258,7 +360,7 @@ export default function LeadGenClient({ prospects, runs, facets, filters }: Lead
 
   return (
     <div>
-      <FindLeadsPanel active={runs.find((r) => r.status === "queued" || r.status === "running") ?? null} startOpen={prospects.length === 0 && !hasFilters} />
+      <FindLeadsPanel active={runs.find((r) => r.status === "queued" || r.status === "running") ?? null} startOpen={prospects.length === 0 && !hasFilters} lastBrief={lastBrief} />
       <RunStrip runs={runs} />
 
       <div className="mb-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -356,7 +458,7 @@ export default function LeadGenClient({ prospects, runs, facets, filters }: Lead
             key={lead.id}
             lead={lead}
             pending={pendingId === lead.id}
-            onNotAFit={() => handleNotAFit(lead.id)}
+            onNotAFit={(reason) => handleNotAFit(lead.id, reason)}
             onBlock={() => change(lead.id, blockProspectAction)}
           />
         ))}

@@ -85,7 +85,13 @@ function ActiveRun({ run }: { run: LeadGenRun }) {
   );
 }
 
-function StartForm() {
+// Max's own example (2026-11-25), shown as the placeholder so the box explains itself.
+const BRIEF_EXAMPLE =
+  "Find 50 independently owned American racing teams that offer arrive-and-drive programs, aren't already hugely established, and could realistically benefit from a better system for generating inquiries and filling seats. Find the owners or founders and exclude everyone I've previously contacted.";
+const MAX_BRIEF = 4000;
+
+function StartForm({ lastBrief }: { lastBrief: string | null }) {
+  const [brief, setBrief] = useState("");
   const [states, setStates] = useState<string[]>([]);
   const [segments, setSegments] = useState<string[]>([]);
   const [size, setSize] = useState<LeadGenSizeKey>("quick");
@@ -96,13 +102,39 @@ function StartForm() {
   function submit() {
     setError(null);
     startTransition(async () => {
-      const result = await findLeadsAction({ states, segments, size, require });
+      const result = await findLeadsAction({ states, segments, size, require, brief });
       if (!result.ok) setError(result.error);
     });
   }
 
   return (
     <div className="space-y-5">
+      <div>
+        <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-2">
+          <label htmlFor="lead-brief" className="text-sm text-[var(--color-text-dim)]">
+            What should it find? Write it like you&rsquo;d brief a person: who, why they&rsquo;d benefit, who to leave out.
+          </label>
+          {lastBrief && !brief && (
+            <button type="button" className="btn-quiet text-sm" disabled={pending} onClick={() => setBrief(lastBrief)}>
+              Use the last brief
+            </button>
+          )}
+        </div>
+        <textarea
+          id="lead-brief"
+          value={brief}
+          maxLength={MAX_BRIEF}
+          disabled={pending}
+          onChange={(e) => setBrief(e.target.value)}
+          placeholder={BRIEF_EXAMPLE}
+          rows={4}
+          className="field min-h-[120px] leading-relaxed [field-sizing:content]"
+        />
+        <p className="mt-1.5 text-sm text-[var(--color-text-dim)]">
+          Optional. The AI turns it into searches and judges every business against it, with a reason for each one it keeps or rejects. The choices below narrow it further.
+        </p>
+      </div>
+
       <fieldset>
         <legend className={legendClass}>
           States <span className="text-[var(--color-text-dim)]">{states.length ? `(${states.length})` : "(all)"}</span>
@@ -201,7 +233,7 @@ function StartForm() {
 }
 
 // Collapsed by default once there are prospects, so the list stays the main thing on the page.
-export default function FindLeadsPanel({ active, startOpen }: { active: LeadGenRun | null; startOpen: boolean }) {
+export default function FindLeadsPanel({ active, startOpen, lastBrief = null }: { active: LeadGenRun | null; startOpen: boolean; lastBrief?: string | null }) {
   const [open, setOpen] = useState(startOpen);
   return (
     <section aria-labelledby="find-leads-heading" className="card relative mb-8 overflow-hidden">
@@ -226,7 +258,7 @@ export default function FindLeadsPanel({ active, startOpen }: { active: LeadGenR
                   Find more leads
                 </h2>
                 <p className="mt-1 text-sm text-[var(--color-text-muted)]">
-                  Pick where to look and what kind of business. The search runs on its own and new leads land in the list below.
+                  Describe who to find in plain English, or pick where to look and what kind of business. The search runs on its own and new leads land in the list below.
                 </p>
               </div>
               <button type="button" aria-expanded={open} aria-controls="find-leads-form" onClick={() => setOpen((v) => !v)} className={`btn shrink-0 ${open ? "btn-secondary" : "btn-primary"}`}>
@@ -235,7 +267,7 @@ export default function FindLeadsPanel({ active, startOpen }: { active: LeadGenR
             </div>
             {open && (
               <div id="find-leads-form" className="mt-6 border-t border-[var(--color-border)] pt-6">
-                <StartForm />
+                <StartForm lastBrief={lastBrief} />
               </div>
             )}
           </>

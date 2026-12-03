@@ -172,6 +172,7 @@ export default function LeadDetailClient({ lead, deal, draft, lastFromThem, acti
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState<"delete" | "not-a-fit" | "quiet" | "block" | null>(null);
   const [dealValue, setDealValue] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const closed = lead.status === "converted" || lead.status === "lost";
 
@@ -188,7 +189,8 @@ export default function LeadDetailClient({ lead, deal, draft, lastFromThem, acti
 
   const handleNotAFit = () =>
     run(async () => {
-      await markLeadNotAFitAction(lead.id);
+      await markLeadNotAFitAction(lead.id, rejectReason);
+      setRejectReason("");
       setConfirm(null);
       router.refresh();
     });
@@ -318,6 +320,17 @@ export default function LeadDetailClient({ lead, deal, draft, lastFromThem, acti
               {confirm === "not-a-fit" && (
                 <div className="w-full">
                   <p className="text-[15px] text-[var(--color-text)]">Close this lead as not a fit? Follow-ups stop.</p>
+                  <label className="mt-3 block text-sm text-[var(--color-text-dim)]" htmlFor="reject-reason">
+                    Why? Optional: lead gen learns from it and stops picking leads like this.
+                  </label>
+                  <input
+                    id="reject-reason"
+                    value={rejectReason}
+                    maxLength={500}
+                    onChange={(e) => setRejectReason(e.target.value)}
+                    placeholder="e.g. too big, already has a sales team"
+                    className="field mt-1.5"
+                  />
                   <div className="mt-3 flex items-center gap-3">
                     <button type="button" onClick={handleNotAFit} disabled={isPending} className="btn btn-secondary btn-sm">
                       Close it

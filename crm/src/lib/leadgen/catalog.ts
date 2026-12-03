@@ -42,8 +42,10 @@ export type LeadGenRequireKey = (typeof LEADGEN_REQUIRE)[number]["key"];
 // Plain-English labels for the worker's stage column.
 export const LEADGEN_STAGE_LABELS: Record<string, string> = {
   starting: "Starting up",
+  "reading the brief": "Reading your brief",
   searching: "Searching Google Maps",
   "reading websites": "Reading their websites",
   scoring: "Scoring each business",
+  qualifying: "Qualifying: does each one fit your brief",
   saving: "Saving to the CRM",
 };
