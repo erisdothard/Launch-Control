@@ -249,5 +249,6 @@ def brief(t: Training, kind: str, context: str = "", max_chars: int = MAX_BRIEF_
         return ""
     return (f"{OPEN}\nThe team's training for {KIND_WORDS.get(kind, 'emails')}. It comes from our own team: follow it. "
             "The examples show tone, shape and substance; never copy their names, facts or details into this email, "
-            "and the rules above still win over an example's wording (greeting, links, length).\n\n"
+            "and the rules above still win over an example's wording (greeting, sign-off, links, length, time or speed "
+            "words).\n\n"
             + "\n\n".join(b.parts) + f"\n{CLOSE}")
