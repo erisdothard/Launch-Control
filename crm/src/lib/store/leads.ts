@@ -2,7 +2,7 @@ import { getStoreClient, type StoreClient } from "./db";
 import type { Database } from "@/lib/supabase/types";
 import type { ContactFilterKey } from "@/lib/leads/contactFilter";
 import { logActivity } from "./activity";
-import { blockCompany } from "./blocked";
+import { blockCompany, suppressBlockedLead, unsuppressBlockedLead } from "./blocked";
 import { createCustomer, type Customer } from "./customers";
 import { createDeal, type Deal } from "./deals";
 import { parseTemperature, temperatureOf, type Temperature } from "@/lib/leads/temperature";
@@ -501,6 +501,9 @@ export async function blockLead(id: string, client?: StoreClient): Promise<Lead 
       .in("campaign_id", drafts.map((c) => c.id));
     if (recipientError) throw recipientError;
   }
+  // The company, its website and the address on the suppression list too, so the send gate stops
+  // email to the business from any record or pasted address (store/blocked.ts).
+  await suppressBlockedLead(lead, supabase);
   return updateLead(
     id,
     { status: lead.status === "converted" ? "converted" : "lost", statusReason: TEAM_BLOCK_REASON, awaiting: null, followUpOn: null, nextAction: "" },
@@ -515,6 +518,8 @@ export async function unblockLead(id: string, client?: StoreClient): Promise<Lea
   if (!lead || !lead.doNotContact || lead.statusReason !== TEAM_BLOCK_REASON) return null;
   const { error } = await supabase.from("leads").update({ do_not_contact: false }).eq("id", id);
   if (error) throw error;
+  // Only the entries the block wrote; anything the team put on the list themselves stays.
+  await unsuppressBlockedLead(lead, supabase);
   if (lead.status === "converted") return updateLead(id, { statusReason: "Unblocked" }, supabase);
   return updateLead(id, { status: lead.lastContactedAt ? "contacted" : "new", statusReason: "Unblocked", nextAction: "", followUpOn: null }, supabase);
 }
