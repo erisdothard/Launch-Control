@@ -84,6 +84,14 @@ const CONVERSATIONS: Record<string, EmailMessage[]> = {
       createdAt: ago(19),
       readAt: null,
       attachments: [{ name: "2026 bookings.xlsx", size: 48_200, type: "application/vnd.ms-excel", providerId: "demo" }],
+      reply: {
+        category: "pricing",
+        aiCategory: "pricing",
+        reason: "Asked for a price for three cars instead of two, live before the March opener.",
+        nextStep: "Send pricing for three cars with a March go-live",
+        followUpOn: null,
+        classifiedBy: "ai",
+      },
     }),
   ],
   "demo-supplier": [
@@ -135,6 +143,7 @@ const THREADS: ThreadSummary[] = [
     unread: 1,
     count: 4,
     hasAttachments: false,
+    replyCategory: "interested",
   },
   {
     key: "demo-dana",
@@ -150,6 +159,7 @@ const THREADS: ThreadSummary[] = [
     unread: 0,
     count: 2,
     hasAttachments: true,
+    replyCategory: "pricing",
   },
   {
     key: "demo-sofia",

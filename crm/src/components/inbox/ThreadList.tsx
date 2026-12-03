@@ -12,6 +12,7 @@ import type { BulkMailOp } from "@/lib/store/messages";
 import { bulkInboxAction } from "@/app/(admin)/admin/inbox/actions";
 import { discardDraftAction } from "@/app/(admin)/admin/drafts/actions";
 import { PaperclipIcon } from "./icons";
+import { ReplyPill } from "./ReplyLabel";
 import { inboxHref } from "./url";
 
 interface ListProps {
@@ -199,6 +200,7 @@ export function ThreadRows({ threads, selected, folder, q, page, demo, hasMore }
                     ) : (
                       <span className="text-[var(--color-text-dim)]">Not a lead</span>
                     )}
+                    <ReplyPill category={t.replyCategory} />
                     {t.hasAttachments && (
                       <span className="inline-flex items-center gap-1 text-[var(--color-text-dim)]" title="Has attachments">
                         <PaperclipIcon size={15} />

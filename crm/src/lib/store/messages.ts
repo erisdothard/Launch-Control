@@ -35,6 +35,20 @@ export interface EmailMessage {
   sentBy: string | null;
   readAt: string | null;
   createdAt: string;
+  /** What their reply is (interested, pricing, out of office...), once labelled. Only on mail they sent. */
+  reply?: ReplyInfo | null;
+}
+
+export interface ReplyInfo {
+  category: string;
+  /** What the AI said, kept when a person changes the label. */
+  aiCategory: string | null;
+  /** The AI's one-line reason. */
+  reason: string | null;
+  nextStep: string | null;
+  followUpOn: string | null;
+  /** "ai", or the email of the person who set the label. */
+  classifiedBy: string | null;
 }
 
 export interface EmailAccount {
@@ -65,9 +79,30 @@ export interface InboxRow {
 }
 
 const MESSAGE_COLUMNS =
-  "id, lead_id, account_id, direction, folder, conversation_id, from_address, from_name, to_address, cc_address, attachments, subject, body_text, provider, status, error, sent_by, read_at, created_at";
+  "id, lead_id, account_id, direction, folder, conversation_id, from_address, from_name, to_address, cc_address, attachments, subject, body_text, provider, status, error, sent_by, read_at, created_at, reply_category, reply_ai_category, reply_reason, reply_next_step, reply_follow_up_on, reply_classified_by";
 
-interface MessageRow {
+interface ReplyColumns {
+  reply_category: string | null;
+  reply_ai_category: string | null;
+  reply_reason: string | null;
+  reply_next_step: string | null;
+  reply_follow_up_on: string | null;
+  reply_classified_by: string | null;
+}
+
+function replyInfo(r: Partial<ReplyColumns>): ReplyInfo | null {
+  if (!r.reply_category) return null;
+  return {
+    category: r.reply_category,
+    aiCategory: r.reply_ai_category ?? null,
+    reason: r.reply_reason ?? null,
+    nextStep: r.reply_next_step ?? null,
+    followUpOn: r.reply_follow_up_on ?? null,
+    classifiedBy: r.reply_classified_by ?? null,
+  };
+}
+
+interface MessageRow extends Partial<ReplyColumns> {
   id: string;
   lead_id: string | null;
   account_id: string | null;
@@ -123,6 +158,7 @@ function rowToMessage(r: MessageRow): EmailMessage {
     sentBy: r.sent_by,
     readAt: r.read_at,
     createdAt: r.created_at,
+    reply: replyInfo(r),
   };
 }
 
@@ -245,6 +281,8 @@ export interface ThreadSummary {
   unread: number;
   count: number;
   hasAttachments: boolean;
+  /** The label on their latest reply (reply_category), when it has one. */
+  replyCategory?: string | null;
 }
 
 export interface InboxCounts {
@@ -279,7 +317,7 @@ const PAGE_SIZE = 50;
 // How far back the list looks; grouping happens in code because a thread's place depends on all
 // of its messages (an Inbox thread stays in the Inbox after we answer it).
 const SCAN_LIMIT = 1500;
-const LIGHT_COLUMNS = "id, conversation_id, lead_id, folder, direction, read_at, created_at, from_name, from_address, to_address, subject, attachments";
+const LIGHT_COLUMNS = "id, conversation_id, lead_id, folder, direction, read_at, created_at, from_name, from_address, to_address, subject, attachments, reply_category";
 
 interface LightRow {
   id: string;
@@ -294,6 +332,7 @@ interface LightRow {
   to_address: string;
   subject: string;
   attachments: unknown;
+  reply_category?: string | null;
 }
 
 /** Same key as the email_threads view: conversation, else lead, else the message itself. */
@@ -428,6 +467,7 @@ export async function getInboxPage(
       unread: unreadIn(g),
       count: g.rows.length,
       hasAttachments: g.rows.some((r) => parseAttachments(r.attachments).length > 0),
+      replyCategory: theirs?.reply_category ?? null,
     };
   });
   return { threads, counts, hasMore: groups.length > (page + 1) * PAGE_SIZE };
@@ -559,4 +599,16 @@ export async function getMessageAttachment(
   if (error || !data) return null;
   const attachment = parseAttachments(data.attachments)[index];
   return attachment ? { attachment, accountId: data.account_id, providerMessageId: data.provider_message_id } : null;
+}
+
+/**
+ * Changes the label on one of their replies, as a person (`by` is their email). The database
+ * function does what the label means to the lead (holds or stops follow-ups, opens the pipeline,
+ * adds a task) and takes back what the old label made. Returns what it did, in a few words.
+ */
+export async function setReplyCategory(messageId: string, category: string, by: string, client?: StoreClient): Promise<string> {
+  const supabase = await getStoreClient(client);
+  const { data, error } = await supabase.rpc("apply_reply_category", { p_message_id: messageId, p_category: category, p_by: by });
+  if (error) throw error;
+  return String(data ?? "");
 }
