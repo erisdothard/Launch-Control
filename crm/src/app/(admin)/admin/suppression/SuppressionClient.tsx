@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import LocalDate from "@/components/admin/LocalDate";
-import type { ImportFailure, SuppressionEntry, SuppressionPage } from "@/lib/store/suppression";
+import type { AutomaticBlock, ImportFailure, SuppressionEntry, SuppressionPage } from "@/lib/store/suppression";
 import {
   CATEGORY_LABELS,
   countByKind,
@@ -33,11 +33,12 @@ function takenLine(taken: number | null): string {
 
 interface Props {
   page: SuppressionPage;
+  automatic: AutomaticBlock[];
   category: SuppressionCategory | null;
   search: string;
 }
 
-export default function SuppressionClient({ page, category, search }: Props) {
+export default function SuppressionClient({ page, automatic, category, search }: Props) {
   return (
     <div className="max-w-5xl space-y-8">
       <Categories counts={page.counts} />
@@ -46,7 +47,52 @@ export default function SuppressionClient({ page, category, search }: Props) {
         <Upload />
       </div>
       <EntryList page={page} category={category} search={search} />
+      <Automatic blocks={automatic} />
     </div>
+  );
+}
+
+/** People the CRM already never emails: unsubscribes, bounces and leads marked do-not-contact. */
+function Automatic({ blocks }: { blocks: AutomaticBlock[] }) {
+  return (
+    <section aria-labelledby="auto-heading" className="well px-5 py-5 sm:px-6">
+      <h2 id="auto-heading" className="text-[18px] font-medium text-[var(--color-text)]">
+        Also never emailed <span className="tabular font-normal text-[var(--color-text-dim)]">· {blocks.length.toLocaleString("en-US")}</span>
+      </h2>
+      <p className="mt-1 text-[15px] text-[var(--color-text-muted)]">
+        People who unsubscribed, whose address bounced, or who asked not to be contacted. The CRM adds them by itself. A lead your
+        team blocked can be let back in with Unblock on the lead&apos;s page; an unsubscribe stays.
+      </p>
+      {blocks.length === 0 ? (
+        <p className="mt-4 text-[15px] text-[var(--color-text-dim)]">Nobody yet.</p>
+      ) : (
+        <ul className="mt-4 divide-y divide-[var(--color-border)]">
+          {blocks.map((b) => (
+            <li key={b.key} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-2.5">
+              <span className="min-w-0 text-[15px] text-[var(--color-text)]">
+                {b.leadId ? (
+                  <Link href={`/admin/leads/${b.leadId}`} className="block underline-offset-4 hover:underline sm:inline">
+                    {b.who}
+                  </Link>
+                ) : (
+                  <span className="break-all">{b.who}</span>
+                )}
+                {b.email && b.email !== b.who ? <span className="block break-all text-[var(--color-text-dim)] sm:ml-2 sm:inline">{b.email}</span> : null}
+              </span>
+              <span className="text-[14px] text-[var(--color-text-muted)]">
+                {b.why}
+                {b.since ? (
+                  <>
+                    {" · "}
+                    <LocalDate iso={b.since} options={{ month: "short", day: "numeric", year: "numeric" }} />
+                  </>
+                ) : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
@@ -360,7 +406,7 @@ function Upload() {
   );
 }
 
-function EntryList({ page, category, search }: Props) {
+function EntryList({ page, category, search }: Omit<Props, "automatic">) {
   const router = useRouter();
   const [query, setQuery] = useState(search);
   const [removing, setRemoving] = useState<string | null>(null);

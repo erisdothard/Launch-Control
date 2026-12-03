@@ -211,3 +211,42 @@ export async function importSuppression(
   result.taken = before === null || after === null ? null : Math.max(0, after - before);
   return result;
 }
+
+/** Someone the CRM already won't email without being on this list: an unsubscribe, a bounce, or a
+ *  lead marked do-not-contact. Shown on the screen so the team sees everyone who is blocked. */
+export interface AutomaticBlock {
+  key: string;
+  who: string;
+  email: string | null;
+  why: "Unsubscribed" | "Bounced" | "Asked not to be contacted" | "On the do-not-contact list";
+  leadId: string | null;
+  since: string | null;
+}
+
+const AUTO_LIMIT = 1000;
+
+export async function listAutomaticBlocks(client?: StoreClient): Promise<AutomaticBlock[]> {
+  const supabase = await getStoreClient(client);
+  const [supp, leads] = await Promise.all([
+    supabase.from("email_suppressions").select("email, reason, created_at").order("created_at", { ascending: false }).limit(AUTO_LIMIT),
+    supabase.from("leads").select("id, business_name, email, created_at").eq("do_not_contact", true).order("created_at", { ascending: false }).limit(AUTO_LIMIT),
+  ]);
+  if (supp.error) throw new Error(`listAutomaticBlocks: ${supp.error.message}`);
+  if (leads.error) throw new Error(`listAutomaticBlocks: ${leads.error.message}`);
+
+  const out: AutomaticBlock[] = [];
+  const seen = new Set<string>();
+  for (const l of leads.data ?? []) {
+    const email = l.email ? l.email.toLowerCase() : null;
+    if (email) seen.add(email);
+    out.push({ key: `lead:${l.id}`, who: l.business_name || email || "A lead", email, why: "Asked not to be contacted", leadId: l.id, since: null });
+  }
+  for (const s of supp.data ?? []) {
+    const email = s.email.toLowerCase();
+    if (seen.has(email)) continue;
+    seen.add(email);
+    const why = s.reason === "bounce" ? "Bounced" : s.reason === "opt_out" ? "Unsubscribed" : "On the do-not-contact list";
+    out.push({ key: `email:${email}`, who: email, email, why, leadId: null, since: s.created_at });
+  }
+  return out;
+}
