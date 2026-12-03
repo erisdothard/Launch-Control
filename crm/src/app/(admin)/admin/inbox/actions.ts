@@ -16,8 +16,10 @@ import {
   searchContacts,
   setConversationArchived,
   setConversationRead,
+  setReplyCategory,
   type ContactMatch,
 } from "@/lib/store/messages";
+import { isReplyCategory } from "@/lib/replyLabels";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -191,6 +193,30 @@ export async function searchContactsAction(q: string): Promise<ContactMatch[]> {
   } catch {
     return [];
   }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A person changes what a reply is labelled (Inbox and the lead page). The label acts on the lead
+ * in the database (apply_reply_category); nothing is sent.
+ */
+export async function relabelReplyAction(messageId: string, category: string, leadId?: string | null): Promise<ActionResult> {
+  const who = await currentCrmUserEmail();
+  if (!who) return { ok: false, error: SIGN_IN };
+  if (typeof messageId !== "string" || !UUID.test(messageId) || !isReplyCategory(category)) {
+    return { ok: false, error: "That label isn't one we know." };
+  }
+  try {
+    await setReplyCategory(messageId, category, who);
+  } catch {
+    return { ok: false, error: "Couldn't change the label. Try again." };
+  }
+  revalidateInbox(typeof leadId === "string" && UUID.test(leadId) ? leadId : null);
+  revalidatePath("/admin/leads");
+  revalidatePath("/admin/deals");
+  revalidatePath("/admin/tasks");
+  return { ok: true };
 }
 
 /** "Check mail" and the Inbox's once-a-minute refresh: pull from Outlook now, then reload the lists. */

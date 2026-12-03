@@ -90,9 +90,14 @@ function outbound(w: World, leadId: string, to: { email: string }, subject: stri
   return { lead_id: leadId, account_id: w.accountId, direction: "out", folder: "sent", status: "sent", provider: "resend",
     from_address: w.address, from_name: w.name, to_address: to.email, subject, body_text: body, created_at: at, sent_by: DEMO_USER };
 }
-function inbound(w: World, leadId: string, from: { email: string; name: string }, subject: string, body: string, at: string, read: boolean) {
+/** The label the worker would have put on a reply (tools/leadgen/leadgen/replies.py). */
+interface DemoReplyLabel { category: string; reason: string; nextStep: string }
+
+function inbound(w: World, leadId: string, from: { email: string; name: string }, subject: string, body: string, at: string, read: boolean, label?: DemoReplyLabel) {
   return { lead_id: leadId, account_id: w.accountId, direction: "in", folder: "inbox", status: "received", provider: "resend",
-    from_address: from.email, from_name: from.name, to_address: w.address, subject, body_text: body, created_at: at, read_at: read ? at : null };
+    from_address: from.email, from_name: from.name, to_address: w.address, subject, body_text: body, created_at: at, read_at: read ? at : null,
+    ...(label && { reply_category: label.category, reply_ai_category: label.category, reply_reason: label.reason, reply_next_step: label.nextStep,
+      reply_classified_at: at, reply_classified_by: "ai" }) };
 }
 
 /** Steps 1..6 of the story, as far as `step` goes. Returns the lead's id. */
@@ -182,14 +187,17 @@ async function seedWorld(db: StoreClient, w: World): Promise<void> {
   const id = Object.fromEntries(PEOPLE.map((p) => [p.key, leadRows.find((r) => r.email === p.email)!.id]));
   const who = Object.fromEntries(PEOPLE.map((p) => [p.key, p]));
   const out = (key: string, subject: string, body: string, at: string) => outbound(w, id[key], who[key], subject, body, at);
-  const inb = (key: string, subject: string, body: string, at: string, read: boolean) => inbound(w, id[key], who[key], subject, body, at, read);
+  const inb = (key: string, subject: string, body: string, at: string, read: boolean, label?: DemoReplyLabel) =>
+    inbound(w, id[key], who[key], subject, body, at, read, label);
 
   const messages = must(
     await db.from("email_messages").insert([
       out("dana", "Proposal for the 2027 season", `Hi Dana,\n\nAttached is the proposal we talked through: the new site, the booking flow and the sponsor pages, live before your first event.\n\n${OWNER}`, ago(now, 10 * D)),
-      inb("dana", "Re: Proposal for the 2027 season", "Looks great. Can you price it for three cars, not two? We'd want it live before the March opener.", ago(now, 19 * H), false),
+      inb("dana", "Re: Proposal for the 2027 season", "Looks great. Can you price it for three cars, not two? We'd want it live before the March opener.", ago(now, 19 * H), false,
+        { category: "pricing", reason: "Asked for a price for three cars instead of two, live before the March opener.", nextStep: "Send pricing for three cars with a March go-live" }),
       out("kevin", "Intro call this week?", `Hi Kevin,\n\nThanks for the intro from Dana. Happy to walk you through what we built for Ridge. Does Thursday at 1:00 work?\n\n${OWNER}`, ago(now, 5 * D)),
-      inb("kevin", "Re: Intro call this week?", "Confirmed for 1:00. Who else should join from your side?", ago(now, 3 * H), false),
+      inb("kevin", "Re: Intro call this week?", "Confirmed for 1:00. Who else should join from your side?", ago(now, 3 * H), false,
+        { category: "interested", reason: "Confirmed the intro call at 1:00.", nextStep: "Tell Kevin who's joining the call" }),
       inb("sofia", "Re: Coastline Karting", "Send the proposal over and I'll take a look with my partner.", ago(now, 12 * D), true),
       out("sofia", "Proposal: Coastline Karting", `Hi Sofia,\n\nHere is the proposal we discussed. The booking page and the membership flow are the two pieces that pay for themselves first.\n\n${OWNER}`, ago(now, 9 * D)),
       out("sofia", "Re: Proposal: Coastline Karting", "Hi Sofia, checking in on the proposal. Happy to answer anything on a quick call.", ago(now, 5 * D)),

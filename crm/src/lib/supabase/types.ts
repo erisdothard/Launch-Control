@@ -576,6 +576,13 @@ export type Database = {
           provider: string
           provider_message_id: string | null
           provider_thread_id: string | null
+          reply_ai_category: string | null
+          reply_category: string | null
+          reply_classified_at: string | null
+          reply_classified_by: string | null
+          reply_follow_up_on: string | null
+          reply_next_step: string | null
+          reply_reason: string | null
           read_at: string | null
           sent_by: string | null
           status: string
@@ -601,6 +608,13 @@ export type Database = {
           provider: string
           provider_message_id?: string | null
           provider_thread_id?: string | null
+          reply_ai_category?: string | null
+          reply_category?: string | null
+          reply_classified_at?: string | null
+          reply_classified_by?: string | null
+          reply_follow_up_on?: string | null
+          reply_next_step?: string | null
+          reply_reason?: string | null
           read_at?: string | null
           sent_by?: string | null
           status?: string
@@ -626,6 +640,13 @@ export type Database = {
           provider?: string
           provider_message_id?: string | null
           provider_thread_id?: string | null
+          reply_ai_category?: string | null
+          reply_category?: string | null
+          reply_classified_at?: string | null
+          reply_classified_by?: string | null
+          reply_follow_up_on?: string | null
+          reply_next_step?: string | null
+          reply_reason?: string | null
           read_at?: string | null
           sent_by?: string | null
           status?: string
@@ -1014,6 +1035,17 @@ export type Database = {
     }
     Functions: {
       add_business_days: { Args: { d: string; n: number }; Returns: string }
+      apply_reply_category: {
+        Args: {
+          p_by?: string
+          p_category: string
+          p_follow_up_on?: string
+          p_message_id: string
+          p_next_step?: string
+          p_reason?: string
+        }
+        Returns: string
+      }
       claim_lead_gen_run: {
         Args: never
         Returns: {

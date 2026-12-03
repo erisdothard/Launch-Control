@@ -3,9 +3,12 @@
 1. Meetings. Read the shared Outlook calendar and attach any event whose attendees include a
    lead's email to that lead (calendar_events). The database trigger then moves the lead to
    "meeting" and sets "send the proposal" for the day after.
-2. Reply drafts. When a lead's last message is theirs, write a reply for a person to review in the
-   CRM Inbox's Drafts. Nothing is sent from here. Mail from people who aren't leads (the Inbox
-   stores the whole mailbox) is never drafted for: every read here starts from a lead.
+2. Reply labels and drafts. Each new reply from a lead is labelled first (replies.py: interested,
+   pricing, not interested, out of office, ...; the label holds or stops the follow-ups and opens
+   the pipeline). Then, when a lead's last message is theirs, write a reply for a person to review
+   in the CRM Inbox's Drafts, with the whole relationship and the label in front of the writer.
+   Nothing is sent from here. Mail from people who aren't leads (the Inbox stores the whole
+   mailbox) is never drafted for: every read here starts from a lead.
 3. Follow-ups. When a lead we emailed hasn't answered and its follow-up date has come, write the
    next short nudge into Drafts (the CRM sends it on its own when automatic sending is on), up to
    the configured number of nudges (one more for a lead rated hot), then asks the CRM to send
@@ -33,7 +36,7 @@ from zoneinfo import ZoneInfo
 import anthropic
 import httpx
 
-from leadgen import alarms, outlook_sync
+from leadgen import alarms, outlook_sync, replies
 from leadgen.store import Store
 
 log = logging.getLogger(__name__)
@@ -132,7 +135,8 @@ def thread(store: Store, lead_id: str) -> list[dict[str, Any]]:
     """A lead's recent mail. Scoped by lead_id, so Inbox mail with no lead never reaches a draft."""
     rows = store._req("GET", "email_messages", params={
         "lead_id": f"eq.{lead_id}", "or": "(direction.eq.in,status.eq.sent)",
-        "select": "id,direction,from_address,to_address,subject,body_text,created_at,account_id",
+        "select": "id,direction,from_address,to_address,subject,body_text,created_at,account_id,"
+                  "reply_category,reply_reason,reply_next_step",
         "order": "created_at.desc", "limit": str(THREAD_DEPTH),
     }).json()
     return list(reversed(rows))
@@ -233,11 +237,19 @@ def system_for(style: str) -> str:
     )
 
 
-def write_reply(writer: Writer, lead: dict[str, Any], messages: list[dict[str, Any]], sender: str, style: str = "") -> str:
+def write_reply(writer: Writer, lead: dict[str, Any], messages: list[dict[str, Any]], sender: str, style: str = "",
+                history: str = "", guidance: str = "") -> str:
+    """`history` is the whole relationship (replies.relationship_history), shown before the recent
+    thread; `guidance` is what the reply's label says about it (replies.reply_guidance)."""
+    record = (
+        "Everything on record with them (background; the recent thread below is what you answer):\n\n"
+        f"<history>\n{history}\n</history>\n\n" if history else ""
+    )
     prompt = (
         f"Draft our reply to their latest message. Sender: {sender or 'the team'}.\n\n"
-        f"{_lead_brief(lead)}\n\nConversation so far:\n\n{_transcript(messages, lead)}\n\n"
-        "Answer what they asked or said directly. Only if they've shown real interest, offer a call and "
+        f"{_lead_brief(lead)}\n\n{record}Conversation so far:\n\n{_transcript(messages, lead)}\n\n"
+        + (f"{guidance}\n\n" if guidance else "")
+        + "Answer what they asked or said directly. Only if they've shown real interest, offer a call and "
         "let them pick the time; otherwise don't push for one. Under 120 words."
     )
     return writer.write(system_for(style), prompt)
@@ -327,7 +339,28 @@ def insert_draft(store: Store, row: dict[str, Any]) -> bool:
 
 # --- passes --------------------------------------------------------------------------------------
 
-def draft_replies(store: Store, writer: Writer, limit: int = MAX_DRAFTS_PER_PASS, style: str = "") -> int:
+# A reply waits this long for its label (replies.py runs first each pass) before it is drafted without one.
+LABEL_WAIT = timedelta(hours=1)
+
+
+def reply_due(message: dict[str, Any], now: datetime) -> bool:
+    """Draft a reply to this message? Not to a decline, an unsubscribe or an automatic message, and not
+    before it is labelled (unless labelling has failed for an hour), so the draft knows what they asked."""
+    category = message.get("reply_category")
+    if category in replies.NO_REPLY_DRAFT:
+        return False
+    if category:
+        return True
+    try:
+        at = datetime.fromisoformat(str(message.get("created_at") or "").replace("Z", "+00:00"))
+    except ValueError:
+        return True
+    return now - at >= LABEL_WAIT
+
+
+def draft_replies(store: Store, writer: Writer, limit: int = MAX_DRAFTS_PER_PASS, style: str = "",
+                  now: datetime | None = None) -> int:
+    now = now or datetime.now(UTC)
     leads = store._req("GET", "leads", params={
         "awaiting": "eq.us", "do_not_contact": "eq.false", "status": "not.in.(converted)",
         "select": LEAD_BRIEF_COLUMNS,
@@ -348,12 +381,13 @@ def draft_replies(store: Store, writer: Writer, limit: int = MAX_DRAFTS_PER_PASS
         if made >= limit:
             break
         last_in = msgs[-1]
-        if last_in["id"] in done:
+        if last_in["id"] in done or not reply_due(last_in, now):
             continue
         last_out = next((m for m in reversed(msgs) if m["direction"] == "out"), None)
         sender = names.get(last_out["account_id"], "") if last_out and last_out.get("account_id") else ""
         try:
-            body = write_reply(writer, lead, msgs, sender, style)
+            body = write_reply(writer, lead, msgs, sender, style,
+                               history=replies.relationship_history(store, lead), guidance=replies.reply_guidance(last_in))
         except Exception:
             log.exception("reply draft failed for lead %s", lead["id"])
             continue
@@ -557,10 +591,12 @@ def send_due_follow_ups(http: httpx.Client | None = None, store: Store | None = 
 def run_once(store: Store, writer: Writer, graph: outlook_sync.GraphClient | None, now: datetime | None = None) -> dict[str, int]:
     now = now or datetime.now(UTC)
     settings = load_settings(store)
-    out = {"meetings": 0, "replies": 0, "follow_ups": 0, "sent": 0, "cold": 0}
+    out = {"meetings": 0, "labels": 0, "replies": 0, "follow_ups": 0, "sent": 0, "cold": 0}
     steps = (
         ("meetings", lambda: sync_meetings(store, graph, now) if graph else 0),
-        ("replies", lambda: draft_replies(store, writer, style=settings.writing_style) if settings.draft_replies else 0),
+        # Label new replies first: the label holds or stops the follow-ups and shapes the reply draft.
+        ("labels", lambda: replies.classify_replies(store, writer, now)),
+        ("replies", lambda: draft_replies(store, writer, style=settings.writing_style, now=now) if settings.draft_replies else 0),
         ("follow_ups", lambda: queue_follow_ups(store, writer, settings, team_today(now))),
         ("sent", send_due_follow_ups),
         ("cold", lambda: close_gone_cold(store, settings, now)),

@@ -77,13 +77,14 @@ def test_one_failing_step_does_not_stop_the_rest(monkeypatch: pytest.MonkeyPatch
         raise RuntimeError("graph down")
 
     monkeypatch.setattr(automation, "sync_meetings", boom)
+    monkeypatch.setattr(automation.replies, "classify_replies", lambda *a, **k: calls.append("labels") or 3)
     monkeypatch.setattr(automation, "draft_replies", lambda *a, **k: calls.append("replies") or 2)
     monkeypatch.setattr(automation, "queue_follow_ups", lambda *a, **k: calls.append("follow_ups") or 1)
     monkeypatch.setattr(automation, "send_due_follow_ups", lambda: calls.append("sent") or 1)
     monkeypatch.setattr(automation, "close_gone_cold", lambda *a: calls.append("cold") or 0)
     out = automation.run_once(object(), RecordingWriter(), graph=object())  # type: ignore[arg-type]
-    assert calls == ["meetings", "replies", "follow_ups", "sent", "cold"]
-    assert out == {"meetings": 0, "replies": 2, "follow_ups": 1, "sent": 1, "cold": 0}
+    assert calls == ["meetings", "labels", "replies", "follow_ups", "sent", "cold"]
+    assert out == {"meetings": 0, "labels": 3, "replies": 2, "follow_ups": 1, "sent": 1, "cold": 0}
 
 
 def test_send_is_skipped_without_a_secret(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -206,6 +207,7 @@ def test_run_once_passes_the_team_style_to_both_drafting_passes(monkeypatch: pyt
     monkeypatch.setattr(automation, "load_settings", lambda store: automation.Settings(True, 3, 7, "nurture", "Warm."))
     monkeypatch.setattr(automation, "sync_meetings", lambda *a: 0)
     monkeypatch.setattr(automation, "close_gone_cold", lambda *a: 0)
+    monkeypatch.setattr(automation.replies, "classify_replies", lambda *a, **k: 0)
     monkeypatch.setattr(automation, "draft_replies", lambda *a, **k: seen.setdefault("replies", k.get("style", "")) and 0)
     monkeypatch.setattr(automation, "queue_follow_ups", lambda store, writer, settings, today: seen.setdefault("follow_ups", settings.writing_style) and 0)
     automation.run_once(object(), RecordingWriter(), None)  # type: ignore[arg-type]

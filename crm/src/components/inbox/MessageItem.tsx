@@ -4,6 +4,7 @@ import LocalDate from "@/components/admin/LocalDate";
 import type { EmailMessage } from "@/lib/store/messages";
 import Avatar from "./Avatar";
 import { DownloadIcon } from "./icons";
+import ReplyLabel, { ReplyPill } from "./ReplyLabel";
 import { fileSize } from "./url";
 
 // One email in a conversation: the Inbox reading pane and the lead record's Messages both use it.
@@ -32,6 +33,11 @@ export default function MessageItem({ m, demo, collapsed, onExpand }: { m: Email
           <Avatar name={name} seed={m.fromAddress} size={32} />
           <span className="w-40 shrink-0 truncate text-[15px] font-medium text-[var(--color-text)]">{name}</span>
           <span className="min-w-0 flex-1 truncate text-[15px] text-[var(--color-text-dim)]">{m.bodyText.replace(/\s+/g, " ")}</span>
+          {m.direction === "in" && m.reply && (
+            <span className="hidden shrink-0 md:inline">
+              <ReplyPill category={m.reply.category} />
+            </span>
+          )}
           <span className="hidden shrink-0 text-[14px] text-[var(--color-text-dim)] sm:inline">{when(m.createdAt)}</span>
         </button>
       </li>
@@ -55,6 +61,7 @@ export default function MessageItem({ m, demo, collapsed, onExpand }: { m: Email
           </div>
         </header>
         <div className="mt-4 text-[16px] leading-[1.65] break-words whitespace-pre-wrap text-[var(--color-text)] sm:pl-14">{m.bodyText || "(no text)"}</div>
+        {m.direction === "in" && m.reply && <ReplyLabel messageId={m.id} leadId={m.leadId} reply={m.reply} demo={demo} />}
         {m.status === "failed" && (
           <p className="mt-3 text-[15px] text-[var(--color-hot)] sm:pl-14">Not sent: {m.error ?? "the provider refused it"}.</p>
         )}
