@@ -33,7 +33,7 @@ from zoneinfo import ZoneInfo
 import anthropic
 import httpx
 
-from leadgen import alarms, outlook_sync
+from leadgen import alarms, outlook_sync, training
 from leadgen.store import Store
 
 log = logging.getLogger(__name__)
@@ -223,24 +223,60 @@ SYSTEM = (
 )
 
 
-def system_for(style: str) -> str:
-    """The writer's brief, with the team's own style notes last so they win over the defaults."""
+def system_for(style: str, trained: str = "", company: str = "") -> str:
+    """The writer's brief, then the team's training for this email (training.brief: corrections,
+    voice, avoided words, pricing, objection answers and the examples that fit this lead), with the
+    team's own style notes last so they win over the defaults. The Training page's business
+    information, when there is any, replaces the one-line COMPANY."""
+    base = SYSTEM if not company.strip() else SYSTEM.replace(COMPANY, " ".join(company.split()))
+    if trained:
+        base = f"{base}\n\n{trained}"
     if not style:
-        return SYSTEM
+        return base
     return (
-        f"{SYSTEM}\n\nHow this team wants its emails to sound (follow this over the style defaults above):\n{style}\n\n"
+        f"{base}\n\nHow this team wants its emails to sound (follow this over the style defaults above):\n{style}\n\n"
         "Whatever the notes above say: never invent facts, prices, dates or availability, and output only the email body."
     )
 
 
-def write_reply(writer: Writer, lead: dict[str, Any], messages: list[dict[str, Any]], sender: str, style: str = "") -> str:
+def _training_context(lead: dict[str, Any], messages: list[dict[str, Any]]) -> str:
+    """What the examples are matched on: the lead, and the newest messages (their words matter most)."""
+    who = " ".join(str(lead.get(k) or "") for k in ("segment", "business_name", "contact_title", "outreach_hook"))
+    recent = " ".join(f"{m.get('subject') or ''} {m.get('body_text') or ''}" for m in messages[-2:])
+    return f"{who} {recent[:4000]}"
+
+
+def _system(style: str, trained: training.Training | None, kind: str, lead: dict[str, Any],
+            messages: list[dict[str, Any]]) -> str:
+    if trained is None or not trained.items:
+        return system_for(style)
+    return system_for(style, training.brief(trained, kind, _training_context(lead, messages)), trained.business)
+
+
+def _avoid_retry(prompt: str, hits: list[str]) -> str:
+    return (f"{prompt}\n\nYour last draft used words the team asked never to use: "
+            f"{', '.join(repr(h) for h in hits)}. Write it again without them.")
+
+
+def write_reply(writer: Writer, lead: dict[str, Any], messages: list[dict[str, Any]], sender: str, style: str = "",
+                trained: training.Training | None = None) -> str:
+    """A reply to their latest message. A draft that uses one of the team's avoided phrases is written
+    once more; every draft goes to a person before it is sent, so the second one is kept either way."""
     prompt = (
         f"Draft our reply to their latest message. Sender: {sender or 'the team'}.\n\n"
         f"{_lead_brief(lead)}\n\nConversation so far:\n\n{_transcript(messages, lead)}\n\n"
         "Answer what they asked or said directly. Only if they've shown real interest, offer a call and "
         "let them pick the time; otherwise don't push for one. Under 120 words."
     )
-    return writer.write(system_for(style), prompt)
+    system = _system(style, trained, "reply", lead, messages)
+    body = writer.write(system, prompt)
+    avoid = trained.avoid if trained else ()
+    hits = training.avoid_hits(body, avoid) if body else []
+    if hits:
+        body = writer.write(system, _avoid_retry(prompt, hits))
+        if body and training.avoid_hits(body, avoid):
+            log.warning("reply for lead %s still uses an avoided phrase", lead.get("id"))
+    return body
 
 
 # A run of this many words copied from one of our earlier emails counts as repeating it (Max, 2026-11-17:
@@ -281,25 +317,30 @@ def repeated_lines(body: str, earlier: list[str]) -> list[str]:
 
 
 def write_follow_up(writer: Writer, lead: dict[str, Any], messages: list[dict[str, Any]], number: int, last: bool,
-                    style: str = "") -> str:
-    """The next nudge, checked against everything we already sent them: a draft that copies a line from
-    an earlier email is written again, up to FOLLOW_UP_TRIES times. Every draft goes to a person
-    before it is sent, so the last try is kept even if a line still repeats."""
+                    style: str = "", trained: training.Training | None = None) -> str:
+    """The next nudge, checked against everything we already sent them and the team's avoided phrases:
+    a draft that copies a line from an earlier email or uses an avoided phrase is written again, up to
+    FOLLOW_UP_TRIES times. Every draft goes to a person before it is sent, so the last try is kept
+    even if a line still repeats."""
     earlier = [m.get("body_text") or "" for m in messages if m.get("direction") == "out"]
-    body = _write_follow_up(writer, lead, messages, number, last, style)
+    avoid = trained.avoid if trained else ()
+    body = _write_follow_up(writer, lead, messages, number, last, style, trained=trained)
     for _ in range(FOLLOW_UP_TRIES - 1):
         repeats = repeated_lines(body, earlier)
-        if not body or not repeats:
+        avoided = training.avoid_hits(body, avoid)
+        if not body or not (repeats or avoided):
             break
-        body = _write_follow_up(writer, lead, messages, number, last, style, repeats)
+        body = _write_follow_up(writer, lead, messages, number, last, style, repeats, trained, avoided)
     else:
-        if body and repeated_lines(body, earlier):
-            log.warning("follow-up %d for lead %s still repeats an earlier email", number, lead.get("id"))
+        if body and (repeated_lines(body, earlier) or training.avoid_hits(body, avoid)):
+            log.warning("follow-up %d for lead %s still repeats an earlier email or an avoided phrase",
+                        number, lead.get("id"))
     return body
 
 
 def _write_follow_up(writer: Writer, lead: dict[str, Any], messages: list[dict[str, Any]], number: int, last: bool,
-                     style: str = "", repeats: list[str] | None = None) -> str:
+                     style: str = "", repeats: list[str] | None = None, trained: training.Training | None = None,
+                     avoided: list[str] | None = None) -> str:
     tone = (
         "This is the last follow-up: thank them, say you won't keep filling their inbox, and leave the door open."
         if last else "Add one new, specific reason it's worth a reply; don't repeat the first email. Keep it light."
@@ -316,7 +357,9 @@ def _write_follow_up(writer: Writer, lead: dict[str, Any], messages: list[dict[s
             "\n\nYour last draft copied these words from emails we already sent them:\n"
             f"{quoted}\nWrite it again in new words. Don't reuse sentences or phrases from the earlier emails."
         )
-    return writer.write(system_for(style), prompt)
+    if avoided:
+        prompt = _avoid_retry(prompt, avoided)
+    return writer.write(_system(style, trained, "follow_up", lead, messages), prompt)
 
 
 def insert_draft(store: Store, row: dict[str, Any]) -> bool:
@@ -335,6 +378,7 @@ def draft_replies(store: Store, writer: Writer, limit: int = MAX_DRAFTS_PER_PASS
     }).json()
     names = sender_names(store)
     pending = pending_draft_leads(store, "reply")
+    trained = training.load_cached(store)
     candidates: list[tuple[dict[str, Any], list[dict[str, Any]]]] = []
     for lead in by_temperature(leads):
         if lead["id"] in pending:
@@ -353,7 +397,7 @@ def draft_replies(store: Store, writer: Writer, limit: int = MAX_DRAFTS_PER_PASS
         last_out = next((m for m in reversed(msgs) if m["direction"] == "out"), None)
         sender = names.get(last_out["account_id"], "") if last_out and last_out.get("account_id") else ""
         try:
-            body = write_reply(writer, lead, msgs, sender, style)
+            body = write_reply(writer, lead, msgs, sender, style, trained)
         except Exception:
             log.exception("reply draft failed for lead %s", lead["id"])
             continue
@@ -385,6 +429,7 @@ def queue_follow_ups(store: Store, writer: Writer, settings: Settings, today: da
         "order": "follow_up_on.asc", "limit": "200",
     }).json()
     pending = pending_draft_leads(store)
+    trained = training.load_cached(store) if leads else None
     made = 0
     for lead in by_temperature(leads):
         if made >= limit:
@@ -401,7 +446,8 @@ def queue_follow_ups(store: Store, writer: Writer, settings: Settings, today: da
             continue
         try:
             last = number >= cap
-            body = write_follow_up(writer, lead, msgs, number, last=last, style=settings.writing_style)
+            body = write_follow_up(writer, lead, msgs, number, last=last, style=settings.writing_style,
+                                   trained=trained)
         except Exception:
             log.exception("follow-up draft failed for lead %s", lead["id"])
             continue
