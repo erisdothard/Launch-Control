@@ -7,8 +7,7 @@
 --     redraft_requested_at, redraft_note). It can't move, skip, delete or send anyone, and nothing on
 --     a scheduled, sending or paused campaign.
 -- People's own sessions and the service role are unchanged (no client_id claim).
--- NOT APPLIED by the builder: the lead applies it. Until then the MCP write tools answer that the
--- CRM didn't allow the change, and nothing is written.
+-- Applied to the live project 2026-12-03 as migration ai_campaign_review.
 
 drop policy if exists "no ai update" on public.campaign_recipients;
 create policy "no ai update" on public.campaign_recipients as restrictive for update to authenticated

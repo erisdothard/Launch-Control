@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useCallback, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { updateCampaignSettingsAction } from "@/app/(admin)/admin/campaigns/actions";
 import MergeEditor from "./MergeEditor";
 import { FollowUpFields, type FollowUpDraft } from "./SendStep";
 import { DEFAULT_DAILY_LIMIT, MAX_EXTRA_FOLLOW_UPS, MAX_PER_MINUTE, type FollowUpStep } from "./types";
 import { Spinner } from "./ui";
+import { useLeaveGuard } from "./useReviewAutosave";
 
 export interface CampaignSettingsValue {
   accountId: string;
@@ -51,11 +52,24 @@ export default function CampaignSettings({ id, status, value, accounts, mailboxC
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [v, setV] = useState(value);
-  const [fu, setFu] = useState<FollowUpDraft>(value.followUp ? { enabled: true, ...value.followUp } : { enabled: false, days: 4, subject: "", body: "", more: [] });
+  const startFu = (): FollowUpDraft => (value.followUp ? { enabled: true, ...value.followUp } : { enabled: false, days: 4, subject: "", body: "", more: [] });
+  const [fu, setFu] = useState<FollowUpDraft>(startFu);
+  const [dirty, setDirty] = useState(false);
+  useLeaveGuard(
+    useCallback(() => open && dirty, [open, dirty]),
+    "Your changes to this campaign aren't saved. Leave anyway?"
+  );
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [pending, start] = useTransition();
-  const set = (p: Partial<CampaignSettingsValue>) => setV((prev) => ({ ...prev, ...p }));
+  const set = (p: Partial<CampaignSettingsValue>) => {
+    setDirty(true);
+    setV((prev) => ({ ...prev, ...p }));
+  };
+  const changeFu = (next: FollowUpDraft) => {
+    setDirty(true);
+    setFu(next);
+  };
   const accountGone = !accounts.some((a) => a.id === v.accountId);
 
   function save() {
@@ -66,6 +80,7 @@ export default function CampaignSettings({ id, status, value, accounts, mailboxC
       const result = await updateCampaignSettingsAction(id, { ...v, followUp: fu.enabled ? { days: fu.days, subject: fu.subject, body: fu.body, more: fu.more } : null });
       if (!result.ok) return setError(result.error);
       setNote(status === "paused" ? "Saved. It applies to everything still to go out; Resume re-checks the queue first." : "Saved.");
+      setDirty(false);
       setOpen(false);
       router.refresh();
     });
@@ -165,24 +180,24 @@ export default function CampaignSettings({ id, status, value, accounts, mailboxC
           <span className={LABEL}>Follow-ups</span>
           <div className="space-y-3">
             <label className="flex cursor-pointer items-center gap-2 pt-2 text-[15px] text-[var(--color-text)]">
-              <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--color-accent)]" checked={fu.enabled} onChange={(e) => setFu({ ...fu, enabled: e.target.checked })} />
+              <input type="checkbox" className="h-[18px] w-[18px] accent-[var(--color-accent)]" checked={fu.enabled} onChange={(e) => changeFu({ ...fu, enabled: e.target.checked })} />
               Follow up with anyone who doesn&rsquo;t reply
             </label>
             {fu.enabled && (
               <>
-                <FollowUpFields id={`fu1-${id}`} step={fu} extraFields={extraFields} onChange={(s) => setFu({ ...fu, ...s })} />
+                <FollowUpFields id={`fu1-${id}`} step={fu} extraFields={extraFields} onChange={(s) => changeFu({ ...fu, ...s })} />
                 {fu.more.map((m, i) => (
                   <FollowUpFields
                     key={i}
                     id={`fu${i + 2}-${id}`}
                     step={m}
                     extraFields={extraFields}
-                    onChange={(s) => setFu({ ...fu, more: fu.more.map((x, j) => (j === i ? { ...x, ...s } : x)) })}
-                    onRemove={() => setFu({ ...fu, more: fu.more.filter((_, j) => j !== i) })}
+                    onChange={(s) => changeFu({ ...fu, more: fu.more.map((x, j) => (j === i ? { ...x, ...s } : x)) })}
+                    onRemove={() => changeFu({ ...fu, more: fu.more.filter((_, j) => j !== i) })}
                   />
                 ))}
                 {fu.more.length < MAX_EXTRA_FOLLOW_UPS && (
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setFu({ ...fu, more: [...fu.more, { days: 5, subject: "", body: "" }] })}>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => changeFu({ ...fu, more: [...fu.more, { days: 5, subject: "", body: "" }] })}>
                     Add another follow-up
                   </button>
                 )}
@@ -202,6 +217,8 @@ export default function CampaignSettings({ id, status, value, accounts, mailboxC
           disabled={pending}
           onClick={() => {
             setV(value);
+            setFu(startFu());
+            setDirty(false);
             setOpen(false);
             setError("");
           }}

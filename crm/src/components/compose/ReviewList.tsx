@@ -169,11 +169,12 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
     return `${plural(refused)} not ${approve ? "approved" : "changed"}. ${why}`.trim();
   }
 
-  function approveSelected() {
+  /** Approve the ticked emails, or with `all` every email not yet approved (none being rewritten). */
+  function approveMany(all: boolean) {
     setError("");
     setNotice(null);
     start(async () => {
-      const ids = picked.filter((e) => !e.approved).map((e) => e.id);
+      const ids = (all ? selectable : picked).filter((e) => !e.approved).map((e) => e.id);
       const problem = await setApproval(ids, true);
       if (problem) setError(problem);
       else setSelected(new Set());
@@ -266,9 +267,15 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
               {approved.length} of {n} approved
             </span>
             <div className="ml-auto flex flex-wrap gap-2">
-              <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !picked.some((e) => !e.approved)} onClick={approveSelected}>
-                Approve selected
-              </button>
+              {picked.length > 0 ? (
+                <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !picked.some((e) => !e.approved)} onClick={() => approveMany(false)}>
+                  Approve selected
+                </button>
+              ) : (
+                <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !selectable.some((e) => !e.approved)} onClick={() => approveMany(true)}>
+                  Approve all
+                </button>
+              )}
               {agentDraft && (
                 <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !picked.length} onClick={() => setRewriteOpen((o) => !o)}>
                   Rewrite selected
@@ -488,9 +495,14 @@ function EmailCard({ email, signature, campaignId, demo, selected, onSelect, sav
                 {pending && <Spinner />}
                 {email.approved ? "Unapprove" : editing ? "Save and approve" : "Approve"}
               </button>
-              <button type="button" className="btn-quiet px-2 text-[15px]" disabled={pending} onClick={() => takeOff(Boolean(email.leadId))}>
-                {email.leadId ? "Not a fit" : "Remove"}
+              <button type="button" className="btn-quiet px-2 text-[15px]" disabled={pending} onClick={() => takeOff(false)}>
+                Remove
               </button>
+              {email.leadId && (
+                <button type="button" className="btn-quiet px-2 text-[15px]" disabled={pending} onClick={() => takeOff(true)}>
+                  Not a fit
+                </button>
+              )}
             </>
           )}
         </div>

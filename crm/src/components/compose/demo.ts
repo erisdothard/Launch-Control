@@ -136,6 +136,28 @@ const sendingRecipients: CampaignRecipient[] = DEMO_LEADS.filter((l) => l.email)
   recipient(100 + i, l, i < 5 ? { sentAt: ago(0.01) } : { status: "pending", sentAt: null })
 );
 
+// An Outreach Writer batch waiting for review: each email its own, one approved, one being rewritten.
+const draftRecipients: CampaignRecipient[] = DEMO_LEADS.filter((l) => l.email && !l.doNotContact)
+  .slice(0, 5)
+  .map((l, i) => {
+    const first = l.contactName.split(" ")[0] || "there";
+    return recipient(200 + i, l, {
+      status: "pending",
+      sentAt: null,
+      subjectOverride: `A quick idea for ${l.businessName}`,
+      bodyOverride: `Hi ${first},\n\nI came across ${l.businessName} and noticed most of your bookings still come through the phone. We build booking pages that fill weekday slots without extra staff.\n\nWorth a 15 minute call next week?`,
+      approvedAt: i === 0 ? ago(0.1) : null,
+      approvedBy: i === 0 ? "maxwell@golaunchcontrol.com" : null,
+      redraftRequestedAt: i === 3 ? ago(0.05) : null,
+      redraftNote: i === 3 ? "Shorter, and mention their track days" : null,
+    });
+  });
+
+// Paused by the sender: the mailbox hit its daily limit.
+const pausedRecipients: CampaignRecipient[] = DEMO_LEADS.filter((l) => l.email).map((l, i) =>
+  recipient(300 + i, l, i < 3 ? { sentAt: ago(0.3) } : { status: "pending", sentAt: null })
+);
+
 function summary(id: string, patch: Partial<CampaignSummary>, rows: CampaignRecipient[]): CampaignSummary {
   return {
     id,
@@ -196,7 +218,18 @@ export const DEMO_CAMPAIGNS: CampaignDetail[] = [
     recipients: sentRecipients,
   },
   {
-    ...summary("demo-draft", { name: "Dentists, Brentwood", subject: "Patients finding {{company}}", status: "draft", createdAt: ago(6) }, []),
+    ...summary("demo-paused", { name: "Karting centres, Florida", subject: "Weekday bookings for {{company}}", status: "paused", startedAt: ago(1), createdAt: ago(1.2), followUpAfterDays: 4, pauseReason: "550 5.4.5 Daily user sending limit exceeded" }, pausedRecipients),
+    bodyText: DETAIL_BODY,
+    includeSignature: true,
+    attachments: [],
+    skipContactedDays: 14,
+    followUpSubject: null,
+    followUpBody: "Hi {{first_name|there}}, just bringing this back to the top of your inbox. Worth a quick call?\n\nMax",
+    followUpMore: [],
+    recipients: pausedRecipients,
+  },
+  {
+    ...summary("demo-draft", { name: "Dentists, Brentwood", subject: "Patients finding {{company}}", status: "draft", createdAt: ago(6), createdBy: "agent:outreach-writer" }, draftRecipients),
     bodyText: "Hi {{first_name|there}},\n\n",
     includeSignature: true,
     attachments: [],
@@ -204,6 +237,6 @@ export const DEMO_CAMPAIGNS: CampaignDetail[] = [
     followUpSubject: null,
     followUpBody: null,
     followUpMore: [],
-    recipients: [],
+    recipients: draftRecipients,
   },
 ];

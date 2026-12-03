@@ -13,6 +13,7 @@ import { matchesView, LEAD_VIEWS } from "./types";
 import { renderRecipient } from "@/lib/email/merge";
 import { followUpCount, heldDraftName, type CampaignSettings } from "@/lib/campaigns/review";
 import { startOfTeamDay } from "@/lib/email/teamDay";
+import { findOptOut } from "@/lib/email/optOut";
 
 export type CampaignStatus = "draft" | "scheduled" | "sending" | "paused" | "sent" | "cancelled";
 export type RecipientStatus = "pending" | "sent" | "failed" | "skipped" | "cancelled";
@@ -709,9 +710,10 @@ export async function getDraftEmails(
 }
 
 /**
- * send_block_reason (the database's one answer to "may we email this person") for each person:
- * recipient id -> the reason, for those who must not be emailed. `cold` for a first email. Throws
- * when it can't check, so a caller never sends on a failed check.
+ * send_block_reason (the database's one answer to "may we email this person", through findOptOut,
+ * which keeps the older checks in the demo) for each person: recipient id -> the reason, for those
+ * who must not be emailed. `cold` for a first email. Throws when it can't check, so a caller never
+ * sends on a failed check.
  */
 export async function blockReasons(
   people: { id: string; email: string; leadId: string | null }[],
@@ -722,14 +724,8 @@ export async function blockReasons(
   const out = new Map<string, string>();
   for (let i = 0; i < people.length; i += 10) {
     const batch = people.slice(i, i + 10);
-    const answers = await Promise.all(
-      batch.map((p) => supabase.rpc("send_block_reason", { p_emails: [p.email], ...(p.leadId ? { p_lead_id: p.leadId } : {}), p_cold: cold }))
-    );
-    for (const [j, { data, error }] of answers.entries()) {
-      if (error) throw error;
-      const hit = (data ?? [])[0];
-      if (hit?.reason) out.set(batch[j].id, hit.reason);
-    }
+    const answers = await Promise.all(batch.map((p) => findOptOut(supabase, [p.email], p.leadId, { cold })));
+    for (const [j, hit] of answers.entries()) if (hit) out.set(batch[j].id, hit.reason);
   }
   return out;
 }
@@ -781,8 +777,8 @@ export async function sendDraft(
  * All" queues the approved emails; the others stay for later).
  *
  * The approved rows MOVE to a new campaign with the draft's settings, scheduled once they are all
- * in; the draft keeps everyone else, renamed "... · not yet approved". This direction matters: an
- * agent may have only one draft at a time (index email_campaigns_one_agent_draft), and whatever
+ * in; the draft keeps everyone else, renamed "... · not yet approved". This direction matters: the
+ * draft keeps its id, so the Outreach Writer still finds its rewrite requests on it, and whatever
  * step fails, every email is still on a draft or on a paused campaign of approved emails only, so
  * nothing unapproved can go out. Rows move whole (same ids, words, approvals). The Outreach
  * Writer's feedback rows (agent_draft_feedback, matched on campaign + lead; service role only) move
@@ -1129,6 +1125,7 @@ export async function getAudienceLeads(today: string, client?: StoreClient): Pro
     doNotContact: l.doNotContact,
     callList: l.callList,
     lastContactedAt: l.lastContactedAt,
+    lastReplyAt: l.lastReplyAt,
     views: LEAD_VIEWS.filter((v) => v.key !== "all" && matchesView(l, v.key, today)).map((v) => v.key),
   }));
 }

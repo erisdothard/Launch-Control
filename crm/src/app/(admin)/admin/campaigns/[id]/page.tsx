@@ -8,7 +8,7 @@ import ReviewList from "@/components/compose/ReviewList";
 import CampaignSettings, { type CampaignSettingsValue } from "@/components/compose/CampaignSettings";
 import { campaignActivity, followUpCount, pauseReasonWords } from "@/lib/campaigns/review";
 import { mailboxDailyCap } from "@/lib/email/mailboxCap";
-import { DEMO_CAMPAIGNS } from "@/components/compose/demo";
+import { DEMO_ACCOUNTS, DEMO_CAMPAIGNS } from "@/components/compose/demo";
 import { CAMPAIGN_STATUS_LABEL } from "@/components/compose/types";
 import { campaignTone, StatusPill } from "@/components/compose/ui";
 import { formatTeamTime, sendDays, TEAM_TZ } from "@/lib/email/merge";
@@ -100,7 +100,7 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
   if (c.status === "draft") {
     const ready = c.recipients.filter((r) => r.status === "pending").length;
     // The signature the sender adds, shown under each email so nobody types their own.
-    const accounts = demo ? [] : await getSendingAccounts();
+    const accounts = demo ? DEMO_ACCOUNTS : await getSendingAccounts();
     const account = accounts.find((a) => a.id === c.accountId);
     const signature = account?.signatureName.trim()
       ? signatureText({ name: account.signatureName, title: account.signatureTitle, address: account.address, phone: account.signaturePhone, lines: account.signatureLines })
@@ -136,7 +136,8 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
             demo={demo}
           />
         </div>
-        <ReviewList campaignId={c.id} fromAddress={c.fromAddress} subject={c.subject} body={c.bodyText} dailyLimit={c.dailyLimit} mailboxCap={mailboxDailyCap()} extras={extras} includeSignature={c.includeSignature} signature={signature} recipients={c.recipients} agentDraft={(c.createdBy ?? "").startsWith("agent:")} demo={demo} />
+        {/* Changing the shared words above re-reads the list, so every email shows as it now goes out. */}
+        <ReviewList key={`${c.subject}\u0000${c.bodyText}`} campaignId={c.id} fromAddress={c.fromAddress} subject={c.subject} body={c.bodyText} dailyLimit={c.dailyLimit} mailboxCap={mailboxDailyCap()} extras={extras} includeSignature={c.includeSignature} signature={signature} recipients={c.recipients} agentDraft={(c.createdBy ?? "").startsWith("agent:")} demo={demo} />
       </>
     );
   }
@@ -156,7 +157,7 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
   });
   const reasons = skipReasons(c);
   const editable = c.status === "paused" || c.status === "scheduled";
-  const activeAccounts = editable && !demo ? (await getSendingAccounts()).filter((a) => a.status === "active").map((a) => ({ id: a.id, address: a.address })) : [];
+  const activeAccounts = editable ? (demo ? DEMO_ACCOUNTS : await getSendingAccounts()).filter((a) => a.status === "active").map((a) => ({ id: a.id, address: a.address })) : [];
 
   return (
     <>

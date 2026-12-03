@@ -49,12 +49,11 @@ export function useReviewAutosave(
     savedRef.current = onSaved;
   }, [onSaved]);
 
-  const flush = useCallback(
-    async (id: string): Promise<boolean> => {
-      const edit = edits.current.get(id);
-      if (!edit) return true;
-      if (edit.timer) clearTimeout(edit.timer);
-      edit.timer = null;
+  // A save already on its way for the same words: a second flush (Approve right as the timer fires) waits for it.
+  const inflight = useRef(new Map<string, { version: number; done: Promise<boolean> }>());
+
+  const save = useCallback(
+    async (id: string, edit: Edit): Promise<boolean> => {
       const { version, subject, body } = edit;
       mark(id, "saving");
       let result: Awaited<ReturnType<typeof editDraftEmailAction>>;
@@ -85,6 +84,25 @@ export function useReviewAutosave(
       return false;
     },
     [campaignId, mark]
+  );
+
+  const flush = useCallback(
+    async (id: string): Promise<boolean> => {
+      const edit = edits.current.get(id);
+      if (!edit) return true;
+      if (edit.timer) clearTimeout(edit.timer);
+      edit.timer = null;
+      const running = inflight.current.get(id);
+      if (running && running.version === edit.version) return running.done;
+      const done = save(id, edit);
+      inflight.current.set(id, { version: edit.version, done });
+      try {
+        return await done;
+      } finally {
+        if (inflight.current.get(id)?.done === done) inflight.current.delete(id);
+      }
+    },
+    [save]
   );
 
   useEffect(() => {
