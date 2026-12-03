@@ -114,6 +114,17 @@ const baseMoreLinks = [
     ),
   },
   {
+    label: "Training",
+    href: "/admin/training",
+    icon: (
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 5.5a1.5 1.5 0 0 1 1.5-1.5H9v12H4.5A1.5 1.5 0 0 1 3 14.5z" />
+        <path d="M17 5.5A1.5 1.5 0 0 0 15.5 4H11v12h4.5a1.5 1.5 0 0 0 1.5-1.5z" />
+        <path d="M5.5 7.5h1.5M5.5 10h1.5M13 7.5h1.5M13 10h1.5" />
+      </svg>
+    ),
+  },
+  {
     label: "Calendar",
     href: "/admin/calendar",
     icon: (

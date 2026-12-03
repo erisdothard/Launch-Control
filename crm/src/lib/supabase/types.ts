@@ -910,6 +910,51 @@ export type Database = {
         }
         Relationships: []
       }
+      training_items: {
+        Row: {
+          body: string
+          created_at: string
+          created_by: string | null
+          id: string
+          industry: string
+          kind: string | null
+          note: string
+          section: string
+          source: string
+          source_ref: string | null
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          body: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          industry?: string
+          kind?: string | null
+          note?: string
+          section: string
+          source?: string
+          source_ref?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          industry?: string
+          kind?: string | null
+          note?: string
+          section?: string
+          source?: string
+          source_ref?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       tasks: {
         Row: {
           created_at: string

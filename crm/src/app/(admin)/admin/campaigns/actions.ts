@@ -20,6 +20,7 @@ import {
 import { renderMerge, renderRecipient, teamLocalToUtc, type MergeValues } from "@/lib/email/merge";
 import { sendEmail } from "@/lib/email/send";
 import { currentCrmUserEmail } from "@/lib/email/session";
+import { addTraining } from "@/lib/store/training";
 import {
   blockReasons,
   changeCampaignReminder,
@@ -448,7 +449,16 @@ export async function approveDraftEmailsAction(
 }
 
 /** Sends emails back to the Outreach Writer for a rewrite, with an optional note for it. */
-export async function requestRewriteAction(campaignId: string, ids: string[], note: string): Promise<ActionResult<{ requested: string[] }>> {
+/**
+ * Send emails back to the writer. With `remember`, the note is also saved as a standing correction in
+ * Training (training_items, section "rule"), so the writer follows it on every email from now on.
+ */
+export async function requestRewriteAction(
+  campaignId: string,
+  ids: string[],
+  note: string,
+  remember = false
+): Promise<ActionResult<{ requested: string[]; remembered: boolean }>> {
   const user = await currentCrmUserEmail();
   if (!user) return { ok: false, error: "Sign in again to continue." };
   if (!UUID.test(campaignId)) return { ok: false, error: "That campaign doesn't exist." };
@@ -460,7 +470,13 @@ export async function requestRewriteAction(campaignId: string, ids: string[], no
     const result = await requestRedraft(campaignId, clean, n);
     if (typeof result === "string") return { ok: false, error: result };
     revalidateCampaigns(campaignId);
-    return { ok: true, requested: result.requested };
+    let remembered = false;
+    if (remember === true && n && result.requested.length) {
+      const saved = await addTraining({ section: "rule", title: "", body: n, note: "", kind: null, industry: "" }, "correction", user);
+      remembered = saved.ok;
+      if (saved.ok) revalidatePath("/admin/training");
+    }
+    return { ok: true, requested: result.requested, remembered };
   } catch (err) {
     console.error("requestRewriteAction failed", campaignId, err instanceof Error ? err.message : err);
     return { ok: false, error: "Couldn't ask for the rewrite. Try again." };
