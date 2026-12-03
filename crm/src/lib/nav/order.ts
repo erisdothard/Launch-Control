@@ -2,7 +2,7 @@
 // server and in client components. Saved orders are lists of keys; anything unknown is dropped and
 // any key missing from a saved list (a nav item added later) goes back at its default position.
 
-export const NAV_KEYS = ["today", "inbox", "leads", "pipeline", "customers", "calendar", "tasks", "campaigns", "leadgen", "suppression"] as const;
+export const NAV_KEYS = ["today", "inbox", "leads", "pipeline", "customers", "calendar", "tasks", "campaigns", "leadgen", "suppression", "training"] as const;
 export type NavKey = (typeof NAV_KEYS)[number];
 
 export const NAV_HREF: Record<NavKey, string> = {
@@ -16,6 +16,7 @@ export const NAV_HREF: Record<NavKey, string> = {
   campaigns: "/admin/campaigns",
   leadgen: "/admin/lead-gen",
   suppression: "/admin/suppression",
+  training: "/admin/training",
 };
 
 export function isNavKey(k: unknown): k is NavKey {

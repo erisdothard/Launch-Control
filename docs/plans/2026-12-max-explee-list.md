@@ -29,7 +29,9 @@ the parts Max asked for. This plan finishes them in the order that unblocks Max 
 - Reply classification (interested, info, pricing, objection, referral, later, not interested,
   unsubscribe, auto-reply) on every inbound reply; interested replies create a deal and a next step.
 - Training section in Settings: good/bad examples, objection answers, ideal customer, banned phrases,
-  "remember this correction" from the review page note.
+  "remember this correction" from the review page note. Built as its own page, /admin/training
+  (migration 20261204000002_training.sql, `lib/store/training.ts`, `tools/leadgen/leadgen/training.py`):
+  the first-email writer and the reply/follow-up drafter read it before every email.
 - Plain-English lead gen instructions and learning from rejected leads.
 - Lead Gen page as a stage pipeline with rejection reasons.
 - Sidebar Main / Setup split (Max wants to talk first), resizable panels.

@@ -109,8 +109,9 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
   const [reminder, setReminder] = useState<ReminderValue>(DEFAULT_REMINDER);
   const [rewriteOpen, setRewriteOpen] = useState(false);
   const [rewriteNote, setRewriteNote] = useState("");
+  const [rememberNote, setRememberNote] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState<{ text: string; href?: string } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; href?: string; linkText?: string } | null>(null);
   const [busy, start] = useTransition();
 
   const onSaved = useCallback(
@@ -187,12 +188,15 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
     if (demo) return setError("Demo: nothing is saved.");
     start(async () => {
       const ids = picked.map((e) => e.id);
-      const result = await requestRewriteAction(campaignId, ids, rewriteNote);
+      const remember = rememberNote && Boolean(rewriteNote.trim());
+      const result = await requestRewriteAction(campaignId, ids, rewriteNote, remember);
       if (!result.ok) return setError(result.error);
+      if (remember) setNotice(result.remembered ? { text: "Saved to Training: the writer will follow it on future emails.", href: "/admin/training#rule", linkText: "Open Training" } : { text: "The rewrite was asked for, but the note couldn't be saved to Training." });
       for (const id of result.requested) patch(id, { rewriting: true, approved: false, rewriteNote: rewriteNote.trim() });
       setSelected(new Set());
       setRewriteOpen(false);
       setRewriteNote("");
+      setRememberNote(false);
       if (result.requested.length < ids.length) setError(`${plural(ids.length - result.requested.length)} couldn't be sent for a rewrite (already being rewritten or no longer on the list).`);
     });
   }
@@ -237,7 +241,7 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
           {notice.text}{" "}
           {notice.href && (
             <Link href={notice.href} className="btn-quiet">
-              See the campaign
+              {notice.linkText ?? "See the campaign"}
             </Link>
           )}
         </p>
@@ -292,6 +296,10 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
                   value={rewriteNote}
                   onChange={(e) => setRewriteNote(e.target.value)}
                 />
+                <label className="flex items-center gap-2 text-[15px] text-[var(--color-text-muted)]">
+                  <input type="checkbox" checked={rememberNote} disabled={!rewriteNote.trim()} onChange={(e) => setRememberNote(e.target.checked)} />
+                  Remember this for future emails
+                </label>
                 <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !picked.length} onClick={rewriteSelected}>
                   {busy && <Spinner />}
                   Send {plural(picked.length)} for a rewrite
