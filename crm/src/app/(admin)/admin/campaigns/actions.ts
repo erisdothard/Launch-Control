@@ -21,21 +21,31 @@ import { renderMerge, renderRecipient, teamLocalToUtc, type MergeValues } from "
 import { sendEmail } from "@/lib/email/send";
 import { currentCrmUserEmail } from "@/lib/email/session";
 import {
+  blockReasons,
   changeCampaignReminder,
   controlCampaign,
   createCampaign,
   getAudienceLeads,
   getCampaign,
+  getDraftEmails,
   getSuppressedEmails,
   removeDraftRecipient,
   replaceDraft,
+  requestRedraft,
+  resumeCampaign,
+  sendApprovedPart,
   sendDraft,
+  setDraftApproval,
+  takeOffDraft,
+  updateCampaignSettings,
   updateDraftRecipient,
   type CampaignControl,
   type NewRecipient,
 } from "@/lib/store/campaigns";
+import { markLeadNotAFit } from "@/lib/store/leads";
+import { MAX_REDRAFT_NOTE, resumeMessage, splitForSend, validateSettings, type ShownEmail } from "@/lib/campaigns/review";
 import { createTemplate, deleteTemplate, updateTemplate } from "@/lib/store/templates";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createServerSupabaseClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { teamTodayISO } from "@/lib/leads/followUp";
 
 export type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
@@ -321,11 +331,26 @@ export async function checkDomainsAction(domains: string[]): Promise<ActionResul
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Saves one person's email on a draft, from the review page's Edit. */
-export async function editDraftEmailAction(campaignId: string, recipientId: string, subject: string, body: string): Promise<ActionResult> {
+/** One email as saved: its own words (null: the shared ones) and whether it is approved. */
+export interface SavedEmail {
+  subjectOverride: string | null;
+  bodyOverride: string | null;
+  approved: boolean;
+}
+
+/**
+ * Saves one person's email on a draft: the review page's autosave and Save. `gone` means it can't
+ * be saved any more (taken off, sent, or being rewritten), so the page stops retrying.
+ */
+export async function editDraftEmailAction(
+  campaignId: string,
+  recipientId: string,
+  subject: string,
+  body: string
+): Promise<{ ok: true; saved: SavedEmail } | { ok: false; error: string; gone?: boolean }> {
   const user = await currentCrmUserEmail();
   if (!user) return { ok: false, error: "Sign in again to continue." };
-  if (!UUID.test(campaignId) || !UUID.test(recipientId)) return { ok: false, error: "That email doesn't exist." };
+  if (!UUID.test(campaignId) || !UUID.test(recipientId)) return { ok: false, error: "That email doesn't exist.", gone: true };
   const s = str(subject, MAX_SUBJECT + 1).replace(/[\r\n]+/g, " ").trim();
   const b = str(body, MAX_BODY + 1).trim();
   if (!s) return { ok: false, error: "Add a subject." };
@@ -333,12 +358,13 @@ export async function editDraftEmailAction(campaignId: string, recipientId: stri
   if (s.length > MAX_SUBJECT) return { ok: false, error: "The subject is too long." };
   if (b.length > MAX_BODY) return { ok: false, error: "The email is too long." };
   try {
-    const error = await updateDraftRecipient(campaignId, recipientId, { subject: s, body: b });
+    const result = await updateDraftRecipient(campaignId, recipientId, { subject: s, body: b });
+    if (typeof result === "string") return { ok: false, error: result, gone: true };
     revalidateCampaigns(campaignId);
-    return error ? { ok: false, error } : { ok: true };
+    return { ok: true, saved: { subjectOverride: result.subjectOverride, bodyOverride: result.bodyOverride, approved: Boolean(result.approvedAt) } };
   } catch (err) {
     console.error("editDraftEmailAction failed", campaignId, err instanceof Error ? err.message : err);
-    return { ok: false, error: "Couldn't save. Try again." };
+    return { ok: false, error: "Couldn't save. Trying again." };
   }
 }
 
@@ -357,27 +383,142 @@ export async function removeDraftPersonAction(campaignId: string, recipientId: s
   }
 }
 
-/** What the review page showed for one email: the send refuses if the list changed since. */
-export interface ReviewedEmail {
-  id: string;
-  subject: string;
-  body: string;
+/**
+ * "Not a fit": off this batch, and the lead closed as lost with the reason "Not a fit", so nobody
+ * drafts to them again (the Outreach Writer only drafts new leads, and reads a person taken off one
+ * of its batches as a no).
+ */
+export async function notAFitAction(campaignId: string, recipientId: string): Promise<ActionResult> {
+  const user = await currentCrmUserEmail();
+  if (!user) return { ok: false, error: "Sign in again to continue." };
+  if (!UUID.test(campaignId) || !UUID.test(recipientId)) return { ok: false, error: "That person isn't on this list." };
+  let off: Awaited<ReturnType<typeof takeOffDraft>>;
+  try {
+    off = await takeOffDraft(campaignId, recipientId);
+  } catch (err) {
+    console.error("notAFitAction failed", campaignId, err instanceof Error ? err.message : err);
+    return { ok: false, error: "Couldn't take them off. Try again." };
+  }
+  revalidateCampaigns(campaignId);
+  if (typeof off === "string") return { ok: false, error: off };
+  if (off.leadId) {
+    try {
+      await markLeadNotAFit(off.leadId);
+      revalidatePath("/admin/leads");
+      revalidatePath(`/admin/leads/${off.leadId}`);
+    } catch (err) {
+      console.error("notAFitAction: lead not closed", off.leadId, err instanceof Error ? err.message : err);
+      return { ok: false, error: "Taken off this list, but the lead couldn't be closed. Close it as not a fit on the lead's page." };
+    }
+  }
+  return { ok: true };
+}
+
+const MAX_BULK = 500;
+
+function cleanIds(value: unknown): string[] {
+  return (Array.isArray(value) ? value : []).filter((v): v is string => typeof v === "string" && UUID.test(v)).slice(0, MAX_BULK);
 }
 
 /**
- * Sends a draft as it stands, from the review page. Refuses unless the pending list is exactly
- * what the page showed (same people, same words), so nothing goes out that wasn't read. Runs the
- * same checks a new campaign gets (opted out, do not contact, call list, dead address, emailed
- * recently); anyone who fails one is left out with the reason. The sender re-checks opt-outs,
- * do not contact and dead addresses before each email.
+ * Approve (or take back approval of) emails on a draft. Each approval holds only if the saved words
+ * are still the ones on screen; the rest come back with why.
  */
-export async function sendDraftAction(
+export async function approveDraftEmailsAction(
+  campaignId: string,
+  shown: ShownEmail[],
+  approve: boolean
+): Promise<ActionResult<{ done: string[]; refused: { id: string; reason: string }[] }>> {
+  const user = await currentCrmUserEmail();
+  if (!user) return { ok: false, error: "Sign in again to continue." };
+  if (!UUID.test(campaignId) || !Array.isArray(shown)) return { ok: false, error: "Reload the page and try again." };
+  const items = shown
+    .filter((e) => e && typeof e.id === "string" && UUID.test(e.id))
+    .slice(0, MAX_BULK)
+    .map((e) => ({ id: e.id, shown: { subject: str(e.subject, MAX_SUBJECT * 2), body: str(e.body, MAX_BODY * 2) } }));
+  try {
+    const result = await setDraftApproval(campaignId, items, approve === true, user);
+    if (typeof result === "string") return { ok: false, error: result };
+    revalidateCampaigns(campaignId);
+    return { ok: true, ...result };
+  } catch (err) {
+    console.error("approveDraftEmailsAction failed", campaignId, err instanceof Error ? err.message : err);
+    return { ok: false, error: "Couldn't save the approvals. Try again." };
+  }
+}
+
+/** Sends emails back to the Outreach Writer for a rewrite, with an optional note for it. */
+export async function requestRewriteAction(campaignId: string, ids: string[], note: string): Promise<ActionResult<{ requested: string[] }>> {
+  const user = await currentCrmUserEmail();
+  if (!user) return { ok: false, error: "Sign in again to continue." };
+  if (!UUID.test(campaignId)) return { ok: false, error: "That campaign doesn't exist." };
+  const clean = cleanIds(ids);
+  if (!clean.length) return { ok: false, error: "Tick the emails to rewrite first." };
+  const n = str(note, MAX_REDRAFT_NOTE + 1).replace(/[\r\n]+/g, " ").trim();
+  if (n.length > MAX_REDRAFT_NOTE) return { ok: false, error: "Keep the note under 1,000 characters." };
+  try {
+    const result = await requestRedraft(campaignId, clean, n);
+    if (typeof result === "string") return { ok: false, error: result };
+    revalidateCampaigns(campaignId);
+    return { ok: true, requested: result.requested };
+  } catch (err) {
+    console.error("requestRewriteAction failed", campaignId, err instanceof Error ? err.message : err);
+    return { ok: false, error: "Couldn't ask for the rewrite. Try again." };
+  }
+}
+
+/** One email as the review page shows it now. */
+export interface DraftEmailState {
+  id: string;
+  subject: string;
+  body: string;
+  subjectOverride: string | null;
+  bodyOverride: string | null;
+  approved: boolean;
+  rewriting: boolean;
+}
+
+/** The current words and state of some emails on a draft: the review page checks on rewrites with it. */
+export async function draftEmailsAction(campaignId: string, ids: string[]): Promise<ActionResult<{ emails: DraftEmailState[] }>> {
+  const user = await currentCrmUserEmail();
+  if (!user) return { ok: false, error: "Sign in again to continue." };
+  if (!UUID.test(campaignId)) return { ok: false, error: "That campaign doesn't exist." };
+  try {
+    const d = await getDraftEmails(campaignId, cleanIds(ids));
+    if (!d) return { ok: false, error: "This one was deleted. Reload the page." };
+    return {
+      ok: true,
+      emails: d.recipients
+        .filter((r) => r.status === "pending")
+        .map((r) => ({
+          id: r.id,
+          ...renderRecipient(r, d.subject, d.body),
+          subjectOverride: r.subjectOverride,
+          bodyOverride: r.bodyOverride,
+          approved: Boolean(r.approvedAt),
+          rewriting: Boolean(r.redraftRequestedAt),
+        })),
+    };
+  } catch {
+    return { ok: false, error: "Couldn't check. Trying again shortly." };
+  }
+}
+
+/**
+ * Sends the approved emails of a draft, from the review page (Max, 2026-12-03). Refuses unless the
+ * approved emails are exactly the ones the page showed, word for word. Runs the checks a new
+ * campaign gets (opted out, do not contact, call list, dead address, emailed recently) and the
+ * database's send_block_reason as a cold email; anyone who fails one is left out with the reason.
+ * Everyone not approved stays in a draft (sendApprovedPart); with everyone approved it is the old
+ * "send it all". The sender re-checks every email again as it goes.
+ */
+export async function sendApprovedAction(
   campaignId: string,
   dailyLimit: number,
   reminderDays: number | null,
   includeSignature: boolean,
-  reviewed: ReviewedEmail[]
-): Promise<ActionResult<{ count: number; skipped: number }>> {
+  shownApproved: ShownEmail[]
+): Promise<ActionResult<{ campaignId: string; count: number; skipped: number; skippedWhy: string[]; held: number }>> {
   const user = await currentCrmUserEmail();
   if (!user) return { ok: false, error: "Sign in again to continue." };
   if (!UUID.test(campaignId)) return { ok: false, error: "That campaign doesn't exist." };
@@ -385,7 +526,7 @@ export async function sendDraftAction(
   if (limit === null) return { ok: false, error: "Pick how many a day." };
   const reminder = reminderChoice(reminderDays);
   if (reminder === undefined || reminder === "invalid") return { ok: false, error: "Pick when to be reminded to follow up, or No reminder." };
-  if (!Array.isArray(reviewed)) return { ok: false, error: "Reload the page and try again." };
+  if (!Array.isArray(shownApproved)) return { ok: false, error: "Reload the page and try again." };
   try {
     const c = await getCampaign(campaignId);
     if (!c || c.status !== "draft") return { ok: false, error: "This one was already sent or deleted. Reload the page." };
@@ -394,27 +535,24 @@ export async function sendDraftAction(
     const pending = c.recipients.filter((r) => r.status === "pending");
     if (pending.length === 0) return { ok: false, error: "Nobody is on the list." };
 
-    const seen = new Map(reviewed.map((e) => [String(e?.id), e]));
-    const rendered = pending.map((r) => ({ r, ...renderRecipient(r, c.subject, c.bodyText) }));
-    const changed =
-      seen.size !== pending.length ||
-      rendered.some(({ r, subject, body }) => {
-        const e = seen.get(r.id);
-        return !e || e.subject !== subject || e.body !== body;
-      });
-    if (changed) return { ok: false, error: "This list changed since you opened it. Reload the page, read it again, then send." };
-    if (rendered.some((x) => !x.subject || !x.body)) return { ok: false, error: "One of the emails is empty. Edit it or remove that person." };
+    const split = splitForSend(
+      pending.map((r) => ({ id: r.id, ...renderRecipient(r, c.subject, c.bodyText), approved: Boolean(r.approvedAt), rewriting: Boolean(r.redraftRequestedAt) })),
+      shownApproved.map((e) => ({ id: String(e?.id), subject: String(e?.subject ?? ""), body: String(e?.body ?? "") }))
+    );
+    if (!split.ok) return { ok: false, error: split.error };
+    const going = new Set(split.approved);
+    const approved = pending.filter((r) => going.has(r.id));
 
-    const candidates: Candidate[] = pending.map((r) => ({ email: r.email, leadId: r.leadId, values: r.merge, origin: "draft" }));
+    const candidates: Candidate[] = approved.map((r) => ({ email: r.email, leadId: r.leadId, values: r.merge, origin: "draft" }));
     const [leads, suppressed, undeliverable] = await Promise.all([
       getAudienceLeads(teamTodayISO()),
       getSuppressedEmails(),
-      undeliverableAddresses(pending.map((r) => r.email).filter(isValidEmail)),
+      undeliverableAddresses(approved.map((r) => r.email).filter(isValidEmail)),
     ]);
     const { excluded } = evaluateAudience(candidates, buildContext(leads, suppressed, c.skipContactedDays, [], Date.now(), undeliverable));
     // Every row per address: a duplicate address leaves out the later copies, any other reason all of them.
     const rowsByEmail = new Map<string, string[]>();
-    for (const r of pending) {
+    for (const r of approved) {
       const k = r.email.trim().toLowerCase();
       rowsByEmail.set(k, [...(rowsByEmail.get(k) ?? []), r.id]);
     }
@@ -425,31 +563,84 @@ export async function sendDraftAction(
       const reason = r.excluded === "undeliverable" && r.detail ? r.detail : EXCLUDE_LABELS[r.excluded].title + (r.detail ? ` (${r.detail})` : "");
       for (const id of r.excluded === "duplicate" ? ids.slice(1) : ids) if (!skipIds.has(id)) skipIds.set(id, reason);
     }
-    const skips = [...skipIds].map(([id, reason]) => ({ id, reason }));
-    if (skips.length === pending.length) {
-      const why = [...new Set(skips.map((s) => s.reason))].slice(0, 3).join("; ");
-      return { ok: false, error: `Nobody here can be emailed: ${why}. Nothing was sent.` };
+    // The database's own answer, as a first (cold) email: the suppression list, existing relationships.
+    let blocked: Map<string, string>;
+    try {
+      blocked = await blockReasons(approved.filter((r) => !skipIds.has(r.id)).map((r) => ({ id: r.id, email: r.email, leadId: r.leadId })), true);
+    } catch (err) {
+      console.error("sendApprovedAction: send_block_reason failed", campaignId, err instanceof Error ? err.message : err);
+      return { ok: false, error: "Couldn't check the do-not-contact list just now. Nothing was sent. Try again in a moment." };
     }
-    const error = await sendDraft(campaignId, limit, reminder, includeSignature === true, skips);
+    for (const [id, reason] of blocked) skipIds.set(id, reason);
+    const skips = [...skipIds].map(([id, reason]) => ({ id, reason }));
+    const skippedWhy = [...new Set(skips.map((s) => s.reason))].slice(0, 5);
+    if (skips.length === approved.length) {
+      return { ok: false, error: `None of the approved emails can be sent: ${skippedWhy.slice(0, 3).join("; ")}. Nothing was sent.` };
+    }
+
+    const out = { count: approved.length - skips.length, skipped: skips.length, skippedWhy, held: split.held.length };
+    if (!split.held.length) {
+      const error = await sendDraft(campaignId, limit, reminder, includeSignature === true, skips);
+      revalidateCampaigns(campaignId);
+      return error ? { ok: false, error } : { ok: true, campaignId, ...out };
+    }
+    const result = await sendApprovedPart(campaignId, split.approved, limit, reminder, includeSignature === true, skips, createServiceRoleClient());
     revalidateCampaigns(campaignId);
-    return error ? { ok: false, error } : { ok: true, count: pending.length - skips.length, skipped: skips.length };
+    if (typeof result === "string") return { ok: false, error: result };
+    revalidateCampaigns(result.id);
+    return { ok: true, campaignId: result.id, ...out };
   } catch (err) {
-    console.error("sendDraftAction failed", campaignId, err instanceof Error ? err.message : err);
+    console.error("sendApprovedAction failed", campaignId, err instanceof Error ? err.message : err);
     return { ok: false, error: "Couldn't send. Nothing went out. Try again." };
   }
 }
 
-export async function controlCampaignAction(id: string, action: CampaignControl): Promise<ActionResult> {
+export async function controlCampaignAction(id: string, action: CampaignControl): Promise<ActionResult<{ message?: string }>> {
   const user = await currentCrmUserEmail();
   if (!user) return { ok: false, error: "Sign in again to continue." };
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: "That campaign doesn't exist." };
   if (!["pause", "resume", "cancel", "delete_draft"].includes(action)) return { ok: false, error: "Unknown action." };
   try {
+    if (action === "resume") {
+      // Everyone still queued is checked again before anything goes; a failed check keeps it paused.
+      let result: Awaited<ReturnType<typeof resumeCampaign>>;
+      try {
+        result = await resumeCampaign(id);
+      } catch (err) {
+        console.error("resume re-check failed", id, err instanceof Error ? err.message : err);
+        revalidateCampaigns(id);
+        return { ok: false, error: "Couldn't check the queued emails against the do-not-contact list, so it stays paused. Try again in a moment." };
+      }
+      revalidateCampaigns(id);
+      return typeof result === "string" ? { ok: false, error: result } : { ok: true, message: resumeMessage(result) };
+    }
     const error = await controlCampaign(id, action);
     revalidateCampaigns(id);
     return error ? { ok: false, error } : { ok: true };
   } catch {
     return { ok: false, error: "Couldn't change the campaign. Try again in a moment." };
+  }
+}
+
+/**
+ * Changes a campaign that is a draft, scheduled or paused: pace, sending address, signature, the
+ * shared words and the follow-ups. Refused while it is sending (pause it first).
+ */
+export async function updateCampaignSettingsAction(id: string, input: unknown): Promise<ActionResult> {
+  const user = await currentCrmUserEmail();
+  if (!user) return { ok: false, error: "Sign in again to continue." };
+  if (!UUID.test(id)) return { ok: false, error: "That campaign doesn't exist." };
+  const s = validateSettings(input, MAX_DAILY_LIMIT);
+  if (typeof s === "string") return { ok: false, error: s };
+  try {
+    const account = await activeAccount(s.accountId);
+    if (!account) return { ok: false, error: "That address needs reconnecting in Settings before it can send. Pick another." };
+    const error = await updateCampaignSettings(id, s);
+    revalidateCampaigns(id);
+    return error ? { ok: false, error } : { ok: true };
+  } catch (err) {
+    console.error("updateCampaignSettingsAction failed", id, err instanceof Error ? err.message : err);
+    return { ok: false, error: "Couldn't save the changes. Try again." };
   }
 }
 

@@ -5,12 +5,14 @@ import CampaignControls, { AutoRefresh } from "@/components/compose/CampaignCont
 import RecipientTable from "@/components/compose/RecipientTable";
 import ReminderChange from "@/components/compose/ReminderChange";
 import ReviewList from "@/components/compose/ReviewList";
+import CampaignSettings, { type CampaignSettingsValue } from "@/components/compose/CampaignSettings";
+import { campaignActivity, followUpCount, pauseReasonWords } from "@/lib/campaigns/review";
 import { mailboxDailyCap } from "@/lib/email/mailboxCap";
 import { DEMO_CAMPAIGNS } from "@/components/compose/demo";
 import { CAMPAIGN_STATUS_LABEL } from "@/components/compose/types";
 import { campaignTone, StatusPill } from "@/components/compose/ui";
-import { formatTeamTime, sendDays } from "@/lib/email/merge";
-import { getCampaign, getSendingAccounts, type CampaignDetail } from "@/lib/store/campaigns";
+import { formatTeamTime, sendDays, TEAM_TZ } from "@/lib/email/merge";
+import { getCampaign, getSendingAccounts, sentToday, type CampaignDetail } from "@/lib/store/campaigns";
 import { signatureText } from "@/lib/email/signature";
 
 interface CampaignPageProps {
@@ -41,6 +43,28 @@ function lede(c: CampaignDetail): string {
       return `Sent to ${n.sent} ${n.sent === 1 ? "person" : "people"} ${c.finishedAt ? formatTeamTime(c.finishedAt) : ""}. ${replied}`.replace(/\s+\./, ".");
     }
   }
+}
+
+function settingsOf(c: CampaignDetail): CampaignSettingsValue {
+  return {
+    accountId: c.accountId ?? "",
+    dailyLimit: c.dailyLimit,
+    perMinute: c.perMinute,
+    includeSignature: c.includeSignature,
+    subject: c.subject,
+    body: c.bodyText,
+    followUp: c.followUpAfterDays && c.followUpBody ? { days: c.followUpAfterDays, subject: c.followUpSubject ?? "", body: c.followUpBody, more: c.followUpMore } : null,
+  };
+}
+
+/** Why people were left out, most common first: "Unsubscribed (2)". */
+function skipReasons(c: CampaignDetail): string[] {
+  const counts = new Map<string, number>();
+  for (const r of c.recipients) {
+    const why = r.status === "skipped" ? r.skipReason || "Held back by a rule" : r.skipReason?.startsWith("Follow-up skipped") ? r.skipReason : null;
+    if (why) counts.set(why, (counts.get(why) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1]).map(([why, n]) => (n > 1 ? `${why} (${n})` : why));
 }
 
 /** Highlights {{fields}} in a template so the stored message reads as what it is. */
@@ -76,7 +100,8 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
   if (c.status === "draft") {
     const ready = c.recipients.filter((r) => r.status === "pending").length;
     // The signature the sender adds, shown under each email so nobody types their own.
-    const account = demo ? undefined : (await getSendingAccounts()).find((a) => a.id === c.accountId);
+    const accounts = demo ? [] : await getSendingAccounts();
+    const account = accounts.find((a) => a.id === c.accountId);
     const signature = account?.signatureName.trim()
       ? signatureText({ name: account.signatureName, title: account.signatureTitle, address: account.address, phone: account.signaturePhone, lines: account.signatureLines })
       : "";
@@ -98,10 +123,40 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
           subtitle={c.fromAddress ? `From ${c.fromAddress}. Nothing goes out until you send.` : "Nothing goes out until you send."}
           actions={<CampaignControls id={c.id} status={c.status} hasFollowUp={Boolean(c.followUpAfterDays)} demo={demo} />}
         />
-        <ReviewList campaignId={c.id} fromAddress={c.fromAddress} subject={c.subject} body={c.bodyText} dailyLimit={c.dailyLimit} mailboxCap={mailboxDailyCap()} extras={extras} includeSignature={c.includeSignature} signature={signature} recipients={c.recipients} demo={demo} />
+        <div className="mb-5">
+          <CampaignSettings
+            id={c.id}
+            status={c.status}
+            value={settingsOf(c)}
+            accounts={accounts.filter((a) => a.status === "active").map((a) => ({ id: a.id, address: a.address }))}
+            mailboxCap={mailboxDailyCap()}
+            sharedUsers={c.recipients.filter((r) => r.status === "pending" && (r.subjectOverride === null || r.bodyOverride === null)).length}
+            extraFields={[...new Set(c.recipients.flatMap((r) => Object.keys(r.merge)))]}
+            draft
+            demo={demo}
+          />
+        </div>
+        <ReviewList campaignId={c.id} fromAddress={c.fromAddress} subject={c.subject} body={c.bodyText} dailyLimit={c.dailyLimit} mailboxCap={mailboxDailyCap()} extras={extras} includeSignature={c.includeSignature} signature={signature} recipients={c.recipients} agentDraft={(c.createdBy ?? "").startsWith("agent:")} demo={demo} />
       </>
     );
   }
+
+  const live = c.status === "sending" || c.status === "scheduled" || c.status === "paused";
+  const steps = followUpCount({ followUpAfterDays: c.followUpAfterDays, followUpBody: c.followUpBody, moreCount: c.followUpMore.length });
+  const followUpsWaiting = c.recipients.filter((r) => r.status === "sent" && !r.repliedAt && r.step <= steps).length;
+  const doing = campaignActivity({
+    status: c.status,
+    pending: n.pending,
+    sentToday: live && !demo ? await sentToday(c.id) : 0,
+    dailyLimit: c.dailyLimit,
+    scheduledAt: c.scheduledAt,
+    followUpsWaiting,
+    now: new Date(),
+    tz: TEAM_TZ,
+  });
+  const reasons = skipReasons(c);
+  const editable = c.status === "paused" || c.status === "scheduled";
+  const activeAccounts = editable && !demo ? (await getSendingAccounts()).filter((a) => a.status === "active").map((a) => ({ id: a.id, address: a.address })) : [];
 
   return (
     <>
@@ -111,6 +166,14 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
         All campaigns
       </Link>
       <AdminHeader title={c.name || c.subject || "Untitled"} subtitle={lede(c)} actions={<CampaignControls id={c.id} status={c.status} hasFollowUp={Boolean(c.followUpAfterDays)} demo={demo} />} />
+
+      {c.status === "paused" && (
+        <div role="status" className="card mb-5 shadow-[inset_4px_0_0_var(--color-warm)] px-5 py-4 sm:px-6">
+          <div className="text-[17px] font-semibold text-[var(--color-text)]">Why it&rsquo;s paused: {pauseReasonWords(c.pauseReason)}</div>
+          {c.pauseReason && <p className="mt-1 text-[15px] text-[var(--color-text-dim)]">What the mail server said: {c.pauseReason}</p>}
+          <p className="mt-1 text-[15px] text-[var(--color-text-muted)]">You can change anything below while it&rsquo;s paused. Resume checks every queued email against the do-not-contact list first.</p>
+        </div>
+      )}
 
       {/* Hero: where it stands */}
       <div className="card relative overflow-hidden">
@@ -126,6 +189,8 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
               {c.fromAddress && <span>From {c.fromAddress}</span>}
               <span className="text-[var(--color-text-dim)]">{c.dailyLimit} a weekday</span>
             </div>
+            <p className="mt-3 text-[16px] text-[var(--color-text)]">{doing}</p>
+            {c.status === "sending" && <p className="mt-1 text-[15px] text-[var(--color-text-dim)]">To change anything, pause it first.</p>}
             {(
               <>
                 <div className="mt-5 h-2 w-full overflow-hidden rounded-full bg-white/[0.06]" role="progressbar" aria-valuemin={0} aria-valuemax={audience} aria-valuenow={n.sent + n.failed} aria-label="Sent so far">
@@ -140,7 +205,7 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
                   </span>
                   {n.pending > 0 && (
                     <span>
-                      <b className="tabular font-semibold text-[var(--color-text)]">{n.pending}</b> waiting
+                      <b className="tabular font-semibold text-[var(--color-text)]">{n.pending}</b> queued
                     </span>
                   )}
                   {n.failed > 0 && (
@@ -160,6 +225,9 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
                   )}
                 </div>
               </>
+            )}
+            {reasons.length > 0 && (
+              <p className="mt-2 text-[15px] text-[var(--color-text-dim)]">Left out: {reasons.slice(0, 6).join("; ")}{reasons.length > 6 ? "; and more below" : ""}.</p>
             )}
             {c.status !== "cancelled" && <ReminderChange id={c.id} days={c.followUpReminderDays} demo={demo} />}
             {c.followUpAfterDays && (
@@ -181,6 +249,22 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
           )}
         </div>
       </div>
+
+      {editable && (
+        <div className="mt-[34px]">
+          <CampaignSettings
+            id={c.id}
+            status={c.status}
+            value={settingsOf(c)}
+            accounts={activeAccounts}
+            mailboxCap={mailboxDailyCap()}
+            sharedUsers={c.recipients.filter((r) => r.status === "pending" && (r.subjectOverride === null || r.bodyOverride === null)).length}
+            extraFields={[...new Set(c.recipients.flatMap((r) => Object.keys(r.merge)))]}
+            draft={false}
+            demo={demo}
+          />
+        </div>
+      )}
 
       <RecipientTable recipients={c.recipients} />
 

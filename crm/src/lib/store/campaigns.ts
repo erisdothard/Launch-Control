@@ -2,6 +2,7 @@ import type { FollowUpStep } from "@/components/compose/types";
 // Mass email campaigns: one message sent to each recipient individually, paced, with an optional
 // automatic follow-up to anyone who hasn't replied. The sending itself happens in
 // src/app/api/automation/send-campaigns (called every minute by the worker).
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getStoreClient, type StoreClient } from "./db";
 import type { Database, Json } from "@/lib/supabase/types";
 import type { EmailAttachment } from "@/lib/email/send";
@@ -9,6 +10,9 @@ import type { AudienceLead } from "@/components/compose/audience";
 import { getLeads } from "./leads";
 import { reminderDate } from "@/lib/leads/followUp";
 import { matchesView, LEAD_VIEWS } from "./types";
+import { renderRecipient } from "@/lib/email/merge";
+import { followUpCount, heldDraftName, type CampaignSettings } from "@/lib/campaigns/review";
+import { startOfTeamDay } from "@/lib/email/teamDay";
 
 export type CampaignStatus = "draft" | "scheduled" | "sending" | "paused" | "sent" | "cancelled";
 export type RecipientStatus = "pending" | "sent" | "failed" | "skipped" | "cancelled";
@@ -41,6 +45,8 @@ export interface CampaignSummary {
   followUpAfterDays: number | null;
   /** Max's follow-up reminder for each lead emailed: days out, or null for none. */
   followUpReminderDays: number | null;
+  /** Why the sender paused it (the mail server's words); null when a person paused it. */
+  pauseReason: string | null;
   counts: CampaignCounts;
 }
 
@@ -58,6 +64,12 @@ export interface CampaignRecipient {
   sentAt: string | null;
   repliedAt: string | null;
   followUpSentAt: string | null;
+  /** Approved on the review page (or by the AI connection); an edit to the words clears it. */
+  approvedAt: string | null;
+  approvedBy: string | null;
+  /** "Rewrite this one": set until the Outreach Writer has rewritten it. */
+  redraftRequestedAt: string | null;
+  redraftNote: string | null;
 }
 
 export interface CampaignDetail extends CampaignSummary {
@@ -95,6 +107,7 @@ interface CampaignRow {
   follow_up_body: string | null;
   more_follow_ups?: Json;
   include_signature: boolean;
+  pause_reason?: string | null;
   email_accounts?: { address: string } | null;
 }
 
@@ -113,6 +126,10 @@ interface RecipientRow {
   sent_at: string | null;
   replied_at: string | null;
   follow_up_sent_at: string | null;
+  approved_at?: string | null;
+  approved_by?: string | null;
+  redraft_requested_at?: string | null;
+  redraft_note?: string | null;
 }
 
 const PAGE = 1000;
@@ -168,6 +185,10 @@ function rowToRecipient(r: RecipientRow): CampaignRecipient {
     sentAt: r.sent_at,
     repliedAt: r.replied_at,
     followUpSentAt: r.follow_up_sent_at,
+    approvedAt: r.approved_at ?? null,
+    approvedBy: r.approved_by ?? null,
+    redraftRequestedAt: r.redraft_requested_at ?? null,
+    redraftNote: r.redraft_note ?? null,
   };
 }
 
@@ -188,12 +209,13 @@ function rowToSummary(row: CampaignRow, counts: CampaignCounts): CampaignSummary
     dailyLimit: row.daily_limit ?? 20,
     followUpAfterDays: row.follow_up_after_days,
     followUpReminderDays: row.follow_up_reminder_days ?? null,
+    pauseReason: row.pause_reason ?? null,
     counts,
   };
 }
 
 const CAMPAIGN_COLUMNS =
-  "id, name, subject, body_text, status, account_id, attachments, scheduled_at, started_at, finished_at, created_at, created_by, per_minute, daily_limit, skip_contacted_days, follow_up_after_days, follow_up_reminder_days, follow_up_subject, follow_up_body, more_follow_ups, include_signature, email_accounts(address)";
+  "id, name, subject, body_text, status, account_id, attachments, scheduled_at, started_at, finished_at, created_at, created_by, per_minute, daily_limit, skip_contacted_days, follow_up_after_days, follow_up_reminder_days, follow_up_subject, follow_up_body, more_follow_ups, include_signature, pause_reason, email_accounts(address)";
 
 /** Every campaign, newest first, with recipient counts. */
 /** Campaigns waiting for someone to approve them. Nothing in a draft campaign sends until it is approved. */
@@ -483,12 +505,24 @@ async function isDraft(supabase: StoreClient, id: string): Promise<boolean> {
 
 const NOT_A_DRAFT = "This one was already sent or deleted. Reload the page.";
 
+/** One email's words as saved, and whether it is still approved (an edit clears approval in the database). */
+export interface SavedDraftEmail {
+  subjectOverride: string | null;
+  bodyOverride: string | null;
+  approvedAt: string | null;
+}
+
+/**
+ * Saves one person's email on a draft: its own subject and body, in one write, so moving on to the
+ * next email (or a second save landing late) never loses or mixes words. Refused while the Outreach
+ * Writer is rewriting it. Returns the saved words, or an error sentence.
+ */
 export async function updateDraftRecipient(
   campaignId: string,
   recipientId: string,
   edit: { subject: string; body: string },
   client?: StoreClient
-): Promise<string | null> {
+): Promise<SavedDraftEmail | string> {
   const supabase = await getStoreClient(client);
   if (!(await isDraft(supabase, campaignId))) return NOT_A_DRAFT;
   const { data, error } = await supabase
@@ -498,12 +532,33 @@ export async function updateDraftRecipient(
     .eq("campaign_id", campaignId)
     .eq("status", "pending")
     .is("sent_at", null)
-    .select("id");
+    .is("redraft_requested_at", null)
+    .select("subject_override, body_override, approved_at");
   if (error) throw error;
-  return data.length ? null : "That person is no longer on this list.";
+  if (data.length) return { subjectOverride: data[0].subject_override, bodyOverride: data[0].body_override, approvedAt: data[0].approved_at };
+  return (await whyNotEditable(supabase, campaignId, recipientId)) ?? "That person is no longer on this list.";
+}
+
+/** Why a pending row on a draft refused a write: being rewritten, or (for the AI connection) not allowed. */
+async function whyNotEditable(supabase: StoreClient, campaignId: string, recipientId: string): Promise<string | null> {
+  const { data } = await supabase
+    .from("campaign_recipients")
+    .select("status, sent_at, redraft_requested_at")
+    .eq("id", recipientId)
+    .eq("campaign_id", campaignId)
+    .maybeSingle();
+  if (!data || data.status !== "pending" || data.sent_at) return null;
+  if (data.redraft_requested_at) return "This email is being rewritten. It can be edited again once the new version is in.";
+  return "The CRM didn't allow this change. Nothing was saved.";
 }
 
 export async function removeDraftRecipient(campaignId: string, recipientId: string, client?: StoreClient): Promise<string | null> {
+  const result = await takeOffDraft(campaignId, recipientId, client);
+  return typeof result === "string" ? result : null;
+}
+
+/** Takes one person off a draft. Returns their lead (to close it as not a fit), or an error sentence. */
+export async function takeOffDraft(campaignId: string, recipientId: string, client?: StoreClient): Promise<{ leadId: string | null } | string> {
   const supabase = await getStoreClient(client);
   if (!(await isDraft(supabase, campaignId))) return NOT_A_DRAFT;
   const { data, error } = await supabase
@@ -513,9 +568,187 @@ export async function removeDraftRecipient(campaignId: string, recipientId: stri
     .eq("campaign_id", campaignId)
     .eq("status", "pending")
     .is("sent_at", null)
+    .select("id, lead_id");
+  if (error) throw error;
+  return data.length ? { leadId: data[0].lead_id } : "That person is no longer on this list.";
+}
+
+/** What a person saw when approving: approval only sticks if the saved words are still these. */
+export interface ApprovalItem {
+  id: string;
+  /** The words as shown (rendered). Leave out to approve whatever is saved now. */
+  shown?: { subject: string; body: string };
+}
+
+export interface ApprovalResult {
+  /** Emails now in the asked-for state. */
+  done: string[];
+  /** Emails left as they were, with why. */
+  refused: { id: string; reason: string }[];
+}
+
+/**
+ * Approves or unapproves emails on a draft, each on its own. An approval sticks only where the saved
+ * words are still the ones read (and, from the review page, the ones on screen), so an edit landing
+ * in between is never approved unseen. Emails being rewritten can't be approved.
+ */
+export async function setDraftApproval(
+  campaignId: string,
+  items: ApprovalItem[],
+  approve: boolean,
+  by: string,
+  client?: StoreClient
+): Promise<ApprovalResult | string> {
+  const supabase = await getStoreClient(client);
+  const { data: c, error: cError } = await supabase.from("email_campaigns").select("status, subject, body_text").eq("id", campaignId).maybeSingle();
+  if (cError) throw cError;
+  if (!c || c.status !== "draft") return NOT_A_DRAFT;
+  const ids = [...new Set(items.map((i) => i.id))];
+  const out: ApprovalResult = { done: [], refused: [] };
+  if (!ids.length) return out;
+  const { data: rows, error } = await supabase
+    .from("campaign_recipients")
+    .select("id, merge, subject_override, body_override, status, sent_at, approved_at, redraft_requested_at")
+    .eq("campaign_id", campaignId)
+    .in("id", ids);
+  if (error) throw error;
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  for (const item of items) {
+    const r = byId.get(item.id);
+    if (!r || r.status !== "pending" || r.sent_at) {
+      out.refused.push({ id: item.id, reason: "No longer on this list." });
+      continue;
+    }
+    if (approve && r.redraft_requested_at) {
+      out.refused.push({ id: item.id, reason: "Being rewritten." });
+      continue;
+    }
+    if (approve && item.shown) {
+      const now = renderRecipient({ subjectOverride: r.subject_override, bodyOverride: r.body_override, merge: toMerge(r.merge) }, c.subject, c.body_text);
+      if (now.subject !== item.shown.subject || now.body !== item.shown.body) {
+        out.refused.push({ id: item.id, reason: "Changed since you read it. Read it again, then approve." });
+        continue;
+      }
+    }
+    if (Boolean(r.approved_at) === approve) {
+      out.done.push(item.id);
+      continue;
+    }
+    const stamp = new Date().toISOString();
+    let q = supabase
+      .from("campaign_recipients")
+      .update(approve ? { approved_at: stamp, approved_by: by } : { approved_at: null, approved_by: null })
+      .eq("id", item.id)
+      .eq("campaign_id", campaignId)
+      .eq("status", "pending")
+      .is("sent_at", null);
+    if (approve) q = q.is("redraft_requested_at", null);
+    const { data: updated, error: upError } = await q.select("subject_override, body_override");
+    if (upError) throw upError;
+    if (!updated.length) {
+      out.refused.push({ id: item.id, reason: (await whyNotEditable(supabase, campaignId, item.id)) ?? "No longer on this list." });
+      continue;
+    }
+    // An edit that landed between the read and this approval: take the approval back, never approve
+    // unread words. Compared after the write, not in its filter: a long body doesn't fit in a request URL.
+    if (approve && (updated[0].subject_override !== r.subject_override || updated[0].body_override !== r.body_override)) {
+      await supabase.from("campaign_recipients").update({ approved_at: null, approved_by: null }).eq("id", item.id).eq("approved_at", stamp);
+      out.refused.push({ id: item.id, reason: "Changed since you read it. Read it again, then approve." });
+      continue;
+    }
+    out.done.push(item.id);
+  }
+  return out;
+}
+
+/**
+ * "Rewrite these": the Outreach Writer rewrites each one on its next pass and clears the flag. Its
+ * own batches only (it reads no other campaign). Approval goes too, so the new words get read.
+ */
+export async function requestRedraft(campaignId: string, ids: string[], note: string, client?: StoreClient): Promise<{ requested: string[] } | string> {
+  const supabase = await getStoreClient(client);
+  const { data: c, error: cError } = await supabase.from("email_campaigns").select("status, created_by").eq("id", campaignId).maybeSingle();
+  if (cError) throw cError;
+  if (!c || c.status !== "draft") return NOT_A_DRAFT;
+  if (!(c.created_by ?? "").startsWith("agent:")) return "Only emails the Outreach Writer wrote can be sent back for a rewrite. Edit these by hand.";
+  const unique = [...new Set(ids)];
+  if (!unique.length) return { requested: [] };
+  const { data, error } = await supabase
+    .from("campaign_recipients")
+    .update({ redraft_requested_at: new Date().toISOString(), redraft_note: note || null, approved_at: null, approved_by: null })
+    .eq("campaign_id", campaignId)
+    .in("id", unique)
+    .eq("status", "pending")
+    .is("sent_at", null)
+    .is("redraft_requested_at", null)
     .select("id");
   if (error) throw error;
-  return data.length ? null : "That person is no longer on this list.";
+  return { requested: data.map((r) => r.id) };
+}
+
+/** Some (or all) emails on a campaign as they stand now, with the campaign's shared words to render them. */
+export async function getDraftEmails(
+  campaignId: string,
+  ids: string[] | null,
+  client?: StoreClient
+): Promise<{ status: string; createdBy: string | null; subject: string; body: string; recipients: CampaignRecipient[] } | null> {
+  const supabase = await getStoreClient(client);
+  const { data: c, error: cError } = await supabase.from("email_campaigns").select("status, created_by, subject, body_text").eq("id", campaignId).maybeSingle();
+  if (cError) throw cError;
+  if (!c) return null;
+  const recipients: CampaignRecipient[] = [];
+  for (let from = 0; ; from += PAGE) {
+    let q = supabase.from("campaign_recipients").select("*").eq("campaign_id", campaignId);
+    if (ids) q = q.in("id", ids.slice(0, 200));
+    const { data, error } = await q.order("created_at").order("id").range(from, from + PAGE - 1);
+    if (error) throw error;
+    recipients.push(...(data as RecipientRow[]).map(rowToRecipient));
+    if (data.length < PAGE) break;
+  }
+  return { status: c.status, createdBy: c.created_by, subject: c.subject, body: c.body_text, recipients };
+}
+
+/**
+ * send_block_reason (the database's one answer to "may we email this person") for each person:
+ * recipient id -> the reason, for those who must not be emailed. `cold` for a first email. Throws
+ * when it can't check, so a caller never sends on a failed check.
+ */
+export async function blockReasons(
+  people: { id: string; email: string; leadId: string | null }[],
+  cold: boolean,
+  client?: StoreClient
+): Promise<Map<string, string>> {
+  const supabase = await getStoreClient(client);
+  const out = new Map<string, string>();
+  for (let i = 0; i < people.length; i += 10) {
+    const batch = people.slice(i, i + 10);
+    const answers = await Promise.all(
+      batch.map((p) => supabase.rpc("send_block_reason", { p_emails: [p.email], ...(p.leadId ? { p_lead_id: p.leadId } : {}), p_cold: cold }))
+    );
+    for (const [j, { data, error }] of answers.entries()) {
+      if (error) throw error;
+      const hit = (data ?? [])[0];
+      if (hit?.reason) out.set(batch[j].id, hit.reason);
+    }
+  }
+  return out;
+}
+
+/** agent_draft_feedback is the worker's table and not in the generated types; this is its one write here. */
+function feedbackTable(client: StoreClient) {
+  return (client as unknown as SupabaseClient).from("agent_draft_feedback");
+}
+
+async function markSkipped(supabase: StoreClient, campaignId: string, skips: { id: string; reason: string }[]): Promise<void> {
+  for (const s of skips) {
+    const { error } = await supabase
+      .from("campaign_recipients")
+      .update({ status: "skipped", skip_reason: s.reason.slice(0, 500) })
+      .eq("id", s.id)
+      .eq("campaign_id", campaignId)
+      .eq("status", "pending");
+    if (error) throw error;
+  }
 }
 
 /**
@@ -532,15 +765,7 @@ export async function sendDraft(
 ): Promise<string | null> {
   const supabase = await getStoreClient(client);
   if (!(await isDraft(supabase, campaignId))) return NOT_A_DRAFT;
-  for (const s of skips) {
-    const { error } = await supabase
-      .from("campaign_recipients")
-      .update({ status: "skipped", skip_reason: s.reason })
-      .eq("id", s.id)
-      .eq("campaign_id", campaignId)
-      .eq("status", "pending");
-    if (error) throw error;
-  }
+  await markSkipped(supabase, campaignId, skips);
   const { data, error } = await supabase
     .from("email_campaigns")
     .update({ status: "scheduled", scheduled_at: null, daily_limit: dailyLimit, follow_up_reminder_days: reminderDays, include_signature: includeSignature, updated_at: new Date().toISOString() })
@@ -549,6 +774,120 @@ export async function sendDraft(
     .select("id");
   if (error) throw error;
   return data.length ? null : NOT_A_DRAFT;
+}
+
+/**
+ * Sends only the approved emails of a draft and keeps the rest as a draft (Max, 2026-12-03: "Send
+ * All" queues the approved emails; the others stay for later).
+ *
+ * The approved rows MOVE to a new campaign with the draft's settings, scheduled once they are all
+ * in; the draft keeps everyone else, renamed "... · not yet approved". This direction matters: an
+ * agent may have only one draft at a time (index email_campaigns_one_agent_draft), and whatever
+ * step fails, every email is still on a draft or on a paused campaign of approved emails only, so
+ * nothing unapproved can go out. Rows move whole (same ids, words, approvals). The Outreach
+ * Writer's feedback rows (agent_draft_feedback, matched on campaign + lead; service role only) move
+ * with them, so it still learns from what was sent and never reads a moved person as "taken off".
+ * Returns the new campaign's id, or an error sentence.
+ */
+export async function sendApprovedPart(
+  campaignId: string,
+  approvedIds: string[],
+  dailyLimit: number,
+  reminderDays: number | null,
+  includeSignature: boolean,
+  skips: { id: string; reason: string }[],
+  feedbackClient: StoreClient | null,
+  client?: StoreClient
+): Promise<{ id: string } | string> {
+  const supabase = await getStoreClient(client);
+  const { data: src, error } = await supabase.from("email_campaigns").select("*").eq("id", campaignId).maybeSingle();
+  if (error) throw error;
+  if (!src || src.status !== "draft") return NOT_A_DRAFT;
+  const now = () => new Date().toISOString();
+
+  // Touch the draft first: the writer's feedback sync leaves a recently changed campaign undecided.
+  const { error: nameError } = await supabase
+    .from("email_campaigns")
+    .update({ name: heldDraftName(src.name), updated_at: now() })
+    .eq("id", campaignId)
+    .eq("status", "draft");
+  if (nameError) throw nameError;
+
+  const { data: created, error: insError } = await supabase
+    .from("email_campaigns")
+    .insert({
+      name: src.name,
+      account_id: src.account_id,
+      subject: src.subject,
+      body_text: src.body_text,
+      attachments: src.attachments,
+      status: "paused",
+      per_minute: src.per_minute,
+      daily_limit: dailyLimit,
+      skip_contacted_days: src.skip_contacted_days,
+      follow_up_after_days: src.follow_up_after_days,
+      follow_up_subject: src.follow_up_subject,
+      follow_up_body: src.follow_up_body,
+      more_follow_ups: src.more_follow_ups,
+      include_signature: includeSignature,
+      follow_up_reminder_days: reminderDays,
+      created_by: src.created_by,
+    })
+    .select("id")
+    .single();
+  if (insError) {
+    await supabase.from("email_campaigns").update({ name: src.name }).eq("id", campaignId).eq("status", "draft");
+    throw insError;
+  }
+  const newId = created.id;
+  const moving = [...new Set([...approvedIds, ...skips.map((s) => s.id)])];
+  try {
+    for (let i = 0; i < moving.length; i += 200) {
+      const { error: mvError } = await supabase
+        .from("campaign_recipients")
+        .update({ campaign_id: newId })
+        .eq("campaign_id", campaignId)
+        .in("id", moving.slice(i, i + 200))
+        .eq("status", "pending")
+        .is("sent_at", null);
+      if (mvError) throw mvError;
+    }
+    await markSkipped(supabase, newId, skips);
+    // Only approved, unsent rows may be on a campaign about to be scheduled.
+    const { data: onNew, error: readError } = await supabase.from("campaign_recipients").select("id, lead_id, status, approved_at").eq("campaign_id", newId);
+    if (readError) throw readError;
+    const sendable = onNew.filter((r) => r.status === "pending");
+    if (sendable.some((r) => !r.approved_at)) throw new Error("an unapproved email reached the new campaign");
+    if (!sendable.length) throw new Error("no approved email moved");
+    if (feedbackClient) {
+      const leadIds = [...new Set(onNew.flatMap((r) => (r.lead_id ? [r.lead_id] : [])))];
+      for (let i = 0; i < leadIds.length; i += 200) {
+        const { error: fbError } = await feedbackTable(feedbackClient)
+          .update({ campaign_id: newId })
+          .eq("campaign_id", campaignId)
+          .in("lead_id", leadIds.slice(i, i + 200));
+        // Best effort: without it the writer only loses these as examples (they were emailed, so it never drafts them again).
+        if (fbError) console.error("sendApprovedPart: feedback rows not moved", campaignId, fbError.code ?? fbError.message);
+      }
+    }
+  } catch (err) {
+    // Everyone back on the draft, the new campaign gone; nothing was scheduled.
+    await supabase.from("campaign_recipients").update({ campaign_id: campaignId, status: "pending", skip_reason: null }).eq("campaign_id", newId).in("id", moving);
+    const { count } = await supabase.from("campaign_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", newId);
+    if (!count) await supabase.from("email_campaigns").delete().eq("id", newId).eq("status", "paused");
+    await supabase.from("email_campaigns").update({ name: src.name }).eq("id", campaignId).eq("status", "draft");
+    if (feedbackClient) await feedbackTable(feedbackClient).update({ campaign_id: campaignId }).eq("campaign_id", newId);
+    throw err;
+  }
+  const { data: live, error: pubError } = await supabase
+    .from("email_campaigns")
+    .update({ status: "scheduled", scheduled_at: null, updated_at: now() })
+    .eq("id", newId)
+    .eq("status", "paused")
+    .select("id");
+  if (pubError) throw pubError;
+  if (!live.length) return "The approved emails are saved in a paused campaign. Open Campaigns and resume it.";
+  return { id: newId };
 }
 
 /**
@@ -613,6 +952,150 @@ export async function changeCampaignReminder(campaignId: string, days: number | 
     moved += leadIds.length;
   }
   return { moved };
+}
+
+// --- changing a campaign that isn't sending (Max, 2026-12-03: "while paused we should be able to change anything") ---
+
+const EDITABLE_STATUSES = ["draft", "scheduled", "paused"];
+export const PAUSE_FIRST = "It's sending right now. Pause it first, then change it.";
+
+/**
+ * Saves a campaign's settings while it is a draft, scheduled or paused; never while it is sending
+ * (the status is checked in the same write). The new words and pace apply to everything still to
+ * go out, follow-ups included. On a draft, emails that use the shared words lose their approval
+ * when those words change. Returns an error sentence, or null when saved.
+ */
+export async function updateCampaignSettings(id: string, s: CampaignSettings, client?: StoreClient): Promise<string | null> {
+  const supabase = await getStoreClient(client);
+  const { data: c, error } = await supabase.from("email_campaigns").select("status, subject, body_text").eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!c) return "That campaign no longer exists.";
+  if (c.status === "sending") return PAUSE_FIRST;
+  if (!EDITABLE_STATUSES.includes(c.status)) return "This campaign has finished or was cancelled, so it can't be changed. Duplicate it instead.";
+  const { data, error: upError } = await supabase
+    .from("email_campaigns")
+    .update({
+      account_id: s.accountId,
+      daily_limit: s.dailyLimit,
+      per_minute: s.perMinute,
+      include_signature: s.includeSignature,
+      subject: s.subject,
+      body_text: s.body,
+      follow_up_after_days: s.followUp?.days ?? null,
+      follow_up_subject: s.followUp ? s.followUp.subject || null : null,
+      follow_up_body: s.followUp?.body ?? null,
+      more_follow_ups: (s.followUp?.more ?? []) as unknown as Json,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", id)
+    .in("status", EDITABLE_STATUSES)
+    .select("status");
+  if (upError) throw upError;
+  if (!data.length) return PAUSE_FIRST;
+
+  const subjectChanged = s.subject !== c.subject;
+  const bodyChanged = s.body !== c.body_text;
+  if (data[0].status === "draft" && (subjectChanged || bodyChanged)) {
+    const uses = [subjectChanged && "subject_override.is.null", bodyChanged && "body_override.is.null"].filter(Boolean).join(",");
+    const { error: apError } = await supabase
+      .from("campaign_recipients")
+      .update({ approved_at: null, approved_by: null })
+      .eq("campaign_id", id)
+      .eq("status", "pending")
+      .not("approved_at", "is", null)
+      .or(uses);
+    if (apError) throw apError;
+  }
+  return null;
+}
+
+export interface RecheckResult {
+  /** Queued first emails taken off, with why. */
+  taken: { email: string; reason: string }[];
+  /** People already emailed whose remaining follow-ups were stopped, with why. */
+  followUpsStopped: { email: string; reason: string }[];
+}
+
+/**
+ * Before a paused campaign resumes: every queued first email is checked again as a cold email
+ * (suppression list, existing relationships, already in a conversation...) and every person still
+ * due a follow-up as a conversation. Whoever is blocked now is taken off with the reason, the same
+ * way the sender records it. Throws if the check can't run, so a resume never skips it.
+ */
+export async function recheckQueued(id: string, client?: StoreClient): Promise<RecheckResult> {
+  const supabase = await getStoreClient(client);
+  const { data: c, error } = await supabase.from("email_campaigns").select("follow_up_after_days, follow_up_body, more_follow_ups").eq("id", id).maybeSingle();
+  if (error) throw error;
+  const out: RecheckResult = { taken: [], followUpsStopped: [] };
+  if (!c) return out;
+  const rows: { id: string; email: string; lead_id: string | null; status: string; sent_at: string | null; replied_at: string | null; step: number }[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error: rError } = await supabase
+      .from("campaign_recipients")
+      .select("id, email, lead_id, status, sent_at, replied_at, step")
+      .eq("campaign_id", id)
+      .in("status", ["pending", "sent"])
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (rError) throw rError;
+    rows.push(...data);
+    if (data.length < PAGE) break;
+  }
+
+  const queued = rows.filter((r) => r.status === "pending" && !r.sent_at);
+  const blockedFirst = await blockReasons(queued.map((r) => ({ id: r.id, email: r.email, leadId: r.lead_id })), true, supabase);
+  const firstSkips = queued.flatMap((r) => (blockedFirst.has(r.id) ? [{ id: r.id, reason: blockedFirst.get(r.id)! }] : []));
+  await markSkipped(supabase, id, firstSkips);
+  out.taken = queued.filter((r) => blockedFirst.has(r.id)).map((r) => ({ email: r.email, reason: blockedFirst.get(r.id)! }));
+
+  const steps = followUpCount({ followUpAfterDays: c.follow_up_after_days, followUpBody: c.follow_up_body, moreCount: toFollowUpSteps(c.more_follow_ups).length });
+  const waiting = rows.filter((r) => r.status === "sent" && !r.replied_at && r.step <= steps);
+  const blockedLater = await blockReasons(waiting.map((r) => ({ id: r.id, email: r.email, leadId: r.lead_id })), false, supabase);
+  for (const r of waiting) {
+    const reason = blockedLater.get(r.id);
+    if (!reason) continue;
+    // As the sender ends a sequence: past the last step, with why.
+    const { data, error: upError } = await supabase
+      .from("campaign_recipients")
+      .update({ step: steps + 1, skip_reason: `Follow-up skipped: ${reason}`.slice(0, 500) })
+      .eq("id", r.id)
+      .eq("step", r.step)
+      .select("id");
+    if (upError) throw upError;
+    if (data.length) out.followUpsStopped.push({ email: r.email, reason });
+  }
+  return out;
+}
+
+/**
+ * Resume a paused campaign: re-check everyone still waiting (recheckQueued) while it is still
+ * paused, then let it go. Returns what the check took off, or an error sentence.
+ */
+export async function resumeCampaign(id: string, client?: StoreClient): Promise<RecheckResult | string> {
+  const supabase = await getStoreClient(client);
+  const { data: c, error } = await supabase.from("email_campaigns").select("status").eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!c) return "That campaign no longer exists.";
+  if (c.status !== "paused") return "That campaign isn't paused.";
+  const checked = await recheckQueued(id, supabase);
+  const failed = await controlCampaign(id, "resume", supabase);
+  return failed ?? checked;
+}
+
+/** First emails and follow-ups this campaign sent since the start of the team's day (the daily limit counts both). */
+export async function sentToday(id: string, client?: StoreClient): Promise<number> {
+  const supabase = await getStoreClient(client);
+  const dayStart = startOfTeamDay();
+  const { data, error } = await supabase
+    .from("campaign_recipients")
+    .select("sent_at, follow_up_sent_at")
+    .eq("campaign_id", id)
+    .or(`sent_at.gte.${dayStart},follow_up_sent_at.gte.${dayStart}`)
+    .limit(5000);
+  if (error) throw error;
+  const since = Date.parse(dayStart);
+  const today = (at: string | null) => (at && Date.parse(at) >= since ? 1 : 0);
+  return data.reduce((n, r) => n + today(r.sent_at) + today(r.follow_up_sent_at), 0);
 }
 
 /** Addresses never to email again (opt-outs, bounces, manual). */

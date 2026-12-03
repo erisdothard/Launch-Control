@@ -4,14 +4,18 @@ import { getToday } from "@/lib/store/today";
 import { getLeadById, getLeads, updateLead } from "@/lib/store/leads";
 import { getThread } from "@/lib/store/messages";
 import { getPendingDrafts } from "@/lib/store/drafts";
-import { listCampaigns } from "@/lib/store/campaigns";
+import { getDraftEmails, listCampaigns, requestRedraft, setDraftApproval, updateDraftRecipient } from "@/lib/store/campaigns";
+import { renderRecipient } from "@/lib/email/merge";
+import { MAX_BODY as MAX_EMAIL_BODY, MAX_REDRAFT_NOTE, MAX_SUBJECT } from "@/lib/campaigns/review";
 import { teamTodayISO } from "@/lib/leads/followUp";
 import { LEAD_VIEWS, type Lead } from "@/lib/store/types";
 
 // What Max's AI can do in the CRM (Eris, 2026-11-17: "read write", "can't actually send", "no real
 // access to the code"). Reads cover his Today list, leads, threads, drafts and campaigns. Writes
-// are a draft, a note and a follow-up date. Nothing here sends: a draft waits in the CRM for Max to
-// press Send, and AI drafts are "reply" drafts, which no automation sends on its own.
+// are a draft, a note and a follow-up date, and on a DRAFT campaign (Max, 2026-12-03) one email's
+// words, its approval, and a rewrite request (migration 20261203000003 allows exactly these). Nothing
+// here sends: a draft waits in the CRM for Max to press Send, AI drafts are "reply" drafts, which no
+// automation sends on its own, and a campaign only goes out when a person sends it in the CRM.
 
 export interface ToolContext {
   email: string;
@@ -86,6 +90,112 @@ async function requireLead(leadId: string, client: StoreClient): Promise<Lead> {
   if (!lead) throw new ToolInputError("No lead with that id.");
   return lead;
 }
+
+async function draftEmails(campaignId: string, ids: string[] | null, client: StoreClient) {
+  const d = await getDraftEmails(campaignId, ids, client);
+  if (!d) throw new ToolInputError("No campaign with that id.");
+  return {
+    status: d.status,
+    agent: (d.createdBy ?? "").startsWith("agent:"),
+    emails: d.recipients
+      .filter((r) => r.status === "pending" && !r.sentAt)
+      .map((r) => ({
+        email_id: r.id,
+        lead_id: r.leadId,
+        to: r.email,
+        name: r.merge.full_name || null,
+        business: r.merge.company || null,
+        ...renderRecipient(r, d.subject, d.body),
+        approved: Boolean(r.approvedAt),
+        being_rewritten: Boolean(r.redraftRequestedAt),
+        rewrite_note: r.redraftNote,
+      })),
+  };
+}
+
+function ids(args: Args, key: string): string[] {
+  const v = args[key];
+  if (!Array.isArray(v) || v.length === 0) throw new ToolInputError(`${key} must be a list of ids.`);
+  if (v.length > 100) throw new ToolInputError(`At most 100 ${key} at a time.`);
+  return v.map((x) => {
+    if (typeof x !== "string" || !UUID.test(x)) throw new ToolInputError(`${key} must be ids from list_campaign_emails.`);
+    return x;
+  });
+}
+
+const CAMPAIGN_TOOLS: Tool[] = [
+  {
+    name: "list_campaign_emails",
+    title: "Emails in a campaign draft",
+    description:
+      "Every email still waiting in one campaign (usually a draft batch to review): email_id, who it goes to, the business, the subject and body exactly as they would go out, whether it is approved, and whether the AI writer is rewriting it. Only a draft can be edited or approved.",
+    readOnly: true,
+    inputSchema: { type: "object", properties: { campaign_id: { type: "string" } }, required: ["campaign_id"], additionalProperties: false },
+    run: async (args, { client }) => draftEmails(id(args, "campaign_id"), null, client),
+  },
+  {
+    name: "update_campaign_email",
+    title: "Rewrite one email in a draft",
+    description:
+      "Replace the subject and body of ONE email in a draft campaign. Saved immediately and on its own, so moving on to the next email never loses this one. Returns the saved text. Changing an approved email takes its approval off (Max approves it again). Plain text, no signature (the CRM adds it). Not possible while the AI writer is rewriting that email.",
+    readOnly: false,
+    inputSchema: {
+      type: "object",
+      properties: { campaign_id: { type: "string" }, email_id: { type: "string" }, subject: { type: "string" }, body: { type: "string" } },
+      required: ["campaign_id", "email_id", "subject", "body"],
+      additionalProperties: false,
+    },
+    run: async (args, { client }) => {
+      const campaignId = id(args, "campaign_id");
+      const emailId = id(args, "email_id");
+      const subject = text(args, "subject", { required: true, max: MAX_SUBJECT }).replace(/[\r\n]+/g, " ").trim();
+      const body = text(args, "body", { required: true, max: MAX_EMAIL_BODY });
+      if (!subject || !body) throw new ToolInputError("subject and body can't be empty.");
+      const saved = await updateDraftRecipient(campaignId, emailId, { subject, body }, client);
+      if (typeof saved === "string") throw new ToolInputError(saved);
+      const [now] = (await draftEmails(campaignId, [emailId], client)).emails;
+      return { saved: true, sent: false, email: now ?? null };
+    },
+  },
+  {
+    name: "approve_campaign_emails",
+    title: "Approve emails in a draft",
+    description:
+      "Approve (approved: true) or take approval off (approved: false) emails in a draft campaign, each as it is saved now. Approving does not send: Max sends the approved emails from the CRM. Emails being rewritten can't be approved.",
+    readOnly: false,
+    inputSchema: {
+      type: "object",
+      properties: { campaign_id: { type: "string" }, email_ids: { type: "array", items: { type: "string" }, maxItems: 100 }, approved: { type: "boolean" } },
+      required: ["campaign_id", "email_ids", "approved"],
+      additionalProperties: false,
+    },
+    run: async (args, { email, client }) => {
+      if (typeof args.approved !== "boolean") throw new ToolInputError("approved must be true or false.");
+      const result = await setDraftApproval(id(args, "campaign_id"), ids(args, "email_ids").map((x) => ({ id: x })), args.approved, `${email} (AI assistant)`, client);
+      if (typeof result === "string") throw new ToolInputError(result);
+      return { done: result.done, not_done: result.refused.map((r) => ({ email_id: r.id, why: r.reason })), sent: false };
+    },
+  },
+  {
+    name: "request_rewrites",
+    title: "Send emails back to the AI writer",
+    description:
+      "Ask the CRM's own AI writer to rewrite emails in one of its draft batches, with an optional one-line note on what to change. Each shows as being rewritten (read-only) until the new version is in, usually within the hour. Their approval comes off.",
+    readOnly: false,
+    inputSchema: {
+      type: "object",
+      properties: { campaign_id: { type: "string" }, email_ids: { type: "array", items: { type: "string" }, maxItems: 100 }, note: { type: "string" } },
+      required: ["campaign_id", "email_ids"],
+      additionalProperties: false,
+    },
+    run: async (args, { client }) => {
+      const note = text(args, "note", { max: MAX_REDRAFT_NOTE }).replace(/[\r\n]+/g, " ");
+      const result = await requestRedraft(id(args, "campaign_id"), ids(args, "email_ids"), note, client);
+      if (typeof result === "string") throw new ToolInputError(result);
+      return { requested: result.requested };
+    },
+  },
+];
 
 export const TOOLS: Tool[] = [
   {
@@ -184,12 +294,21 @@ export const TOOLS: Tool[] = [
   {
     name: "list_campaigns",
     title: "Campaigns",
-    description: "Email campaigns: waiting to be sent, sending, or sent, with how many went out and replied.",
+    description: "Email campaigns: waiting to be sent (status draft), sending, or sent, with how many went out and replied. Use campaign_id with list_campaign_emails to review a draft batch.",
     readOnly: true,
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     run: async (_args, { client }) => {
       const list = await listCampaigns(client);
-      return list.slice(0, 50).map((c) => ({ name: c.name, subject: c.subject, status: c.status, from: c.fromAddress, created: c.createdAt, counts: c.counts }));
+      return list.slice(0, 50).map((c) => ({
+        campaign_id: c.id,
+        name: c.name,
+        subject: c.subject,
+        status: c.status,
+        written_by_ai_writer: (c.createdBy ?? "").startsWith("agent:"),
+        from: c.fromAddress,
+        created: c.createdAt,
+        counts: c.counts,
+      }));
     },
   },
   {
@@ -286,6 +405,7 @@ export const TOOLS: Tool[] = [
       return { saved: true, follow_up_on: date };
     },
   },
+  ...CAMPAIGN_TOOLS,
 ];
 
 export function findTool(name: unknown): Tool | undefined {

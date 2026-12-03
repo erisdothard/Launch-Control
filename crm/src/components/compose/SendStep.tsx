@@ -19,7 +19,7 @@ const LABEL = "text-[15px] text-[var(--color-text-muted)]";
 const SELECT = "field !w-auto";
 
 /** One follow-up: when, an optional subject, and the message. */
-function FollowUpFields({ id, step, extraFields, onChange, onRemove }: { id: string; step: FollowUpStep; extraFields: string[]; onChange: (s: Partial<FollowUpStep>) => void; onRemove?: () => void }) {
+export function FollowUpFields({ id, step, extraFields, onChange, onRemove }: { id: string; step: FollowUpStep; extraFields: string[]; onChange: (s: Partial<FollowUpStep>) => void; onRemove?: () => void }) {
   const body = useRef<MergeEditorHandle>(null);
   return (
     <div className="well space-y-3 p-3 sm:p-4">

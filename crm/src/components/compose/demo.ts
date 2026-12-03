@@ -112,6 +112,10 @@ function recipient(i: number, l: AudienceLead, patch: Partial<CampaignRecipient>
     sentAt: ago(3),
     repliedAt: null,
     followUpSentAt: null,
+    approvedAt: null,
+    approvedBy: null,
+    redraftRequestedAt: null,
+    redraftNote: null,
     ...patch,
   };
 }
@@ -149,6 +153,7 @@ function summary(id: string, patch: Partial<CampaignSummary>, rows: CampaignReci
     dailyLimit: 20,
     followUpAfterDays: null,
     followUpReminderDays: null,
+    pauseReason: null,
     counts: countRecipients(rows),
     ...patch,
   };

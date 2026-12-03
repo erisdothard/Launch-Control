@@ -1,19 +1,31 @@
 "use client";
 
-// A draft campaign, read, edited and sent on one screen (Max and Eris, 2026-11-16: "too much
-// clicking", "no way to edit those messages easily", "no way to just send it right there").
-// Every email shows in full exactly as the sender will render it. Edit turns that one email into
-// text boxes in place; Remove takes the person off; the bar at the bottom picks the pace and sends.
-// Send passes what was shown, and the server refuses if the list changed since.
+// A draft campaign, read, edited, approved and sent on one screen (Max and Eris, 2026-11-16: "too
+// much clicking"; Max, 2026-12-03: approve each email, send the approved ones, drafts that save).
+// Every email shows in full exactly as the sender will render it. Edit opens it in place and saves
+// a moment after typing stops (and on Save). Each email is approved on its own or in bulk; changing
+// an approved email takes the approval off. Only approved emails are sent; the rest stay in a draft.
+// The server refuses the send if the approved emails changed since this page read them.
 
-import { useState, useTransition } from "react";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { editDraftEmailAction, removeDraftPersonAction, sendDraftAction } from "@/app/(admin)/admin/campaigns/actions";
-import { renderRecipient, type MergeValues } from "@/lib/email/merge";
+import {
+  approveDraftEmailsAction,
+  draftEmailsAction,
+  notAFitAction,
+  removeDraftPersonAction,
+  requestRewriteAction,
+  sendApprovedAction,
+  type SavedEmail,
+} from "@/app/(admin)/admin/campaigns/actions";
+import { renderRecipient, TEAM_TZ, type MergeValues } from "@/lib/email/merge";
+import { nextSendStart, sendConfirmText, whenWords } from "@/lib/campaigns/review";
 import type { CampaignRecipient } from "@/lib/store/campaigns";
 import { DEFAULT_DAILY_LIMIT } from "./types";
-import { Spinner } from "./ui";
+import { Check, Spinner } from "./ui";
 import ReminderSelect, { DEFAULT_REMINDER, reminderDays, type ReminderValue } from "./ReminderSelect";
+import { useLeaveGuard, useReviewAutosave, type SaveState } from "./useReviewAutosave";
 
 interface ReviewListProps {
   campaignId: string;
@@ -30,6 +42,8 @@ interface ReviewListProps {
   /** The signature as it goes out (plain text), empty when the address has none set. */
   signature: string;
   recipients: CampaignRecipient[];
+  /** The Outreach Writer wrote this batch, so emails can go back to it for a rewrite. */
+  agentDraft: boolean;
   demo: boolean;
 }
 
@@ -38,9 +52,14 @@ interface Email {
   name: string;
   company: string;
   address: string;
+  leadId: string | null;
   merge: MergeValues;
+  /** The saved words, rendered as they go out. */
   subject: string;
   body: string;
+  approved: boolean;
+  rewriting: boolean;
+  rewriteNote: string;
 }
 
 function toEmail(r: CampaignRecipient, subject: string, body: string): Email {
@@ -49,8 +68,12 @@ function toEmail(r: CampaignRecipient, subject: string, body: string): Email {
     name: r.merge.full_name || r.merge.company || r.email,
     company: r.merge.full_name && r.merge.company ? r.merge.company : "",
     address: r.email,
+    leadId: r.leadId,
     merge: r.merge,
     ...renderRecipient(r, subject, body),
+    approved: Boolean(r.approvedAt),
+    rewriting: Boolean(r.redraftRequestedAt),
+    rewriteNote: r.redraftNote ?? "",
   };
 }
 
@@ -61,39 +84,145 @@ function paceOptions(cap: number, current: number): number[] {
 }
 
 const plural = (n: number) => `${n} ${n === 1 ? "email" : "emails"}`;
+const POLL_MS = 20_000;
+const LEAVE_QUESTION = "Some changes haven't saved yet. Leave anyway?";
 
-export default function ReviewList({ campaignId, fromAddress, subject, body, dailyLimit, mailboxCap, extras, includeSignature, signature: signatureText, recipients, demo }: ReviewListProps) {
+export default function ReviewList({ campaignId, fromAddress, subject, body, dailyLimit, mailboxCap, extras, includeSignature, signature: signatureText, recipients, agentDraft, demo }: ReviewListProps) {
+  const router = useRouter();
   const [signature, setSignature] = useState(includeSignature);
   const shownSignature = signature ? signatureText : "";
-  const router = useRouter();
-  const [emails, setEmails] = useState<Email[]>(() => recipients.filter((r) => r.status === "pending").map((r) => toEmail(r, subject, body)));
+  const [emails, setEmailsState] = useState<Email[]>(() => recipients.filter((r) => r.status === "pending").map((r) => toEmail(r, subject, body)));
+  // The same list, current at once, for actions that run right after a save.
+  const emailsRef = useRef(emails);
+  const setEmails = useCallback((fn: (list: Email[]) => Email[]) => {
+    emailsRef.current = fn(emailsRef.current);
+    setEmailsState(emailsRef.current);
+  }, []);
+  const patch = useCallback((id: string, p: Partial<Email>) => setEmails((list) => list.map((e) => (e.id === id ? { ...e, ...p } : e))), [setEmails]);
+
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const options = paceOptions(mailboxCap, dailyLimit);
   const [limit, setLimit] = useState(options.includes(dailyLimit) ? dailyLimit : Math.min(DEFAULT_DAILY_LIMIT, mailboxCap));
   const [confirming, setConfirming] = useState(false);
+  /** When the first one would go, in words, worked out as the confirm opens. */
+  const [startWords, setStartWords] = useState("");
   const [reminder, setReminder] = useState<ReminderValue>(DEFAULT_REMINDER);
+  const [rewriteOpen, setRewriteOpen] = useState(false);
+  const [rewriteNote, setRewriteNote] = useState("");
   const [error, setError] = useState("");
-  const [sending, start] = useTransition();
-  const n = emails.length;
+  const [notice, setNotice] = useState<{ text: string; href?: string } | null>(null);
+  const [busy, start] = useTransition();
+
+  const onSaved = useCallback(
+    (id: string, saved: SavedEmail) => {
+      const e = emailsRef.current.find((x) => x.id === id);
+      if (!e) return;
+      patch(id, { ...renderRecipient({ subjectOverride: saved.subjectOverride, bodyOverride: saved.bodyOverride, merge: e.merge }, subject, body), approved: saved.approved });
+    },
+    [patch, subject, body]
+  );
+  const autosave = useReviewAutosave(campaignId, !demo, onSaved);
+  useLeaveGuard(autosave.unsaved, LEAVE_QUESTION);
+
+  const approved = emails.filter((e) => e.approved && !e.rewriting);
+  const held = emails.length - approved.length;
+  const rewritingIds = useMemo(() => emails.filter((e) => e.rewriting).map((e) => e.id), [emails]);
   const chosen = reminderDays(reminder);
+  const selectable = emails.filter((e) => !e.rewriting);
+  const picked = selectable.filter((e) => selected.has(e.id));
+
+  // Emails sent back for a rewrite come back on the writer's next pass: check every so often.
+  useEffect(() => {
+    if (!rewritingIds.length || demo) return;
+    const t = setInterval(async () => {
+      const result = await draftEmailsAction(campaignId, rewritingIds).catch(() => null);
+      if (!result?.ok) return;
+      for (const fresh of result.emails) {
+        if (!fresh.rewriting) patch(fresh.id, { subject: fresh.subject, body: fresh.body, approved: fresh.approved, rewriting: false, rewriteNote: "" });
+      }
+    }, POLL_MS);
+    return () => clearInterval(t);
+  }, [rewritingIds, campaignId, demo, patch]);
+
+  function toggle(id: string, on: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  /** Approve or unapprove: anything being typed is saved first, then approved as saved. */
+  async function setApproval(ids: string[], approve: boolean): Promise<string> {
+    if (demo) return "Demo: nothing is saved.";
+    const ready: string[] = [];
+    for (const id of ids) if (await autosave.flush(id)) ready.push(id);
+    const shown = emailsRef.current.filter((e) => ready.includes(e.id) && !e.rewriting).map((e) => ({ id: e.id, subject: e.subject, body: e.body }));
+    if (!shown.length) return ids.length ? "Those couldn't be saved yet, so they weren't approved." : "";
+    const result = await approveDraftEmailsAction(campaignId, shown, approve);
+    if (!result.ok) return result.error;
+    for (const id of result.done) patch(id, { approved: approve });
+    const refused = result.refused.length + (ids.length - ready.length);
+    if (!refused) return "";
+    const why = [...new Set(result.refused.map((r) => r.reason))].join(" ");
+    return `${plural(refused)} not ${approve ? "approved" : "changed"}. ${why}`.trim();
+  }
+
+  function approveSelected() {
+    setError("");
+    setNotice(null);
+    start(async () => {
+      const ids = picked.filter((e) => !e.approved).map((e) => e.id);
+      const problem = await setApproval(ids, true);
+      if (problem) setError(problem);
+      else setSelected(new Set());
+    });
+  }
+
+  function rewriteSelected() {
+    setError("");
+    setNotice(null);
+    if (demo) return setError("Demo: nothing is saved.");
+    start(async () => {
+      const ids = picked.map((e) => e.id);
+      const result = await requestRewriteAction(campaignId, ids, rewriteNote);
+      if (!result.ok) return setError(result.error);
+      for (const id of result.requested) patch(id, { rewriting: true, approved: false, rewriteNote: rewriteNote.trim() });
+      setSelected(new Set());
+      setRewriteOpen(false);
+      setRewriteNote("");
+      if (result.requested.length < ids.length) setError(`${plural(ids.length - result.requested.length)} couldn't be sent for a rewrite (already being rewritten or no longer on the list).`);
+    });
+  }
 
   function send() {
     setError("");
     if (demo) return setError("Demo: nothing is sent.");
+    if (autosave.unsaved()) return setError("Some changes are still saving. Send again in a moment.");
     start(async () => {
       if (chosen === undefined) return setError("Pick when to be reminded to follow up, or No reminder.");
-      const result = await sendDraftAction(
+      const result = await sendApprovedAction(
         campaignId,
         limit,
         chosen,
         signature,
-        emails.map((e) => ({ id: e.id, subject: e.subject, body: e.body }))
+        approved.map((e) => ({ id: e.id, subject: e.subject, body: e.body }))
       );
-      if (!result.ok) {
-        setError(result.error);
-        setConfirming(false);
-      } else router.refresh();
+      setConfirming(false);
+      if (!result.ok) return setError(result.error);
+      const left = result.skipped ? ` ${plural(result.skipped)} left out: ${result.skippedWhy.join("; ")}.` : "";
+      if (result.held) {
+        const sent = new Set(approved.map((e) => e.id));
+        setEmails((list) => list.filter((e) => !sent.has(e.id)));
+        setNotice({ text: `${plural(result.count)} queued to send.${left} The ${plural(result.held)} not approved stay here.`, href: `/admin/campaigns/${result.campaignId}` });
+      }
+      router.refresh();
     });
   }
+
+  const n = emails.length;
+  const allPicked = selectable.length > 0 && picked.length === selectable.length;
 
   return (
     <>
@@ -102,22 +231,94 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
           Also goes out: {extras.join(" · ")}.
         </p>
       )}
+      {notice && (
+        <p role="status" className="card mb-4 px-5 py-4 text-[16px] text-[var(--color-text)]">
+          {notice.text}{" "}
+          {notice.href && (
+            <Link href={notice.href} className="btn-quiet">
+              See the campaign
+            </Link>
+          )}
+        </p>
+      )}
       {n === 0 ? (
         <p className="card px-6 py-10 text-center text-[16px] text-[var(--color-text-muted)]">Nobody left on this list. Delete it at the top.</p>
       ) : (
-        <ul className="flex flex-col gap-4 pb-28">
-          {emails.map((e) => (
-            <EmailCard
-              key={e.id}
-              email={e}
-              signature={shownSignature}
-              campaignId={campaignId}
-              demo={demo}
-              onSaved={(next) => setEmails((list) => list.map((x) => (x.id === next.id ? next : x)))}
-              onRemoved={() => setEmails((list) => list.filter((x) => x.id !== e.id))}
-            />
-          ))}
-        </ul>
+        <>
+          {/* Selection and bulk actions */}
+          <div className="card mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-3">
+            <label className="flex cursor-pointer items-center gap-3 text-[15px] text-[var(--color-text-muted)]">
+              <Check
+                checked={allPicked}
+                indeterminate={picked.length > 0}
+                disabled={!selectable.length}
+                label={allPicked ? "Select none" : "Select all"}
+                onChange={(on) => setSelected(on ? new Set(selectable.map((e) => e.id)) : new Set())}
+              />
+              {picked.length ? `${picked.length} selected` : "Select all"}
+            </label>
+            {picked.length > 0 && (
+              <button type="button" className="btn-quiet text-[15px]" onClick={() => setSelected(new Set())}>
+                Select none
+              </button>
+            )}
+            <span className="text-[15px] text-[var(--color-text-dim)]">
+              {approved.length} of {n} approved
+            </span>
+            <div className="ml-auto flex flex-wrap gap-2">
+              <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !picked.some((e) => !e.approved)} onClick={approveSelected}>
+                Approve selected
+              </button>
+              {agentDraft && (
+                <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !picked.length} onClick={() => setRewriteOpen((o) => !o)}>
+                  Rewrite selected
+                </button>
+              )}
+            </div>
+            {rewriteOpen && agentDraft && (
+              <div className="flex w-full flex-wrap items-center gap-2">
+                <input
+                  aria-label="Note for the writer"
+                  className="field min-w-0 flex-1"
+                  maxLength={1000}
+                  placeholder="Optional note for the writer, e.g. shorter, mention their HPDE days"
+                  value={rewriteNote}
+                  onChange={(e) => setRewriteNote(e.target.value)}
+                />
+                <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !picked.length} onClick={rewriteSelected}>
+                  {busy && <Spinner />}
+                  Send {plural(picked.length)} for a rewrite
+                </button>
+                <button type="button" className="btn-quiet text-[15px]" onClick={() => setRewriteOpen(false)}>
+                  Cancel
+                </button>
+              </div>
+            )}
+          </div>
+
+          <ul className="flex flex-col gap-4 pb-28">
+            {emails.map((e) => (
+              <EmailCard
+                key={e.id}
+                email={e}
+                signature={shownSignature}
+                campaignId={campaignId}
+                demo={demo}
+                selected={selected.has(e.id)}
+                onSelect={(on) => toggle(e.id, on)}
+                saveState={autosave.stateOf(e.id)}
+                saveError={autosave.errorOf(e.id)}
+                onType={(words) => autosave.queue(e.id, words)}
+                onSaveNow={() => autosave.flush(e.id)}
+                onApprove={(approve) => setApproval([e.id], approve)}
+                onRemoved={() => {
+                  setEmails((list) => list.filter((x) => x.id !== e.id));
+                  toggle(e.id, false);
+                }}
+              />
+            ))}
+          </ul>
+        </>
       )}
 
       {n > 0 && (
@@ -131,16 +332,16 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
             {confirming ? (
               <>
                 <span className="text-[16px] text-[var(--color-text)]">
-                  Send {plural(n)}
-                  {fromAddress ? ` from ${fromAddress}` : ""}
-                  {signature ? " with your signature" : " without a signature"}?
+                  {sendConfirmText({ approved: approved.length, held, dailyLimit: limit, start: startWords })}
+                  {fromAddress ? ` From ${fromAddress}` : ""}
+                  {signature ? ", with your signature." : ", without a signature."}
                 </span>
                 <ReminderSelect value={reminder} onChange={setReminder} />
-                <button type="button" className="btn btn-secondary" disabled={sending} onClick={() => setConfirming(false)}>
+                <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => setConfirming(false)}>
                   Cancel
                 </button>
-                <button type="button" className="btn btn-primary" disabled={sending || chosen === undefined} onClick={send}>
-                  {sending && <Spinner />}
+                <button type="button" className="btn btn-primary" disabled={busy || chosen === undefined} onClick={send}>
+                  {busy && <Spinner />}
                   Yes, send
                 </button>
               </>
@@ -160,8 +361,19 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
                     ))}
                   </select>
                 </label>
-                <button type="button" className="btn btn-primary" onClick={() => setConfirming(true)}>
-                  Send {n === 1 ? "it" : `all ${n}`}
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={!approved.length}
+                  title={approved.length ? undefined : "Approve emails to send them"}
+                  onClick={() => {
+                    setError("");
+                    const now = new Date();
+                    setStartWords(whenWords(nextSendStart(now, TEAM_TZ), now, TEAM_TZ));
+                    setConfirming(true);
+                  }}
+                >
+                  Send {approved.length} approved
                 </button>
               </>
             )}
@@ -172,93 +384,139 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
   );
 }
 
+const SAVE_LABEL: Record<SaveState, string> = { idle: "", saving: "Saving…", saved: "Saved", error: "Not saved yet", gone: "" };
+
 interface EmailCardProps {
   email: Email;
   /** Added under the email when it goes out; empty when off. */
   signature: string;
   campaignId: string;
   demo: boolean;
-  onSaved: (e: Email) => void;
+  selected: boolean;
+  onSelect: (on: boolean) => void;
+  saveState: SaveState;
+  saveError: string;
+  onType: (words: { subject: string; body: string }) => void;
+  onSaveNow: () => Promise<boolean>;
+  /** Resolves with a problem sentence, or "" when done. */
+  onApprove: (approve: boolean) => Promise<string>;
   onRemoved: () => void;
 }
 
-function EmailCard({ email, signature, campaignId, demo, onSaved, onRemoved }: EmailCardProps) {
+function EmailCard({ email, signature, campaignId, demo, selected, onSelect, saveState, saveError, onType, onSaveNow, onApprove, onRemoved }: EmailCardProps) {
   const [editing, setEditing] = useState(false);
   const [subject, setSubject] = useState(email.subject);
   const [body, setBody] = useState(email.body);
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
+  const locked = email.rewriting;
 
-  function save() {
-    setError("");
+  function type(next: { subject?: string; body?: string }) {
+    const words = { subject: next.subject ?? subject, body: next.body ?? body };
+    setSubject(words.subject);
+    setBody(words.body);
     if (demo) return setError("Demo: nothing is saved.");
+    onType(words);
+  }
+
+  function open() {
+    setSubject(email.subject);
+    setBody(email.body);
+    setEditing(true);
+  }
+
+  function done() {
+    setError("");
     start(async () => {
-      const result = await editDraftEmailAction(campaignId, email.id, subject, body);
-      if (!result.ok) return setError(result.error);
-      // Shown exactly as the sender will render the saved text.
-      const shown = renderRecipient({ subjectOverride: subject.replace(/[\r\n]+/g, " ").trim(), bodyOverride: body.trim(), merge: email.merge }, "", "");
-      onSaved({ ...email, ...shown });
-      setSubject(shown.subject);
-      setBody(shown.body);
-      setEditing(false);
+      if (await onSaveNow()) setEditing(false);
     });
   }
 
-  function remove() {
-    if (!confirm(`Take ${email.name} off the list?`)) return;
+  function approve(on: boolean) {
+    setError("");
+    start(async () => {
+      const problem = await onApprove(on);
+      if (problem) setError(problem);
+      else if (on) setEditing(false);
+    });
+  }
+
+  function takeOff(notAFit: boolean) {
+    const question = notAFit
+      ? `${email.name} is not a fit? They come off this batch and the lead is closed, so nobody writes to them again.`
+      : `Take ${email.name} off the list?`;
+    if (!confirm(question)) return;
     setError("");
     if (demo) return setError("Demo: nothing changes.");
     start(async () => {
-      const result = await removeDraftPersonAction(campaignId, email.id);
+      const result = notAFit ? await notAFitAction(campaignId, email.id) : await removeDraftPersonAction(campaignId, email.id);
       if (result.ok) onRemoved();
       else setError(result.error);
     });
   }
 
+  const status = saveState === "error" ? saveError || SAVE_LABEL.error : SAVE_LABEL[saveState];
   return (
-    <li className="card p-5 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0">
-          <div className="text-[17px] font-semibold text-[var(--color-text)]">
-            {email.name}
-            {email.company && <span className="font-normal text-[var(--color-text-dim)]"> · {email.company}</span>}
+    <li
+      className={`card relative p-5 sm:p-6 ${email.approved ? "shadow-[inset_4px_0_0_var(--color-success)]" : ""} ${locked ? "opacity-80" : ""}`}
+      aria-label={`${email.name}${email.approved ? ", approved" : ""}${locked ? ", being rewritten" : ""}`}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="pt-0.5">
+            <Check checked={selected} disabled={locked} label={`Select ${email.name}`} onChange={onSelect} />
+          </span>
+          <div className="min-w-0">
+            <div className="text-[17px] font-semibold text-[var(--color-text)]">
+              {email.name}
+              {email.company && <span className="font-normal text-[var(--color-text-dim)]"> · {email.company}</span>}
+            </div>
+            <div className="truncate text-[14.5px] text-[var(--color-text-dim)]">{email.address}</div>
           </div>
-          <div className="truncate text-[14.5px] text-[var(--color-text-dim)]">{email.address}</div>
         </div>
-        {!editing && (
-          <div className="flex gap-2">
-            <button type="button" className="btn btn-secondary" disabled={pending} onClick={() => setEditing(true)}>
-              Edit
-            </button>
-            <button type="button" className="btn-quiet px-3 text-[15px]" disabled={pending} onClick={remove}>
-              Remove
-            </button>
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {email.approved && !locked && <span className="rounded-full bg-[var(--color-success)]/[0.14] px-3 py-1 text-[14px] font-semibold text-[var(--color-success)]">Approved</span>}
+          {locked && <span className="rounded-full bg-white/[0.06] px-3 py-1 text-[14px] text-[var(--color-text-muted)]">Being rewritten…</span>}
+          {!locked && (
+            <>
+              {!editing && (
+                <button type="button" className="btn btn-secondary btn-sm" disabled={pending} onClick={open}>
+                  Edit
+                </button>
+              )}
+              <button type="button" className="btn btn-secondary btn-sm" disabled={pending} onClick={() => approve(!email.approved)}>
+                {pending && <Spinner />}
+                {email.approved ? "Unapprove" : editing ? "Save and approve" : "Approve"}
+              </button>
+              <button type="button" className="btn-quiet px-2 text-[15px]" disabled={pending} onClick={() => takeOff(Boolean(email.leadId))}>
+                {email.leadId ? "Not a fit" : "Remove"}
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
-      {editing ? (
+      {locked && (
+        <p className="mt-3 text-[15px] text-[var(--color-text-muted)]">
+          The writer is redoing this one{email.rewriteNote ? ` (your note: “${email.rewriteNote}”)` : ""}. It shows here when it&rsquo;s back, usually within the hour.
+        </p>
+      )}
+
+      {editing && !locked ? (
         <div className="mt-4 flex flex-col gap-3">
-          <input aria-label="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} className="field font-semibold" />
-          <textarea aria-label="Email" value={body} onChange={(e) => setBody(e.target.value)} rows={8} className="field leading-[1.6] [field-sizing:content] min-h-[220px]" />
-          <div className="flex gap-3">
-            <button type="button" className="btn btn-primary" disabled={pending} onClick={save}>
-              {pending && <Spinner />}
-              Save
+          <input aria-label="Subject" value={subject} onChange={(e) => type({ subject: e.target.value })} className="field font-semibold" />
+          <textarea aria-label="Email" value={body} onChange={(e) => type({ body: e.target.value })} rows={8} className="field leading-[1.6] [field-sizing:content] min-h-[220px]" />
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className="btn btn-secondary btn-sm" disabled={pending} onClick={() => void onSaveNow()}>
+              Save draft
             </button>
-            <button
-              type="button"
-              className="btn btn-secondary"
-              disabled={pending}
-              onClick={() => {
-                setSubject(email.subject);
-                setBody(email.body);
-                setEditing(false);
-                setError("");
-              }}
-            >
-              Cancel
+            <button type="button" className="btn-quiet text-[15px]" disabled={pending} onClick={done}>
+              Done
             </button>
+            <span role="status" className={`text-[14.5px] ${saveState === "error" || saveState === "gone" ? "text-[var(--color-hot)]" : "text-[var(--color-text-dim)]"}`}>
+              {saveState === "gone" ? saveError : status}
+            </span>
+            {email.approved && <span className="text-[14.5px] text-[var(--color-text-dim)]">Changing it takes the approval off.</span>}
           </div>
         </div>
       ) : (

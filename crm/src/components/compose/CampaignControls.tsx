@@ -18,11 +18,13 @@ export default function CampaignControls({ id, status, hasFollowUp, demo }: Camp
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
   const q = demo ? "&demo=1" : "";
 
   function run(action: "pause" | "resume" | "cancel" | "delete_draft", question?: string) {
     if (question && !confirm(question)) return;
     setError("");
+    setMessage("");
     if (demo) {
       setError("Demo mode: nothing changes.");
       return;
@@ -31,7 +33,11 @@ export default function CampaignControls({ id, status, hasFollowUp, demo }: Camp
       const result = await controlCampaignAction(id, action);
       if (!result.ok) setError(result.error);
       else if (action === "delete_draft") router.push("/admin/campaigns");
-      else router.refresh();
+      else {
+        // Resume says what its re-check took off the queue.
+        if (result.message) setMessage(result.message);
+        router.refresh();
+      }
     });
   }
 
@@ -89,6 +95,11 @@ export default function CampaignControls({ id, status, hasFollowUp, demo }: Camp
       {error && (
         <p role="alert" className="text-[15px] text-[var(--color-hot)]">
           {error}
+        </p>
+      )}
+      {message && (
+        <p role="status" className="max-w-[520px] text-[15px] text-[var(--color-text-muted)] sm:text-right">
+          {message}
         </p>
       )}
     </div>
