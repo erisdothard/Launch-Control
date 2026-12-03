@@ -11,12 +11,13 @@ import { outlookAccessToken } from "./outlookAccount";
 import { sendViaResend } from "./resend";
 import { currentCrmUserEmail } from "./session";
 import { SIGNATURE_LOGO_PNG_BASE64 } from "./logoData";
-import { emailHtml, emailText, LOGO_CID, NAME_CID, type SignatureInput } from "./signature";
+import { emailHtml, emailText, LOGO_CID, NAME_CID, splitQuoted, type SignatureInput } from "./signature";
 import { renderNameImage, type NameImage } from "./nameImage";
 import { isEmail } from "./text";
 import { isDemoMode } from "@/lib/demo/mode";
 import { unsubscribeHeaders } from "./unsubscribe";
 import { findOptOut, optOutMessage } from "./optOut";
+import { leakedInstruction } from "./contentCheck";
 import { outboundHalt } from "@/lib/agents/halt";
 
 export { ATTACHMENT_BUCKET, validAttachment, type EmailAttachment };
@@ -37,10 +38,12 @@ export interface SendInput {
  * mailbox hit its daily limit; nothing went out. code "opted_out": a recipient unsubscribed, bounced
  * or asked not to be contacted; nothing went out and it must not be retried. code "halted": the
  * Guardian's outbound halt is on (or couldn't be read); nothing went out, retry once it's cleared.
+ * code "content": the text still has something an AI or a template left in it (a "{{first_name}}",
+ * "[Company]", "Here's the draft:"); nothing went out, a person has to fix the words first.
  */
 export type SendResult =
   | { ok: true; id?: string; warning?: string }
-  | { ok: false; error: string; code?: "daily_cap" | "opted_out" | "halted" };
+  | { ok: false; error: string; code?: "daily_cap" | "opted_out" | "halted" | "content" };
 
 /**
  * One outbound email from anywhere in the CRM: the Inbox (compose, reply, reply all, forward),
@@ -71,6 +74,11 @@ export interface OutboundEmail {
    * mailto) and List-Unsubscribe-Post headers so Gmail and Outlook show their unsubscribe button.
    */
   unsubscribeBaseUrl?: string;
+  /**
+   * A campaign's first email to someone we haven't written to. The send gate then also stops it for
+   * an existing relationship, someone contacted before, or a company we're already talking to.
+   */
+  cold?: boolean;
 }
 
 const MAX_BODY = 20_000;
@@ -156,6 +164,9 @@ export async function sendEmail(input: OutboundEmail): Promise<SendResult> {
   if (!subject) return { ok: false, error: "Add a subject." };
   if (!body) return { ok: false, error: "Write a message first." };
   if (body.length > MAX_BODY) return { ok: false, error: "That message is too long." };
+  // Only what the sender wrote: quoted text from an earlier message is someone else's words.
+  const leaked = leakedInstruction(subject, splitQuoted(body).own);
+  if (leaked) return { ok: false, code: "content", error: `Not sent: ${leaked}. Fix the wording and send it again.` };
   if (files.length > 10 || files.some((f) => !validAttachment(f))) return { ok: false, error: "One of the attachments isn't valid. Remove it and attach it again." };
   if (files.reduce((n, f) => n + f.size, 0) > MAX_ATTACHMENT_BYTES) return { ok: false, error: `Attachments add up to more than ${MAX_TOTAL_MB} MB.` };
 
@@ -196,7 +207,7 @@ export async function sendEmail(input: OutboundEmail): Promise<SendResult> {
   // unsubscribed, bounced or asked not to be contacted. Can't check, don't send.
   let block: Awaited<ReturnType<typeof findOptOut>>;
   try {
-    block = await findOptOut(supabase, [...to, ...cc, ...bcc], lead?.id ?? null);
+    block = await findOptOut(supabase, [...to, ...cc, ...bcc], lead?.id ?? null, { cold: input.cold === true });
   } catch {
     return { ok: false, error: "Couldn't check the do-not-contact list. Nothing was sent; try again in a minute." };
   }

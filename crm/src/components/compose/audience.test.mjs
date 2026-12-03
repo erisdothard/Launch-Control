@@ -71,3 +71,46 @@ test("without a check result nobody is set aside as undeliverable", () => {
   const { included } = evaluateAudience(leads.map((l) => leadCandidate(l, "View")), buildContext(leads, [], 0, []));
   assert.equal(included.length, 1);
 });
+
+test("pipeline: same company domain as a lead in conversation is a warning, not an exclusion", () => {
+  const leads = [
+    lead("talk", { email: "owner@ridge.com", businessName: "Ridge Motorsport", status: "meeting" }),
+    lead("new1", { email: "events@ridge.com", businessName: "Ridge Events" }),
+    lead("other", { email: "x@apex.com", businessName: "Apex" }),
+  ];
+  const { included, excluded } = evaluateAudience([leadCandidate(leads[1], "View"), leadCandidate(leads[2], "View")], buildContext(leads, [], 0, []));
+  assert.equal(excluded.length, 0);
+  assert.equal(included.find((r) => r.leadId === "new1").warning, "Already talking to Ridge Motorsport");
+  assert.equal(included.find((r) => r.leadId === "other").warning, "");
+});
+
+test("pipeline: same business name, a reply on record, and the lead itself", () => {
+  const leads = [
+    lead("a", { email: "a@gmail.com", businessName: "Blue Sky Dental, LLC", status: "contacted", lastReplyAt: "2026-11-01T00:00:00Z" }),
+    lead("b", { email: "b@yahoo.com", businessName: "Blue Sky Dental" }),
+    lead("c", { email: "c@shop.com", businessName: "Shop C", status: "replied" }),
+  ];
+  const { included } = evaluateAudience(leads.map((l) => leadCandidate(l, "View")), buildContext(leads, [], 0, []));
+  const by = Object.fromEntries(included.map((r) => [r.leadId, r.warning]));
+  assert.equal(by.a, "Already talking to Blue Sky Dental, LLC");
+  assert.equal(by.b, "Already talking to Blue Sky Dental, LLC");
+  assert.equal(by.c, "Already talking to Shop C");
+});
+
+test("pipeline: free-mail domains never link two companies; a pasted address matches by domain", () => {
+  const leads = [
+    lead("g", { email: "joe@gmail.com", businessName: "Joe's Plumbing", status: "converted" }),
+    lead("h", { email: "ann@gmail.com", businessName: "Ann's Bakery" }),
+    lead("r", { email: "owner@ridge.com", businessName: "Ridge", status: "proposal" }),
+  ];
+  const pasted = { email: "new@ridge.com", leadId: null, values: {}, origin: "Pasted list" };
+  const { included } = evaluateAudience([leadCandidate(leads[1], "View"), pasted], buildContext(leads, [], 0, []));
+  assert.equal(included.find((r) => r.leadId === "h").warning, "");
+  assert.equal(included.find((r) => r.email === "new@ridge.com").warning, "Already talking to Ridge");
+});
+
+test("pipeline: a lost lead that never replied doesn't count", () => {
+  const leads = [lead("x", { email: "x@lost.com", businessName: "Lost Co", status: "lost" }), lead("y", { email: "y@lost.com", businessName: "Other" })];
+  const { included } = evaluateAudience([leadCandidate(leads[1], "View")], buildContext(leads, [], 0, []));
+  assert.equal(included[0].warning, "");
+});
