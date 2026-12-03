@@ -43,9 +43,11 @@ class FakeAsker:
     def __init__(self, outputs: list[dict[str, Any]]) -> None:
         self.outputs = outputs
         self.prompts: list[str] = []
+        self.systems: list[str] = []
 
     def ask(self, system: str, prompt: str, schema: dict[str, Any]) -> dict[str, Any]:
         self.prompts.append(prompt)
+        self.systems.append(system)
         return self.outputs[min(len(self.prompts) - 1, len(self.outputs) - 1)]
 
 
@@ -84,6 +86,21 @@ class DB:
         self.standing: list[str] = []
         # Businesses a person deleted from the CRM (system_flags.blocked_companies).
         self.blocked: list[dict[str, Any]] = []
+        # automation_settings row (None: no row), and agent campaigns created today.
+        self.settings: dict[str, Any] | None = {"agent_batches_per_day": 3, "writing_style": ""}
+        self.settings_fail = False
+        self.made_today: list[str] = []
+        self.today_params: list[dict[str, str]] = []
+        # send_block_reason: email -> row it returns; gate_fail makes the RPC error.
+        self.blocks: dict[str, dict[str, Any]] = {}
+        self.gate_fail = False
+        self.gate_calls: list[dict[str, Any]] = []
+        # Rewrite requests (campaign_recipients rows with their campaign embedded) and the PATCHes.
+        self.redrafts: list[dict[str, Any]] = []
+        self.recipient_patches: list[tuple[dict[str, str], dict[str, Any]]] = []
+        self.feedback_patches: list[tuple[dict[str, str], dict[str, Any]]] = []
+        # The old one-agent-draft unique index: a second waiting batch is refused.
+        self.one_draft_index = False
 
     def handle(self, request: httpx.Request) -> httpx.Response:
         table = request.url.path.rsplit("/", 1)[-1]
@@ -96,9 +113,26 @@ class DB:
                 return httpx.Response(201, json=[{"id": "run-1"}])
             self.runs[-1].update(body)
             return httpx.Response(204)
+        if table == "automation_settings":
+            if self.settings_fail:
+                return httpx.Response(500, json={"message": "down"})
+            return httpx.Response(200, json=[self.settings] if self.settings is not None else [])
+        if table == "send_block_reason":
+            self.gate_calls.append(body)
+            if self.gate_fail:
+                return httpx.Response(500, json={"message": "function does not exist"})
+            hit = self.blocks.get(body["p_emails"][0])
+            return httpx.Response(200, json=[hit] if hit else [])
         if table == "agent_draft_feedback":
             if self.feedback_missing:
                 return httpx.Response(404, json={"message": "relation does not exist"})
+            if request.method == "PATCH":
+                self.feedback_patches.append((p, body))
+                hit = [f for f in self.feedback if f"eq.{f['campaign_id']}" == p["campaign_id"]
+                       and f"eq.{f['lead_id']}" == p["lead_id"]]
+                for f in hit:
+                    f.update(body)
+                return httpx.Response(200, json=[{"id": "fb"} for _ in hit])
             if request.method == "POST":
                 self.feedback.extend(body)
                 return httpx.Response(201)
@@ -111,6 +145,10 @@ class DB:
         if table == "email_campaigns":
             if request.method == "GET" and "body_text" in p.get("select", ""):
                 return httpx.Response(200, json=[])  # draft_feedback backfill: no older agent drafts
+            if request.method == "GET" and "created_at" in p:
+                assert p["created_by"] == f"eq.{ow.CREATED_BY}" and p["created_at"].startswith("gte.")
+                self.today_params.append(p)
+                return httpx.Response(200, json=[{"id": c, "status": "draft"} for c in self.made_today])
             if request.method == "GET" and p.get("select") == "id":
                 assert p["status"] == "neq.cancelled"
                 return httpx.Response(200, json=[{"id": c} for c in self.standing if c in p["id"]])
@@ -129,6 +167,9 @@ class DB:
                     return httpx.Response(500, json={"message": "down"})
                 self.deleted.append(p["id"])
                 return httpx.Response(204)
+            if self.one_draft_index and self.waiting:
+                return httpx.Response(409, json={"code": "23505", "message": 'duplicate key value violates unique '
+                                                 'constraint "email_campaigns_one_agent_draft"'})
             self.campaigns.append(body)
             return httpx.Response(201, json=[{"id": "camp-1"}])
         if table == "leads":
@@ -138,13 +179,26 @@ class DB:
                 assert p["select"] == ow.COMPANY_FIELDS
                 return httpx.Response(200, json=self.crm_leads if p.get("offset") == "0" else [])
             wanted = p["id"][4:-1].split(",")
+            if "status" not in p:  # a rewrite reads the lead whatever its state
+                return httpx.Response(200, json=[d for d in self.details if d["id"] in wanted])
             return httpx.Response(200, json=[d for d in self.details if d["id"] in wanted and not d["do_not_contact"]])
         if table == "email_messages":
             assert p["direction"] == "eq.out"
             return httpx.Response(200, json=[{"lead_id": x} for x in self.emailed])
         if table == "campaign_recipients":
+            if request.method == "GET" and "redraft_requested_at" in p:
+                assert p["email_campaigns.created_by"] == f"eq.{ow.CREATED_BY}" and p["email_campaigns.status"] == "eq.draft"
+                return httpx.Response(200, json=self.redrafts)
             if request.method == "GET":
                 return httpx.Response(200, json=self.live)
+            if request.method == "PATCH":
+                self.recipient_patches.append((p, body))
+                hit = [r for r in self.redrafts if f"eq.{r['id']}" == p["id"]
+                       and f"eq.{r['redraft_requested_at']}" == p["redraft_requested_at"]]
+                for r in hit:
+                    r.update(body)
+                self.redrafts = [r for r in self.redrafts if r.get("redraft_requested_at")]
+                return httpx.Response(200, json=[{"id": r["id"]} for r in hit])
             if self.recipients_fail:
                 return httpx.Response(400, json={"message": "bad row"})
             self.recipients.extend(body)
@@ -212,7 +266,8 @@ def test_good_copy_passes() -> None:
     ("Real-time availability.", "time or speed"),
     ("It frees up your front desk.", "time or speed"),
     ("We free up your staff.", "time or speed"),
-    ("I'm reaching out because of your site.", "generic opener"),
+    ("I wanted to introduce myself.", "generic opener"),
+    ("My name is Max.", "generic opener"),
     ("I hope this finds you well.", "generic opener"),
     (f"See https://demo.golaunchcontrol.com {ow.BOOKING_URL}", "demo.golaunchcontrol.com"),
 ])
@@ -307,8 +362,9 @@ def test_no_api_key_logs_a_failed_run(store: Store, monkeypatch: pytest.MonkeyPa
     assert db.calls == ["POST agent_runs", "PATCH agent_runs"]
 
 
-def test_waiting_agent_draft_blocks_a_new_batch(store: Store) -> None:
+def test_waiting_agent_draft_blocks_a_new_batch_at_one_per_day(store: Store) -> None:
     db = DB([_lead("a")], [_detail("a")], waiting=["old-camp"])
+    db.settings = {"agent_batches_per_day": 1}
     asker = FakeAsker([{"subject": "Booking at Apex", "body": GOOD_BODY, "fact_index": 1}])
     _run(db, store, asker)
     assert db.campaigns == [] and asker.prompts == []
@@ -317,6 +373,7 @@ def test_waiting_agent_draft_blocks_a_new_batch(store: Store) -> None:
 
 def test_same_waiting_drafts_write_no_second_row(store: Store) -> None:
     db = DB([_lead("a")], [_detail("a")], waiting=["old-camp"])
+    db.settings = {"agent_batches_per_day": 1}
     asker = FakeAsker([{"subject": "Booking at Apex", "body": GOOD_BODY, "fact_index": 1}])
     _run(db, store, asker)
     _run(db, store, asker)
@@ -328,9 +385,10 @@ def test_same_waiting_drafts_write_no_second_row(store: Store) -> None:
 
 def test_own_new_batch_counts_as_seen_so_the_next_waiting_pass_is_silent(store: Store) -> None:
     db = DB([_lead("a")], [_detail("a")])
+    db.settings = {"agent_batches_per_day": 1}
     asker = FakeAsker([{"subject": "Booking at Apex", "body": GOOD_BODY, "fact_index": 1}])
     _run(db, store, asker)
-    db.waiting = ["camp-1"]
+    db.waiting, db.made_today = ["camp-1"], ["camp-1"]
     _run(db, store, asker)
     assert len(db.runs) == 1
 
@@ -587,6 +645,7 @@ def test_approved_examples_reach_the_prompt_fenced(store: Store) -> None:
 
 def test_waiting_pass_still_syncs_feedback(store: Store) -> None:
     db = DB([], [], waiting=["camp-old"])
+    db.settings = {"agent_batches_per_day": 1}
     _run(db, store, FakeAsker([{}]))
     assert db.runs[0]["decision"].startswith("Waiting")
     assert db.runs[0]["evidence"]["waiting_campaign_ids"] == ["camp-old"]
@@ -635,3 +694,251 @@ def test_research_comes_first_and_is_screened() -> None:
     facts = ow.lead_facts(_lead("l1"), R())
     assert facts[0] == "Apex runs Spec Miata arrive-and-drive seats"
     assert not any("overnight" in f for f in facts)
+
+
+# --- several batches (Max's list, item 6) --------------------------------------------------------
+
+GOOD = {"subject": "Booking at Apex", "body": GOOD_BODY, "fact_index": 1}
+
+
+def test_a_new_batch_while_fewer_than_the_limit_wait_and_were_made_today(store: Store) -> None:
+    db = DB([_lead("a")], [_detail("a")], waiting=["b1", "b2"])
+    db.made_today = ["b1", "b2"]
+    _run(db, store, FakeAsker([GOOD]), now=NOW)
+    assert len(db.campaigns) == 1 and [r["lead_id"] for r in db.recipients] == ["a"]
+    ev = db.runs[0]["evidence"]
+    assert ev["batches_today"] == 2 and ev["batches_per_day"] == 3 and ev["waiting_campaign_ids"] == ["b1", "b2"]
+
+
+def test_no_new_batch_when_the_limit_is_waiting(store: Store) -> None:
+    db = DB([_lead("a")], [_detail("a")], waiting=["b1", "b2", "b3"])
+    asker = FakeAsker([GOOD])
+    _run(db, store, asker, now=NOW)
+    assert db.campaigns == [] and asker.prompts == []
+    assert db.runs[0]["decision"].startswith("Waiting: 3 agent draft campaign(s)")
+
+
+def test_no_new_batch_once_todays_limit_is_made(store: Store) -> None:
+    # All three of today's batches were approved already: nothing waits, but the day's limit is used.
+    db = DB([_lead("a")], [_detail("a")])
+    db.made_today = ["b1", "b2", "b3"]
+    asker = FakeAsker([GOOD])
+    _run(db, store, asker, now=NOW)
+    assert db.campaigns == [] and asker.prompts == []
+    assert db.runs[0]["decision"].startswith("Today's limit is reached: 3 of 3")
+    _run(db, store, asker, now=NOW + timedelta(hours=1))
+    assert len(db.runs) == 1  # same idle state: no second row
+
+
+def test_todays_count_starts_at_the_teams_midnight(store: Store) -> None:
+    # 2026-10-27 18:00 UTC is 13:00 in Chicago (CDT, UTC-5): the team day began at 05:00 UTC.
+    assert ow.team_day_start(NOW) == datetime(2026, 10, 27, 5, 0, tzinfo=UTC)
+    # 03:00 UTC on the 28th is still the 27th in Chicago.
+    assert ow.team_day_start(datetime(2026, 10, 28, 3, 0, tzinfo=UTC)) == datetime(2026, 10, 27, 5, 0, tzinfo=UTC)
+    db = DB([], [])
+    _run(db, store, FakeAsker([GOOD]), now=NOW)
+    assert db.today_params[0]["created_at"] == "gte.2026-10-27T05:00:00+00:00"
+
+
+@pytest.mark.parametrize("settings, fail, expected", [
+    ({"agent_batches_per_day": 5}, False, 5),
+    ({"agent_batches_per_day": 9}, False, 6),
+    ({"agent_batches_per_day": 0}, False, 1),
+    ({"writing_style": ""}, False, 3),   # column missing
+    (None, False, 3),                    # no settings row
+    ({}, True, 3),                       # read failed
+])
+def test_batches_per_day_is_read_each_pass_with_a_default(store: Store, settings: dict[str, Any] | None,
+                                                         fail: bool, expected: int) -> None:
+    db = DB([], [])
+    db.settings, db.settings_fail = settings, fail
+    with respx.mock(assert_all_called=False) as mock:
+        mock.route(url__startswith=BASE).mock(side_effect=db.handle)
+        got = ow.writer_settings(store)
+    assert got.batches_per_day == expected and (got.error is not None) == fail
+
+
+def test_a_lead_on_a_waiting_batch_is_never_drafted_into_another(store: Store) -> None:
+    db = DB([_lead("onbatch"), _lead("colleague"), _lead("fresh")],
+            [_detail("onbatch"), _detail("colleague", email="sales@onbatch.com"), _detail("fresh")],
+            waiting=["b1"], live=[{"lead_id": "onbatch", "status": "pending", "email_campaigns": {"status": "draft"}}],
+            crm_leads=[{"id": "onbatch", "business_name": "Apex onbatch", "email": "mike@onbatch.com", "status": "new"}])
+    _run(db, store, FakeAsker([GOOD]), now=NOW)
+    assert [r["lead_id"] for r in db.recipients] == ["fresh"]
+    assert db.runs[0]["evidence"]["skipped"] == {"already on a campaign": 1, "company already contacted": 1}
+
+
+def test_a_refused_second_batch_falls_back_to_one(store: Store) -> None:
+    db = DB([_lead("a")], [_detail("a")], waiting=["b1"])
+    db.one_draft_index = True
+    asker = FakeAsker([GOOD])
+    _run(db, store, asker, now=NOW)
+    assert db.campaigns == [] and db.runs[0]["status"] == "done"
+    assert "only one waiting agent batch" in db.runs[0]["decision"]
+    assert ow.STATE.one_batch_until == NOW + ow.ONE_BATCH_FOR and "a" not in ow.STATE.retry_after
+    n = len(asker.prompts)
+    _run(db, store, asker, now=NOW + timedelta(hours=1))
+    assert len(asker.prompts) == n and db.runs[1]["evidence"]["batches_per_day"] == 1
+
+
+# --- the database gate -----------------------------------------------------------------------------
+
+def test_a_lead_the_gate_blocks_is_skipped_and_rested(store: Store) -> None:
+    db = DB([_lead("a", score=90), _lead("b")], [_detail("a", score=90), _detail("b")])
+    db.blocks = {"mike@a.com": {"email": "mike@a.com", "reason": "Existing relationship (Apex): not a cold email",
+                                "category": "existing_relationship"}}
+    asker = FakeAsker([GOOD])
+    _run(db, store, asker, now=NOW)
+    assert [r["lead_id"] for r in db.recipients] == ["b"] and len(asker.prompts) == 1
+    assert db.gate_calls[0] == {"p_emails": ["mike@a.com"], "p_lead_id": "a", "p_cold": True}
+    ev = db.runs[0]["evidence"]
+    assert ev["lead_skips"]["a"].startswith("blocked (existing_relationship): Existing relationship")
+    assert ev["skipped"]["blocked (existing_relationship)"] == 1
+    assert ow.STATE.retry_after["a"] == NOW + ow.LEAD_RETRY_AFTER
+
+
+def test_the_gate_failing_drafts_nothing(store: Store) -> None:
+    db = DB([_lead("a"), _lead("b")], [_detail("a"), _detail("b")])
+    db.gate_fail = True
+    asker = FakeAsker([GOOD])
+    _run(db, store, asker, now=NOW)
+    assert db.campaigns == [] and asker.prompts == [] and len(db.gate_calls) == 1
+    run = db.runs[0]
+    assert run["status"] == "done" and "send check" in run["decision"]
+    assert run["evidence"]["gate_error"] == "StoreError 500" and not ow.STATE.retry_after
+
+
+def test_the_gate_stops_once_the_batch_is_full(store: Store) -> None:
+    ids = [f"l{i}" for i in range(6)]
+    db = DB([_lead(i) for i in ids], [_detail(i) for i in ids])
+    _run(db, store, FakeAsker([GOOD]), now=NOW, limit=2)
+    assert len(db.recipients) == 2 and len(db.gate_calls) == 2
+
+
+# --- rewrite requests ------------------------------------------------------------------------------
+
+OLD_BODY = GOOD_BODY.replace("stood out to me", "caught my eye")
+NEW_BODY = GOOD_BODY.replace("I'd love to hop on a call", "I would like to hear more")
+REQUESTED = "2026-10-27T17:50:00.123456+00:00"
+
+
+def _redraft(i: str = "r1", lead: str = "a", note: str | None = "Shorter, mention their karting league") -> dict[str, Any]:
+    return {"id": i, "campaign_id": "b1", "lead_id": lead, "email": f"mike@{lead}.com", "subject_override": "Old subject",
+            "body_override": OLD_BODY, "redraft_note": note, "redraft_requested_at": REQUESTED,
+            "email_campaigns": {"status": "draft", "created_by": ow.CREATED_BY, "subject": "x", "body_text": "y"}}
+
+
+def test_a_requested_rewrite_replaces_the_text_and_clears_the_request(store: Store) -> None:
+    db = DB([], [_detail("a")], waiting=["b1", "b2", "b3"])
+    db.redrafts = [_redraft()]
+    db.feedback = [{"campaign_id": "b1", "lead_id": "a", "original_subject": "Old subject",
+                    "original_body": OLD_BODY, "fact": "f", "outcome": "pending"}]
+    asker = FakeAsker([{"subject": "Apex karting league", "body": NEW_BODY, "fact_index": 1}])
+    _run(db, store, asker, now=NOW)
+
+    params, body = db.recipient_patches[0]
+    assert params["id"] == "eq.r1" and params["redraft_requested_at"] == f"eq.{REQUESTED}" and params["status"] == "eq.pending"
+    assert body == {"subject_override": "Apex karting league", "body_override": NEW_BODY,
+                    "redraft_requested_at": None, "redraft_note": None, "error": None}
+    prompt = asker.prompts[0]
+    assert "<team_note>\nShorter, mention their karting league\n</team_note>" in prompt
+    assert "<previous_version>" in prompt and "caught my eye" in prompt
+    assert prompt.index(ow.UNTRUSTED_CLOSE) < prompt.index("<team_note>")
+    # Learning: the pending feedback row now holds the rewrite as the original.
+    assert db.feedback[0]["original_body"] == NEW_BODY and db.feedback[0]["detail"] == "rewritten on request"
+    run = db.runs[0]
+    assert run["evidence"]["rewrites"] == {"requested": 1, "rewritten": 1, "kept": {}, "model_down": False}
+    assert run["decision"].startswith("Rewrote 1 of 1 draft(s)") and "Waiting" in run["decision"]
+
+
+def test_a_rewrite_with_no_feedback_row_records_one(store: Store) -> None:
+    db = DB([], [_detail("a")], waiting=["b1", "b2", "b3"])
+    db.redrafts = [_redraft(note=None)]
+    asker = FakeAsker([{"subject": "Apex seats", "body": NEW_BODY, "fact_index": 1}])
+    _run(db, store, asker, now=NOW)
+    assert "<team_note>" not in asker.prompts[0] and "left no note" in asker.prompts[0]
+    assert db.feedback == [{"campaign_id": "b1", "lead_id": "a", "original_subject": "Apex seats",
+                            "original_body": NEW_BODY, "fact": "Site says 'call to book' for seats",
+                            "outcome": "pending", "detail": "rewritten on request"}]
+
+
+def test_a_rewrite_failing_the_copy_check_twice_keeps_the_old_text(store: Store) -> None:
+    db = DB([], [_detail("a")], waiting=["b1", "b2", "b3"])
+    db.redrafts = [_redraft()]
+    asker = FakeAsker([{"subject": "Quick one", "body": "We work overnight.", "fact_index": 1}])
+    _run(db, store, asker, now=NOW)
+    assert len(asker.prompts) == 2
+    params, body = db.recipient_patches[0]
+    assert body["redraft_requested_at"] is None and body["redraft_note"] is None
+    assert "subject_override" not in body and "body_override" not in body
+    assert body["error"] == "Not rewritten: the new version failed the copy check twice; the earlier text is kept"
+    assert db.runs[0]["evidence"]["rewrites"]["kept"]["r1"].startswith("copy check failed twice")
+    assert db.feedback_patches == []
+
+
+def test_a_rewrite_must_change_the_text(store: Store) -> None:
+    db = DB([], [_detail("a")], waiting=["b1", "b2", "b3"])
+    db.redrafts = [_redraft()]
+    asker = FakeAsker([{"subject": "Same again", "body": OLD_BODY, "fact_index": 1}])
+    _run(db, store, asker, now=NOW)
+    assert "same as the earlier version" in asker.prompts[1]
+    assert db.recipient_patches[0][1]["error"].startswith("Not rewritten")
+
+
+def test_a_model_outage_leaves_the_request_for_later(store: Store) -> None:
+    db = DB([_lead("x")], [_detail("a"), _detail("x")])
+    db.redrafts = [_redraft()]
+    _run(db, store, FailingAsker(_api_error()), now=NOW)
+    assert db.recipient_patches == [] and db.redrafts[0]["redraft_requested_at"] == REQUESTED
+    assert ow.STATE.backoff_until == NOW + ow.BACKOFF and db.campaigns == []
+    assert "backing off" in db.runs[0]["decision"]
+
+
+def test_a_rewrite_request_is_handled_even_when_nothing_else_changed(store: Store) -> None:
+    db = DB([], [_detail("a")], waiting=["b1", "b2", "b3"])
+    asker = FakeAsker([{"subject": "Apex karting league", "body": NEW_BODY, "fact_index": 1}])
+    _run(db, store, asker, now=NOW)
+    _run(db, store, asker, now=NOW + timedelta(minutes=30))
+    assert len(db.runs) == 1  # idle: the second pass was silent
+    db.redrafts = [_redraft()]
+    _run(db, store, asker, now=NOW + timedelta(hours=1))
+    assert len(db.runs) == 2 and db.runs[1]["evidence"]["rewrites"]["rewritten"] == 1
+
+
+def test_a_rewrite_for_a_do_not_contact_lead_is_dropped(store: Store) -> None:
+    db = DB([], [_detail("a", do_not_contact=True)], waiting=["b1", "b2", "b3"])
+    db.redrafts = [_redraft()]
+    asker = FakeAsker([GOOD])
+    _run(db, store, asker, now=NOW)
+    assert asker.prompts == [] and "do not contact" in db.recipient_patches[0][1]["error"]
+
+
+# --- Max's voice and offer ----------------------------------------------------------------------------
+
+def test_the_teams_writing_style_comes_last_in_the_first_email_brief(store: Store) -> None:
+    assert ow.system_for("") == ow.SYSTEM
+    style = "Open with 'I came across your program and wanted to reach out'. Sign off Best, Maxwell."
+    db = DB([_lead("a")], [_detail("a")])
+    db.settings = {"agent_batches_per_day": 3, "writing_style": style}
+    asker = FakeAsker([GOOD])
+    _run(db, store, asker, now=NOW)
+    system = asker.systems[0]
+    assert system.startswith(ow.SYSTEM) and style in system
+    assert system.index(ow.UNTRUSTED_CLOSE) < system.index(style)
+    assert system.rstrip().endswith(f"plain text, {ow.MIN_WORDS} to {ow.MAX_WORDS} words.")
+    assert "never invent facts" in system.split(style, 1)[1]
+    assert db.runs[0]["evidence"]["writing_style"] is True
+
+
+def test_the_brief_offers_what_fits_the_business() -> None:
+    for words in ("website", "landing pages", "lead generation", "pipeline", "business development",
+                  "US market development for Hyper Racer"):
+        assert words in ow.SYSTEM, words
+    assert "Pitch the CRM only" not in ow.SYSTEM and "Never list every service" in ow.SYSTEM
+
+
+def test_max_may_open_the_way_he_writes() -> None:
+    body = GOOD_BODY.replace("I saw that Apex runs", "I came across Apex and wanted to reach out. Apex runs")
+    assert ow.copy_problems("Booking at Apex", body, "Apex") == []
+    assert any("generic opener" in p for p in ow.copy_problems(
+        "Booking at Apex", GOOD_BODY.replace("I saw that", "I wanted to say that"), "Apex"))

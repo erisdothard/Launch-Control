@@ -111,6 +111,24 @@ def record_originals(store: Store, campaign_id: str, drafts: list[dict[str, str]
     return len(rows)
 
 
+REWRITTEN = "rewritten on request"
+
+
+def record_rewrite(store: Store, campaign_id: str, lead_id: str, subject: str, body: str, fact: str) -> None:
+    """A person asked for a draft to be rewritten and the writer did. The pending row's original
+    becomes the rewrite, so what the person later sends is compared with the text they actually
+    reviewed: otherwise an unchanged rewrite would count as the person's edit ('sent_edited') and
+    become a model example of the agent's own words. The row is still keyed (campaign_id, lead_id);
+    with no pending row (never recorded), one is inserted."""
+    rows = store._req("PATCH", TABLE, params={
+        "campaign_id": f"eq.{campaign_id}", "lead_id": f"eq.{lead_id}", "outcome": "eq.pending", "select": "id",
+    }, prefer="return=representation", json={
+        "original_subject": subject, "original_body": body, "fact": fact or "", "detail": REWRITTEN}).json()
+    if not rows:
+        _insert(store, [{"campaign_id": campaign_id, "lead_id": lead_id, "original_subject": subject,
+                         "original_body": body, "fact": fact or "", "outcome": "pending", "detail": REWRITTEN}])
+
+
 def backfill(store: Store, created_by: str) -> int:
     """Pending rows for this agent's waiting draft campaigns' recipients that have none (drafts made
     before this table existed, or whose record_originals failed). Their current override text is
