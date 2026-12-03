@@ -62,6 +62,11 @@ def lead_row(lead: Lead, cfg: Config) -> dict[str, Any]:
     contact = lead.contact
     e = lead.enrichment
     first = None if contact else email_first_name(lead)
+    v = lead.verdict
+    qualified = {
+        "fit_score": v.fit_score, "fit_segment": v.segment or None, "why_lead": v.why_lead or None,
+        "qualification": v.reasons(),
+    } if v else {}
     return {
         "business_name": p.name,
         "email": (e.email if e else "") or (p.emails[0].lower() if p.emails else ""),
@@ -79,6 +84,7 @@ def lead_row(lead: Lead, cfg: Config) -> dict[str, Any]:
         "outreach_hook": sc.outreach_hook if sc else None,
         "signals": signals_for(lead),
         "scored_at": sc.scored_at if sc else None,
+        **qualified,
     }
 
 
