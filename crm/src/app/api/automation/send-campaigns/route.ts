@@ -4,6 +4,7 @@ import { createServiceRoleClient } from "@/lib/supabase/server";
 import { sendEmail, type SendResult } from "@/lib/email/send";
 import { isAutoReply, isHardBounce, isSenderProblem } from "@/lib/email/deliverability";
 import { findOptOut } from "@/lib/email/optOut";
+import { leakedInstruction } from "@/lib/email/contentCheck";
 import { undeliverableReason } from "@/lib/email/verifyAddress";
 import { outboundHalt } from "@/lib/agents/halt";
 import { emailConfig, outlookAppOnly } from "@/lib/email/config";
@@ -22,8 +23,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 //   2. sends up to each campaign's per-minute pace of pending first emails, one email per person;
 //   3. sends due automatic follow-ups to people who haven't replied;
 //   4. marks a campaign sent when nobody is left pending.
-// Every send re-checks suppressions and do-not-contact right before it goes; first emails also
-// re-check that the address's domain accepts mail (lib/email/verifyAddress.ts).
+// Every send re-checks the send gate (send_block_reason: unsubscribes, bounces, do-not-contact, the
+// suppression list) right before it goes; first emails are cold, so existing relationships and
+// companies already in a conversation stop them too, and they re-check that the address's domain
+// accepts mail (lib/email/verifyAddress.ts). Every rendered email is checked for text an AI or a
+// template left in it (lib/email/contentCheck.ts) before it is sent.
 export const maxDuration = 60;
 
 const SENT_BY = "campaign";
@@ -104,9 +108,10 @@ function gapFor(perMinute: number): number {
 }
 
 // The same check sendEmail makes (lib/email/optOut.ts), asked first so the recipient is marked
-// skipped with the reason instead of failed. Undefined: couldn't check, leave them for the next pass.
-async function blocked(admin: Admin, email: string, leadId: string | null, since: string | null): Promise<string | null | undefined> {
-  const hit = await findOptOut(admin, [email], leadId).catch(() => undefined);
+// skipped with the reason instead of failed. cold: a first email. Undefined: couldn't check, leave
+// them for the next pass.
+async function blocked(admin: Admin, email: string, leadId: string | null, since: string | null, cold = false): Promise<string | null | undefined> {
+  const hit = await findOptOut(admin, [email], leadId, { cold }).catch(() => undefined);
   if (hit === undefined) return undefined;
   if (!hit) {
     // Closed by hand (Not a fit) after they went on this list, or after its last email to them:
@@ -118,7 +123,8 @@ async function blocked(admin: Admin, email: string, leadId: string | null, since
     const closedSince = lead?.status === "lost" && Boolean(lead.status_changed_at) && Date.parse(lead.status_changed_at!) > Date.parse(since);
     return closedSince ? `Closed: ${lead!.status_reason || "not a fit"}` : null;
   }
-  return hit.reason === "bounced before" ? "Address bounced before" : hit.reason === "unsubscribed" ? "Unsubscribed" : "Asked not to be contacted";
+  // The database's own sentence: "Unsubscribed", "On the suppression list (Acme)", ...
+  return hit.reason;
 }
 
 async function suppress(admin: Admin, email: string, reason: "opt_out" | "bounce"): Promise<void> {
@@ -359,25 +365,31 @@ export async function POST(request: NextRequest) {
         // Paused or cancelled from the CRM while this call was running: stop here.
         const { data: live } = await admin.from("email_campaigns").select("status").eq("id", c.id).maybeSingle();
         if (live?.status !== "sending") break;
-        const optedOut = await blocked(admin, r.email, r.lead_id, r.created_at);
+        const optedOut = await blocked(admin, r.email, r.lead_id, r.created_at, true);
         if (optedOut === undefined) continue;
         // Defence in depth behind the check at save: an address that can now only bounce (dead
         // domain, provider typo) is skipped with the reason. A DNS timeout reads as fine, never a skip.
         const why = optedOut ?? (await undeliverableReason(r.email).catch(() => null));
-        if (why) {
-          await admin.from("campaign_recipients").update({ status: "skipped", skip_reason: why }).eq("id", r.id).eq("status", "pending");
+        const values = toMerge(r.merge);
+        const subject = renderMerge(r.subject_override ?? c.subject, values).replace(/[\r\n]+/g, " ").trim();
+        const body = renderMerge(r.body_override ?? c.body_text, values).trim();
+        // A "[First name]" or "Here's the draft:" left in the words: skipped with the reason, never sent.
+        const leaked = why ? null : leakedInstruction(subject, body);
+        if (why || leaked) {
+          const skipReason = (why ?? `Not sent: ${leaked}`).slice(0, 500);
+          await admin.from("campaign_recipients").update({ status: "skipped", skip_reason: skipReason }).eq("id", r.id).eq("status", "pending");
           out.skipped += 1;
           continue;
         }
         if (!(await claimFirst(admin, r.id, nowIso()))) continue;
         spend(c);
-        const values = toMerge(r.merge);
         const result = await sendEmail({
           accountId: c.account_id,
           to: r.email,
-          subject: renderMerge(r.subject_override ?? c.subject, values).replace(/[\r\n]+/g, " ").trim(),
-          body: renderMerge(r.body_override ?? c.body_text, values).trim(),
+          subject,
+          body,
           leadId: r.lead_id,
+          cold: true,
           attachments,
           campaignId: c.id,
           includeSignature: c.include_signature !== false,
@@ -392,6 +404,10 @@ export async function POST(request: NextRequest) {
           await admin.from("campaign_recipients").update({ sent_at: null, error: null }).eq("id", r.id).eq("status", "pending");
           haltedMidPass = result.error;
           break;
+        } else if (result.code === "content") {
+          // The same words check as above, made again by sendEmail: skipped with the reason.
+          await admin.from("campaign_recipients").update({ status: "skipped", sent_at: null, skip_reason: result.error.slice(0, 500) }).eq("id", r.id);
+          out.skipped += 1;
         } else if (pausesCampaign(result)) {
           // Not their fault: put them back in line untouched and stop the campaign with the reason.
           await admin.from("campaign_recipients").update({ sent_at: null, error: null }).eq("id", r.id).eq("status", "pending");
@@ -474,11 +490,29 @@ export async function POST(request: NextRequest) {
           out.skipped += 1;
           continue;
         }
-        if (!(await claimFollowUp(admin, r.id, k, previous, nowIso()))) continue;
-        spend(c);
         const values = toMerge(r.merge);
         const firstSubject = renderMerge(r.subject_override ?? c.subject, values);
         const subject = fu.subject.trim() ? renderMerge(fu.subject, values) : replySubject(firstSubject);
+        const fuBody = renderMerge(fu.body, values).trim();
+        // Text left in the follow-up's words is in the campaign's own follow-up, so it would be the
+        // same for everyone: nobody's sequence ends over it. Nothing is claimed or sent; a sending
+        // campaign pauses with the reason, and a finished one notes it on the recipient until the
+        // follow-up is fixed.
+        const leaked = leakedInstruction(subject, fuBody);
+        if (leaked) {
+          const note = `Follow-up ${k} not sent: ${leaked}. Fix the follow-up's wording, then resume.`.slice(0, 500);
+          if (c.status === "sending") {
+            await pauseCampaign(admin, c.id, note);
+            out.paused += 1;
+          } else {
+            await admin.from("campaign_recipients").update({ error: note }).eq("id", r.id).eq("step", k);
+          }
+          out.skipped += 1;
+          stop = true;
+          break;
+        }
+        if (!(await claimFollowUp(admin, r.id, k, previous, nowIso()))) continue;
+        spend(c);
         const { data: original } = await admin
           .from("email_messages")
           .select("id")
@@ -492,7 +526,7 @@ export async function POST(request: NextRequest) {
           accountId: c.account_id,
           to: r.email,
           subject: subject.replace(/[\r\n]+/g, " ").trim(),
-          body: renderMerge(fu.body, values).trim(),
+          body: fuBody,
           leadId: r.lead_id,
           replyToMessageId: original?.id ?? null,
           campaignId: c.id,
@@ -502,8 +536,11 @@ export async function POST(request: NextRequest) {
         }).catch((err: unknown): SendResult => ({ ok: false, error: err instanceof Error ? err.message : "Send failed" }));
         // Undo the claim: back to step k with the stamp it had, so this step is sent later.
         const unclaim = () => admin.from("campaign_recipients").update({ follow_up_sent_at: previous, step: k }).eq("id", r.id);
-        if (result.ok) out.followUps += 1;
-        else if (result.code === "halted") {
+        if (result.ok) {
+          out.followUps += 1;
+          // The note left while the follow-up's wording needed fixing no longer applies.
+          await admin.from("campaign_recipients").update({ error: null }).eq("id", r.id).like("error", "Follow-up % not sent:%");
+        } else if (result.code === "halted") {
           await unclaim();
           haltedMidPass = result.error;
           break;

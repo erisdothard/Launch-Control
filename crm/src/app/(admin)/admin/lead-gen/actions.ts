@@ -21,6 +21,7 @@ export async function markProspectNotAFitAction(id: string) {
 export async function blockProspectAction(id: string) {
   await blockLead(id);
   revalidatePath("/admin/lead-gen");
+  revalidatePath("/admin/suppression");
   revalidatePath("/admin/leads");
   revalidatePath(`/admin/leads/${id}`);
   revalidatePath("/admin/campaigns");

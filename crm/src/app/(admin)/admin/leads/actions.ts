@@ -75,6 +75,7 @@ export async function blockLeadAction(id: string) {
   await requireTeam();
   await blockLead(id);
   revalidateLeads(id);
+  revalidatePath("/admin/suppression");
   revalidatePath("/admin/lead-gen");
   revalidatePath("/admin/campaigns");
 }
@@ -83,6 +84,7 @@ export async function unblockLeadAction(id: string) {
   await requireTeam();
   await unblockLead(id);
   revalidateLeads(id);
+  revalidatePath("/admin/suppression");
   revalidatePath("/admin/lead-gen");
 }
 

@@ -80,6 +80,7 @@ export default function RecipientsStep(props: RecipientsStepProps) {
   const [pasteNote, setPasteNote] = useState<{ text: string; rejected: string[] } | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [showLeftOut, setShowLeftOut] = useState(false);
+  const [showTalking, setShowTalking] = useState(false);
   const file = useRef<HTMLInputElement>(null);
 
   const withEmail = useMemo(() => leads.filter((l) => l.email.trim()), [leads]);
@@ -114,6 +115,8 @@ export default function RecipientsStep(props: RecipientsStepProps) {
     .filter((g) => g.rows.length > 0);
 
   const chips = showAll ? included : included.slice(0, CHIP_PAGE);
+  // Heads-ups, not exclusions: their company is already in a conversation with us.
+  const talking = included.filter((r) => r.warning);
 
   return (
     <div className="min-w-0 flex-1">
@@ -123,12 +126,14 @@ export default function RecipientsStep(props: RecipientsStepProps) {
           return (
             <li
               key={r.key}
-              title={r.email}
+              title={r.warning ? `${r.email}. ${r.warning}` : r.email}
               className={`inline-flex max-w-[240px] items-center gap-1 rounded-full py-1 pr-1 pl-3 text-[14.5px] text-[var(--color-text)] ${
-                r.overridden ? "bg-[var(--color-warm)]/[0.12]" : "bg-[var(--color-bg-secondary)]"
+                r.overridden || r.warning ? "bg-[var(--color-warm)]/[0.12]" : "bg-[var(--color-bg-secondary)]"
               } shadow-[inset_0_0_0_1px_var(--color-border-bright)]`}
             >
+              {r.warning && <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-warm)]" />}
               <span className="truncate">{name}</span>
+              {r.warning && <span className="sr-only">. {r.warning}</span>}
               <button
                 type="button"
                 onClick={() => (r.overridden ? onOverride(r.key, false) : onRemove(r.key))}
@@ -163,7 +168,7 @@ export default function RecipientsStep(props: RecipientsStepProps) {
         </li>
       </ul>
 
-      {(note || checking || excluded.length > 0) && (
+      {(note || checking || excluded.length > 0 || talking.length > 0) && (
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-[var(--color-text-dim)]">
           {note && <span>{note}</span>}
           {checking && <span role="status">Checking addresses</span>}
@@ -172,6 +177,33 @@ export default function RecipientsStep(props: RecipientsStepProps) {
               {excluded.length} left out
             </button>
           )}
+          {talking.length > 0 && (
+            <button type="button" aria-expanded={showTalking} onClick={() => setShowTalking((s) => !s)} className="btn-quiet text-[14px] text-[var(--color-warm)]">
+              {talking.length} already talking to us
+            </button>
+          )}
+        </div>
+      )}
+
+      {showTalking && talking.length > 0 && (
+        <div className="well mt-2 px-4 py-3" data-user-content>
+          <p className="text-[15px] text-[var(--color-text)]">Already in a conversation</p>
+          <p className="mt-0.5 text-[14px] text-[var(--color-text-dim)]">
+            Their company is already talking to us, so a first email from a campaign won&apos;t go to them. Write to them yourself instead.
+          </p>
+          <ul className="mt-1.5">
+            {talking.slice(0, 100).map((r) => (
+              <li key={`talking-${r.key}`} className="flex items-center gap-3 py-1">
+                <span className="min-w-0 flex-1 truncate text-[14.5px] text-[var(--color-text-muted)]">
+                  {recipientName(r)}
+                  <span className="text-[var(--color-text-dim)]"> · {r.warning}</span>
+                </span>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => onRemove(r.key)}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

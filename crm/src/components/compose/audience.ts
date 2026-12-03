@@ -2,6 +2,7 @@
 // (again on the server with fresh data, so the browser is never trusted with who gets excluded).
 import { completeValues, type MergeValues } from "@/lib/email/merge";
 import type { LeadStatus, LeadView } from "@/lib/store/types";
+import { emailDomain, normCompany, usableDomain } from "@/lib/suppression/entries";
 
 /** The slice of a lead the composer needs: enough to pick, merge and exclude. */
 export interface AudienceLead {
@@ -20,6 +21,8 @@ export interface AudienceLead {
   /** Lead-gen put them on the call list (signals.call_list: no readable site): phone outreach only. */
   callList: boolean;
   lastContactedAt: string | null;
+  /** When they last wrote to us. Optional: older loaders don't send it, and status still counts. */
+  lastReplyAt?: string | null;
   views: LeadView[];
 }
 
@@ -57,6 +60,12 @@ export interface Recipient extends Candidate {
   detail: string;
   /** Max chose to include someone the recent-contact rule left out. */
   overridden: boolean;
+  /**
+   * Not an exclusion, a heads-up: "Already talking to Ridge Motorsport" when this person's company
+   * (same website or email domain, or the same business name) has a lead in a conversation with us.
+   * A campaign's first email is cold, so the send gate will skip them when it goes.
+   */
+  warning?: string;
 }
 
 const EMAIL = /^[^\s@<>,;]+@[^\s@<>,;]+\.[a-z]{2,}$/i;
@@ -93,6 +102,46 @@ export interface AudienceContext {
   now: number;
   /** Address -> why it can't receive mail (lib/email/addressCheck.ts). Empty until checked. */
   undeliverable: Map<string, string>;
+  /** Leads in a conversation with us, by company website/email domain and by normalised business name. */
+  talking: { byDomain: Map<string, AudienceLead>; byCompany: Map<string, AudienceLead> };
+}
+
+/** Statuses that mean we're already in a conversation (public.send_block_reason uses the same). */
+const IN_CONVERSATION: readonly LeadStatus[] = ["replied", "meeting", "proposal", "negotiation", "converted"];
+
+export function inConversation(lead: Pick<AudienceLead, "status" | "lastReplyAt">): boolean {
+  return IN_CONVERSATION.includes(lead.status) || Boolean(lead.lastReplyAt);
+}
+
+/** A lead's company keys: its own website and its email's domain (never a shared provider), and its name. */
+function companyKeys(lead: { email: string; website: string; businessName: string }): { domains: string[]; company: string | null } {
+  const domains = [usableDomain(lead.website), usableDomain(emailDomain(lead.email))].filter((d): d is string => Boolean(d));
+  return { domains: [...new Set(domains)], company: normCompany(lead.businessName) };
+}
+
+function talkingIndex(leads: AudienceLead[]): AudienceContext["talking"] {
+  const byDomain = new Map<string, AudienceLead>();
+  const byCompany = new Map<string, AudienceLead>();
+  for (const l of leads) {
+    if (!inConversation(l)) continue;
+    const { domains, company } = companyKeys(l);
+    for (const d of domains) if (!byDomain.has(d)) byDomain.set(d, l);
+    if (company && !byCompany.has(company)) byCompany.set(company, l);
+  }
+  return { byDomain, byCompany };
+}
+
+/** "Already talking to Ridge Motorsport" when this person's company is in a conversation with us; "" otherwise. */
+export function pipelineWarning(email: string, lead: AudienceLead | undefined, values: MergeValues, ctx: AudienceContext): string {
+  if (lead && inConversation(lead)) return `Already talking to ${lead.businessName || "them"}`;
+  const { domains, company } = companyKeys({
+    email,
+    website: lead?.website ?? values.website ?? "",
+    businessName: lead?.businessName ?? values.company ?? "",
+  });
+  const match = domains.map((d) => ctx.talking.byDomain.get(d)).find(Boolean) ?? (company ? ctx.talking.byCompany.get(company) : undefined);
+  if (!match) return "";
+  return `Already talking to ${match.businessName || match.email}`;
 }
 
 export function buildContext(
@@ -113,6 +162,7 @@ export function buildContext(
     overrides: new Set(overrides),
     now,
     undeliverable,
+    talking: talkingIndex(leads),
   };
 }
 
@@ -139,7 +189,9 @@ export function evaluateAudience(candidates: Candidate[], ctx: AudienceContext):
     const base = { ...c, email, leadId: lead?.id ?? c.leadId, values: completeValues({ ...values, email }) };
     const key = email || `lead:${c.leadId ?? `row-${index}`}`;
     const push = (excludedFor: ExcludeReason | null, detail = "", overridden = false) =>
-      (excludedFor ? excluded : included).push({ ...base, key, excluded: excludedFor, detail, overridden });
+      excludedFor
+        ? excluded.push({ ...base, key, excluded: excludedFor, detail, overridden })
+        : included.push({ ...base, key, excluded: null, detail, overridden, warning: pipelineWarning(email, lead, base.values, ctx) });
 
     if (!email) {
       push("missing_email", lead ? lead.businessName : "");
