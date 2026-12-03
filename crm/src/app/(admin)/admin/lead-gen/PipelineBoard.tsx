@@ -305,20 +305,39 @@ function Rejections({ p }: { p: LeadGenPipeline }) {
         {p.humanRejections.length === 0 ? (
           <p className="mt-4 text-[15px] text-[var(--color-text-muted)]">None yet. Use &ldquo;Not a fit&rdquo; on a lead and say why.</p>
         ) : (
-          <ul className="mt-4 divide-y divide-[var(--color-border)]">
-            {p.humanRejections.map((r) => (
-              <li key={r.id} className="py-3">
-                <Link href={`/admin/leads/${r.id}`} className="text-[15px] font-medium text-[var(--color-text)] hover:underline">
-                  {r.businessName}
-                </Link>
-                {r.segment && <span className="text-sm text-[var(--color-text-dim)]"> · {r.segment}</span>}
-                <p className="mt-0.5 text-[15px] text-[var(--color-text-muted)]">{r.reason || "No reason given"}</p>
-              </li>
-            ))}
-          </ul>
+          <>
+            <RejectionList rows={p.humanRejections.slice(0, SHOWN_REJECTIONS)} />
+            {p.humanRejections.length > SHOWN_REJECTIONS && (
+              <details className="mt-2">
+                <summary className="cursor-pointer py-2 text-[15px] text-[var(--color-text-muted)] hover:text-[var(--color-text)]">
+                  Show all {p.humanRejections.length}
+                </summary>
+                <RejectionList rows={p.humanRejections.slice(SHOWN_REJECTIONS)} />
+              </details>
+            )}
+          </>
         )}
       </section>
     </div>
+  );
+}
+
+/** The newest team rejections shown before "Show all"; the rest would push the search off the page. */
+const SHOWN_REJECTIONS = 5;
+
+function RejectionList({ rows }: { rows: LeadGenPipeline["humanRejections"] }) {
+  return (
+    <ul className="mt-4 divide-y divide-[var(--color-border)]">
+      {rows.map((r) => (
+        <li key={r.id} className="py-3">
+          <Link href={`/admin/leads/${r.id}`} className="text-[15px] font-medium text-[var(--color-text)] hover:underline">
+            {r.businessName}
+          </Link>
+          {r.segment && <span className="text-sm text-[var(--color-text-dim)]"> · {r.segment}</span>}
+          <p className="mt-0.5 text-[15px] text-[var(--color-text-muted)]">{r.reason || "No reason given"}</p>
+        </li>
+      ))}
+    </ul>
   );
 }
 

@@ -381,8 +381,9 @@ export async function getLeadGenPipeline(client?: StoreClient): Promise<LeadGenP
   const ready = waiting.filter((l) => (l.score ?? 0) >= USABLE_MIN_SCORE);
 
   const counts: Record<PipelineStage, number> = {
-    researching: live && RESEARCH_STAGES.has(live.stage ?? "starting") ? live.found : run?.found ?? 0,
-    qualifying: live && QUALIFY_STAGES.has(live.stage ?? "") ? live.enriched : keptCount + rejected,
+    // Only a search that is running now counts here; a finished one's totals are under "Latest search".
+    researching: live && RESEARCH_STAGES.has(live.stage ?? "starting") ? live.found : 0,
+    qualifying: live && QUALIFY_STAGES.has(live.stage ?? "") ? live.enriched : 0,
     finding_contacts: noEmail.length,
     verifying: ready.length,
     drafting: drafting,
