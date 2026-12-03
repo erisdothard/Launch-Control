@@ -11,9 +11,9 @@
 --   out_of_office,         not a reply: the lead goes back to waiting on them and the follow-ups carry
 --   auto_reply             on, after the return date when one is given
 --   later                  "Gone quiet" until the date they gave (default 3 months), with a task that day
---   interested, more_info, the pipeline: an Inquiry deal (unless one is open) and a task with the next step
---   pricing, referral
---   objection              a task with the next step
+--   interested, pricing    the pipeline: an Inquiry deal (unless one is open) and a task with the next step
+--   more_info, referral,   a task with the next step, no deal (not every question is a buyer)
+--   objection
 --   existing_relationship  a task, and a suppression_list entry (existing_relationship) so cold outreach stops
 --
 -- Any genuine reply (everything but the auto-replies) holds the automated follow-ups: the lead waits
@@ -101,7 +101,7 @@ declare
   v_step text := left(btrim(coalesce(p_next_step, '')), 300);
   v_label text;
   v_auto boolean := p_category in ('out_of_office', 'auto_reply');
-  v_pipeline boolean := p_category in ('interested', 'more_info', 'pricing', 'referral');
+  v_pipeline boolean := p_category in ('interested', 'pricing');
   v_newer_out boolean;
   v_newer_in boolean;
   v_prev_reply timestamptz;
@@ -294,7 +294,7 @@ begin
     update __S__.leads set next_action = v_step, follow_up_on = case when p_follow_up_on is not null then p_follow_up_on else follow_up_on end
       where id = l.id;
   else
-    -- objection, existing_relationship
+    -- more_info, referral, objection, existing_relationship: a task, no deal
     update __S__.leads set next_action = v_step where id = l.id;
     if p_category = 'existing_relationship' then
       v_company := btrim(coalesce(l.business_name, ''));
