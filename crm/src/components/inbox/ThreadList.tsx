@@ -191,7 +191,7 @@ export function ThreadRows({ threads, selected, folder, q, page, demo, hasMore }
                     {t.lastDirection === "out" && !t.snippet.startsWith("You:") ? "You: " : ""}
                     {t.snippet}
                   </p>
-                  <div className="mt-2 flex items-center gap-3 text-[14px]">
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[14px]">
                     {t.leadId ? (
                       <span className="inline-flex items-center gap-1.5 text-[var(--color-text-muted)]">
                         <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[var(--color-success)]" />
