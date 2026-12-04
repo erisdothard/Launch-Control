@@ -1,24 +1,49 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { ACCENT_PRESETS, BACKGROUND_PRESETS, DEFAULT_THEME, isDefaultTheme, normalizeTheme, themeVars, toHex, toHsl, type Theme } from "@/lib/theme/theme";
+import { ACCENT_PRESETS, BACKGROUND_PRESETS, DEFAULT_THEME, THEME_VAR_NAMES, isDefaultTheme, normalizeTheme, themeVars, toHex, toHsl, type Scheme, type Theme } from "@/lib/theme/theme";
 import { saveThemeAction } from "./themeActions";
 
-// Colours, per person: a background and a highlight. Picking one repaints the whole CRM straight
-// away as a preview; Save keeps it for this login on every device. Leaving without saving puts the
-// saved colours back.
+// Colours, per person: dark or light, a background and a highlight. Picking one repaints the whole
+// CRM straight away as a preview; Save keeps it for this login on every device. Leaving without
+// saving puts the saved look back.
 
 function paint(theme: Theme) {
-  for (const [name, value] of Object.entries(themeVars(theme))) document.documentElement.style.setProperty(name, value);
+  const root = document.documentElement;
+  root.dataset.scheme = theme.scheme ?? "dark";
+  for (const name of THEME_VAR_NAMES) root.style.removeProperty(name);
+  for (const [name, value] of Object.entries(themeVars(theme))) root.style.setProperty(name, value);
 }
 
-function unpaint() {
-  for (const name of Object.keys(themeVars(DEFAULT_THEME))) document.documentElement.style.removeProperty(name);
+function unpaint(scheme: Scheme) {
+  const root = document.documentElement;
+  root.dataset.scheme = scheme;
+  for (const name of THEME_VAR_NAMES) root.style.removeProperty(name);
 }
 
-// Page colours are all near-black, so side by side they look the same. The chip shows each one's
-// tint lifted to a lightness you can tell apart; the page itself uses the real, dark value.
+const SCHEMES: { value: Scheme; label: string }[] = [
+  { value: "dark", label: "Dark" },
+  { value: "light", label: "Light" },
+];
+
+function SchemeIcon({ scheme }: { scheme: Scheme }) {
+  return (
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      {scheme === "dark" ? (
+        <path d="M15 10.6A6.5 6.5 0 0 1 7.4 3 6.5 6.5 0 1 0 15 10.6z" />
+      ) : (
+        <>
+          <circle cx="9" cy="9" r="3.2" />
+          <path d="M9 1.8v1.6M9 14.6v1.6M1.8 9h1.6M14.6 9h1.6M3.9 3.9l1.1 1.1M13 13l1.1 1.1M3.9 14.1L5 13M13 5l1.1-1.1" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+// The page colours are tints, so side by side they look the same. The chip shows each one's
+// tint at a lightness you can tell apart; the page itself uses the real value for the scheme.
 const SWATCH_LIGHTNESS = 0.3;
 function tintOf(hex: string): string {
   const { h, s } = toHsl(hex);
@@ -55,7 +80,7 @@ function SwatchRow({ legend, presets, value, onPick, lift = false }: SwatchRowPr
                   : "text-[var(--color-text-muted)] shadow-[inset_0_0_0_1px_var(--color-border-bright)] hover:text-[var(--color-text)]"
               }`}
             >
-              <span aria-hidden="true" className="h-8 w-8 rounded-full shadow-[inset_0_0_0_1px_rgba(255,255,255,0.18)]" style={{ background: chip(p.value) }} />
+              <span aria-hidden="true" className="h-8 w-8 rounded-full shadow-[inset_0_0_0_1px_var(--color-border-bright)]" style={{ background: chip(p.value) }} />
               {p.name}
             </button>
           );
@@ -69,7 +94,7 @@ function SwatchRow({ legend, presets, value, onPick, lift = false }: SwatchRowPr
         >
           <span
             aria-hidden="true"
-            className="h-8 w-8 rounded-full shadow-[inset_0_0_0_1px_rgba(255,255,255,0.18)]"
+            className="h-8 w-8 rounded-full shadow-[inset_0_0_0_1px_var(--color-border-bright)]"
             style={{ background: custom ? chip(value) : "conic-gradient(#e3261d, #f0c419, #2bb24c, #8fd3f4, #7a5cf0, #e3261d)" }}
           />
           Your own
@@ -80,20 +105,24 @@ function SwatchRow({ legend, presets, value, onPick, lift = false }: SwatchRowPr
   );
 }
 
-export default function AppearanceSection({ saved }: { saved: Theme | null }) {
+export default function AppearanceSection({ saved, scheme }: { saved: Theme | null; scheme: Scheme }) {
   const router = useRouter();
-  const start = saved ?? DEFAULT_THEME;
+  const start: Theme = { ...(saved ?? DEFAULT_THEME), scheme };
   const [theme, setThemeState] = useState<Theme>(start);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [pending, startTransition] = useTransition();
   // What the server last confirmed, so leaving mid-preview can put it back.
   const [kept, setKept] = useState<Theme>(start);
-  const dirty = theme.background !== kept.background || theme.accent !== kept.accent;
+  const dirty = theme.background !== kept.background || theme.accent !== kept.accent || (theme.scheme ?? "dark") !== (kept.scheme ?? "dark");
+  const keptScheme = useRef<Scheme>(scheme);
+  useEffect(() => {
+    keptScheme.current = kept.scheme ?? "dark";
+  }, [kept]);
 
   useEffect(() => {
     // The layout's <style> already carries the saved colours; inline preview values go on leaving.
-    return () => unpaint();
+    return () => unpaint(keptScheme.current);
   }, []);
 
   function pick(patch: Partial<Theme>) {
@@ -124,9 +153,10 @@ export default function AppearanceSection({ saved }: { saved: Theme | null }) {
   }
 
   function reset() {
-    setThemeState(DEFAULT_THEME);
-    paint(DEFAULT_THEME);
-    save(DEFAULT_THEME);
+    const designed: Theme = { ...DEFAULT_THEME, scheme: "dark" };
+    setThemeState(designed);
+    paint(designed);
+    save(designed);
   }
 
   return (
@@ -135,6 +165,28 @@ export default function AppearanceSection({ saved }: { saved: Theme | null }) {
         Colours
       </h2>
       <div className="mt-6 space-y-8">
+        <fieldset>
+          <legend className="text-[15px] font-medium text-[var(--color-text)]">Mode</legend>
+          <div className="well mt-3 inline-flex gap-1 p-1">
+            {SCHEMES.map((s) => {
+              const on = (theme.scheme ?? "dark") === s.value;
+              return (
+                <button
+                  key={s.value}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => pick({ scheme: s.value })}
+                  className={`flex h-10 items-center gap-2 rounded-[calc(var(--radius-md)-4px)] px-4 text-[15px] ${
+                    on ? "bg-[var(--color-bg-raised)] font-medium text-[var(--color-text)] shadow-[var(--shadow-1)]" : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                  }`}
+                >
+                  <SchemeIcon scheme={s.value} />
+                  {s.label}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
         <SwatchRow legend="Background" lift presets={BACKGROUND_PRESETS} value={theme.background} onPick={(background) => pick({ background })} />
         <SwatchRow legend="Highlight" presets={ACCENT_PRESETS} value={theme.accent} onPick={(accent) => pick({ accent })} />
       </div>

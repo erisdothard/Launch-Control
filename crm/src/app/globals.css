@@ -14,6 +14,9 @@ html {
   background: var(--color-bg-primary);
   color-scheme: dark;
 }
+html[data-scheme="light"] {
+  color-scheme: light;
+}
 
 body {
   background: var(--color-bg-primary);
@@ -101,9 +104,9 @@ body {
     box-shadow: inset 0 0 0 1px var(--color-border-bright);
   }
   .btn-primary {
-    background-color: var(--color-accent);
+    background-color: var(--color-accent-fill);
     background-image: var(--surface-sheen);
-    color: var(--color-on-accent);
+    color: var(--color-on-accent-fill);
     box-shadow: var(--shadow-accent);
   }
   .btn-primary::before {
@@ -380,8 +383,8 @@ html[data-resizing="true"] * {
 }
 
 ::selection {
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+  background: var(--color-accent-fill);
+  color: var(--color-on-accent-fill);
 }
 
 :focus-visible {
@@ -389,11 +392,14 @@ html[data-resizing="true"] * {
   outline-offset: 2px;
 }
 
-/* Native date pickers and selects follow the dark ground. */
+/* Native date pickers and selects follow the ground they sit on. */
 input,
 select,
 textarea {
   color-scheme: dark;
+}
+html[data-scheme="light"] :is(input, select, textarea) {
+  color-scheme: light;
 }
 
 @media (prefers-reduced-motion: reduce) {
