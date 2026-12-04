@@ -128,8 +128,11 @@ async function seedStory(db: StoreClient, w: World, step: number): Promise<strin
       location: "Phone", notes: "How bookings come in today.", created_by: DEMO_USER, all_day: false }).select("id"), "the call");
   }
   if (step >= 5) {
-    must(await db.from("deals").insert({ business_name: MARCUS.business, value: DEAL_VALUE, stage: step >= 6 ? "won" : "proposal", from_lead_id: id,
-      notes: "Site, online booking, follow-up system. Live before spring.", created_at: beat(5) }).select("id"), "the deal");
+    // Always opened as a proposal, then won: the database counts a proposal when a deal enters that
+    // stage (migration 20261205000001), so the demo's Analytics page shows the proposal too.
+    const deal = must(await db.from("deals").insert({ business_name: MARCUS.business, value: DEAL_VALUE, stage: "proposal", from_lead_id: id,
+      notes: "Site, online booking, follow-up system. Live before spring.", created_at: beat(5) }).select("id").single(), "the deal");
+    if (step >= 6) must(await db.from("deals").update({ stage: "won" }).eq("id", deal.id).select("id"), "the signed deal");
   }
   if (step >= 6) {
     must(await db.from("customers").insert({ business_name: MARCUS.business, email: MARCUS.email, phone: MARCUS.phone, from_lead_id: id, notes: "Signed. Kickoff next week." }).select("id"), "the customer");

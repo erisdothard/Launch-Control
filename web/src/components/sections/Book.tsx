@@ -14,6 +14,7 @@ import {
   type BookingState,
   type FieldErrors,
 } from "@/lib/bookingSchema";
+import { acquisitionFromUrl } from "@/lib/acquisition";
 import { Button } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Field";
 import { Select } from "@/components/ui/Select";
@@ -26,6 +27,9 @@ const titleId = `${book.id}-title`;
 
 async function submitBooking(prev: BookingState, formData: FormData): Promise<BookingState> {
   try {
+    /* Where the visitor came from: the campaign tags on this page's address ride along with the form. */
+    const tags = acquisitionFromUrl(window.location.search, window.location.pathname);
+    for (const [key, value] of Object.entries(tags)) formData.set(key, value);
     return await bookLaunch(prev, formData);
   } catch {
     return { ok: false, errors: { form: book.errors.network } };
