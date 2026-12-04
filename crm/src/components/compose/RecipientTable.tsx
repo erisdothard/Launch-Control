@@ -42,7 +42,19 @@ function statusOf(r: CampaignRecipient): { label: string; tone: "neutral" | "liv
 }
 
 // Everyone on a campaign with what happened to their email: sent, replied, failed (and why), left out.
-export default function RecipientTable({ recipients, draft = false }: { recipients: CampaignRecipient[]; draft?: boolean }) {
+export default function RecipientTable({
+  recipients,
+  draft = false,
+  expected = {},
+  expectedNote = "",
+}: {
+  recipients: CampaignRecipient[];
+  draft?: boolean;
+  /** When each queued email is expected to go, by recipient id ("today about 2:10 pm"), or why it is held. */
+  expected?: Record<string, string>;
+  /** What those times depend on, shown once above the list. */
+  expectedNote?: string;
+}) {
   const [filter, setFilter] = useState<Filter>("all");
   // Emails written for one person (the Outreach Writer's batches) open in place, so they can be read
   // before the draft is approved. Max (2026-11-16): clicking a name showed only the lead page.
@@ -73,10 +85,12 @@ export default function RecipientTable({ recipients, draft = false }: { recipien
           ))}
         </div>
       </div>
+      {expectedNote && counts.pending > 0 && <p className="mb-1 text-[14.5px] text-[var(--color-text-dim)]">{expectedNote}</p>}
       <ul>
         {shown.slice(0, limit).map((r) => {
           // A draft's rows are pending but nothing is queued until it is approved.
-          const s = draft && r.status === "pending" ? { label: "Not sent", tone: "dim" as const, detail: "Waiting for your approval" } : statusOf(r);
+          const base = draft && r.status === "pending" ? { label: "Not sent", tone: "dim" as const, detail: "Waiting for your approval" } : statusOf(r);
+          const s = !draft && r.status === "pending" && !r.sentAt && expected[r.id] ? { ...base, detail: expected[r.id] } : base;
           const name = r.merge.full_name || r.merge.company || r.email;
           return (
             <li key={r.id} className="grid grid-cols-[36px_minmax(0,1fr)] items-start gap-x-4 gap-y-2 border-b border-[var(--color-border)] py-4 md:grid-cols-[36px_minmax(0,1fr)_150px_minmax(0,320px)]">
