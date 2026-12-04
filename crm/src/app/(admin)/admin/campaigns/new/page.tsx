@@ -7,6 +7,7 @@ import { getAudienceLeads, getCampaign, getSendingAccounts, getSuppressedEmails,
 import { listTemplates } from "@/lib/store/templates";
 import { teamTodayISO } from "@/lib/leads/followUp";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { getQueuedAddresses } from "@/lib/store/sendGuards";
 
 interface NewCampaignPageProps {
   searchParams: Promise<{ leads?: string; from?: string; demo?: string; step?: string }>;
@@ -103,6 +104,9 @@ export default async function NewCampaignPage({ searchParams }: NewCampaignPageP
   }
 
   const continuing = prefill?.draftId != null;
+  // One email at a time: who already has one waiting elsewhere, so the list shows it as it is built.
+  // The save checks again; if this read fails the page still opens and the save is the check.
+  const queued = demo ? [] : await getQueuedAddresses(supabase, prefill?.draftId ?? null).then((m) => [...m]).catch(() => []);
 
   return (
     <>
@@ -110,6 +114,7 @@ export default async function NewCampaignPage({ searchParams }: NewCampaignPageP
       <Composer
         leads={leads}
         suppressed={suppressed}
+        queued={queued}
         accounts={accounts}
         templates={templates}
         userEmail={user?.email ?? ""}
