@@ -67,3 +67,42 @@ export function maxLeadsLeft(maxLeads: number | null | undefined, firstEmailsSen
   if (typeof maxLeads !== "number" || !Number.isInteger(maxLeads) || maxLeads < 1) return Infinity;
   return Math.max(0, maxLeads - firstEmailsSent);
 }
+
+/**
+ * Whether a queued first email is past its campaign's cap: counting the first emails already out and
+ * every queued email at or before it in line (itself included), it falls beyond the maximum, so the
+ * campaign will not send it unless someone raises the maximum. Rows saved together share a time and
+ * the sender picks among them in no fixed order, so a tie counts as "past": holding another
+ * campaign's email a little longer is safer than leaving it out for good.
+ */
+export function isPastCap(maxLeads: number | null | undefined, firstEmailsSent: number, queuedAtOrBefore: number): boolean {
+  return firstEmailsSent + queuedAtOrBefore > maxLeadsLeft(maxLeads, 0);
+}
+
+/** Starts the reason on an email its campaign held back at its maximum (campaign_recipients.skip_reason). */
+export const HELD_BACK_PREFIX = "Held back:";
+
+/** Why an email was not sent when its campaign reached its maximum number of people. */
+export function heldBackReason(maxLeads: number): string {
+  return `${HELD_BACK_PREFIX} this campaign reached its maximum of ${maxLeads} ${maxLeads === 1 ? "person" : "people"}, so this email was not sent. Duplicate the campaign to email them.`;
+}
+
+export function isHeldBack(reason: string | null | undefined): boolean {
+  return (reason ?? "").startsWith(HELD_BACK_PREFIX);
+}
+
+/**
+ * Whether a sending campaign is done because it has emailed its maximum: the cap is reached, some
+ * first emails are still queued, and none of them is mid-send. The sender then marks the queued
+ * ones held back (heldBackReason) and finishes the campaign, so it stops blocking other campaigns
+ * and its follow-ups carry on as for any finished campaign.
+ */
+export function finishedAtCap(c: { maxLeads: number | null | undefined; firstEmailsSent: number; queued: number; sending: number }): boolean {
+  return c.queued > 0 && c.sending === 0 && maxLeadsLeft(c.maxLeads, c.firstEmailsSent) === 0;
+}
+
+// --- the bounce check itself -------------------------------------------------------------------------
+
+/** Kept on a sending campaign (email_campaigns.pause_reason) while its bounces could not be counted. */
+export const BOUNCE_CHECK_FAILED =
+  "Not sending right now: the check for bounced addresses on this campaign could not run, so nothing goes out until it can. It is tried again every minute.";

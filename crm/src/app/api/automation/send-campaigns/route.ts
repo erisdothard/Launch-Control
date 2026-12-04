@@ -14,9 +14,9 @@ import { startOfTeamDay } from "@/lib/email/teamDay";
 import { sendWindowProgress } from "@/lib/email/sendWindow";
 import { toAttachments, toFollowUpSteps, toMerge } from "@/lib/store/campaigns";
 import { capToday, getMailboxLimits, getSendSettings } from "@/lib/store/sendSettings";
-import { campaignBounceCounts, campaignPeers, factsFromMerge, queueConflictFor, type CampaignPeer } from "@/lib/store/sendGuards";
-import { approvalBlock, bouncePause, isAgentCampaign, maxLeadsLeft, NOT_APPROVED } from "@/lib/campaigns/sendChecks";
-import { queueSkipReason } from "@/lib/campaigns/queueConflict";
+import { campaignBounceCounts, campaignPeers, factsFromMerge, queueVerdictFor, type CampaignPeer } from "@/lib/store/sendGuards";
+import { approvalBlock, bouncePause, BOUNCE_CHECK_FAILED, finishedAtCap, heldBackReason, isAgentCampaign, maxLeadsLeft, NOT_APPROVED } from "@/lib/campaigns/sendChecks";
+import { queueHoldNote, queueSkipReason, type QueueVerdict } from "@/lib/campaigns/queueConflict";
 import { recipientMixUp } from "@/lib/email/recipientCheck";
 import type { Database, Json } from "@/lib/supabase/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -38,10 +38,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // section 9). Each one that fails marks the recipient skipped with a plain reason:
 //   * approved: an email on a batch the AI wrote goes only with a person's approval stamp;
 //   * one email at a time: the address has nothing else queued in another campaign, no unanswered
-//     campaign email with a follow-up still to come, and no draft waiting in the Inbox;
+//     campaign email with a follow-up still to come, no email another campaign sent while this one
+//     waited, and no draft waiting in the Inbox. When the email in the way belongs to a campaign that
+//     is paused or at its maximum, this one is not skipped: it stays queued with a note saying what it
+//     is waiting for, and is asked about again on later passes;
 //   * right person: the email doesn't name another company, or greet another person, on the same list.
 // And on the campaign: it pauses when too many of its emails bounce (the rate, not only the mail
-// server's words), and holds once it has emailed its own maximum number of people.
+// server's words). Once it has emailed its own maximum number of people it finishes: the emails
+// still queued are marked held back with the reason, so they stop holding up other campaigns.
 // Hours and limits are settings: the team's sending window (automation_settings) and each address's
 // daily limit with its optional gradual increase (email_accounts), read every pass.
 export const maxDuration = 60;
@@ -60,6 +64,8 @@ const STUCK_MS = 10 * MINUTE_MS;
 const REPLY_WINDOW_DAYS = 90;
 /** PostgREST returns at most 1000 rows a request. */
 const PAGE = 1000;
+/** Emails waiting on another campaign that are asked about again each pass, per campaign. */
+const HELD_RECHECK = 25;
 
 type Admin = SupabaseClient<Database>;
 
@@ -84,7 +90,23 @@ interface CampaignRow {
   /** From migration 20261205000012; absent on a database it hasn't reached. */
   max_leads?: number | null;
   bounces_acknowledged?: number | null;
+  /** From migration 20261021000041. */
+  pause_reason?: string | null;
 }
+
+interface PendingRow {
+  id: string;
+  email: string;
+  lead_id: string | null;
+  merge: Json;
+  subject_override: string | null;
+  body_override: string | null;
+  created_at: string;
+  approved_at: string | null;
+  error: string | null;
+}
+
+const PENDING_SELECT = "id, email, lead_id, merge, subject_override, body_override, created_at, approved_at, error";
 
 function authorized(request: NextRequest): boolean {
   const secret = process.env.AUTOMATION_SECRET;
@@ -105,6 +127,20 @@ async function pauseCampaign(admin: Admin, id: string, reason: string): Promise<
   const withReason = { status: "paused", pause_reason: reason.slice(0, 500), updated_at: at } as Database["public"]["Tables"]["email_campaigns"]["Update"];
   const { error } = await admin.from("email_campaigns").update(withReason).eq("id", id).in("status", ["scheduled", "sending"]);
   if (error) await admin.from("email_campaigns").update({ status: "paused", updated_at: at }).eq("id", id).in("status", ["scheduled", "sending"]);
+}
+
+/**
+ * Says on a sending campaign that its bounce check could not run (so nothing is going out), or
+ * takes that note off once the check works again. The campaign stays "sending": the next pass
+ * tries again. Without the note it would sit there sending nothing with no reason shown.
+ */
+async function noteBounceCheck(admin: Admin, c: CampaignRow, failed: boolean): Promise<void> {
+  if (failed === (c.pause_reason === BOUNCE_CHECK_FAILED)) return;
+  const patch = { pause_reason: failed ? BOUNCE_CHECK_FAILED : null } as Database["public"]["Tables"]["email_campaigns"]["Update"];
+  const q = admin.from("email_campaigns").update(patch).eq("id", c.id).eq("status", "sending");
+  // Only ever clears its own note, never a reason something else wrote.
+  const { error } = await (failed ? q : q.eq("pause_reason", BOUNCE_CHECK_FAILED));
+  if (!error) c.pause_reason = failed ? BOUNCE_CHECK_FAILED : null;
 }
 
 /** A failed send that says nothing about the recipient: pause rather than fail them. */
@@ -246,7 +282,10 @@ export async function POST(request: NextRequest) {
 
   const started = Date.now();
   const nowIso = () => new Date().toISOString();
-  const out = { sent: 0, failed: 0, skipped: 0, followUps: 0, replied: 0, optedOut: 0, finished: 0, paused: 0 };
+  // held: emails left queued because another campaign's email to the same address is stuck.
+  // heldBack: emails a campaign did not send because it reached its maximum. stalled: campaigns
+  // that sent nothing this pass because their bounce check could not run.
+  const out = { sent: 0, failed: 0, skipped: 0, followUps: 0, replied: 0, optedOut: 0, finished: 0, paused: 0, held: 0, heldBack: 0, stalled: 0 };
   // Where the one-click unsubscribe link in each email points: this CRM, as the worker reached it.
   const baseUrl = process.env.CRM_PUBLIC_URL || new URL(request.url).origin;
 
@@ -291,13 +330,16 @@ export async function POST(request: NextRequest) {
   const activeAccounts = new Set((accounts ?? []).filter((a) => a.status === "active" || (a.provider === "outlook" && a.status === "needs_reconnect" && outlookAppOnly())).map((a) => a.id));
 
   // Pace: what each campaign and each mailbox already sent in the last minute (claims included).
+  // Read by time alone: listing every campaign's id in the request grows with each finished
+  // campaign until the request is too long and the read fails.
   const minuteAgo = new Date(started - MINUTE_MS).toISOString();
-  const ids = campaigns.map((c) => c.id);
-  const { data: recentRows } = await admin
+  const { data: recentRows, error: recentError } = await admin
     .from("campaign_recipients")
     .select("campaign_id")
-    .in("campaign_id", ids)
-    .or(`sent_at.gt.${minuteAgo},follow_up_sent_at.gt.${minuteAgo}`);
+    .or(`sent_at.gt.${minuteAgo},follow_up_sent_at.gt.${minuteAgo}`)
+    .limit(5000);
+  // Can't tell what just went out, don't send: the pace limits would be working from nothing.
+  if (recentError) return NextResponse.json({ ...out, error: "could not count the last minute's sends" }, { status: 500 });
   const recentByCampaign = new Map<string, number>();
   for (const r of recentRows ?? []) recentByCampaign.set(r.campaign_id, (recentByCampaign.get(r.campaign_id) ?? 0) + 1);
   const accountBudget = new Map<string, number>();
@@ -397,32 +439,49 @@ export async function POST(request: NextRequest) {
       }
     };
     let allowance = allowanceFor(c);
-    if (allowance > 0 && (await judgeBounces()) !== false) continue;
-    // Its own maximum number of people: once that many first emails are out, the rest are held.
+    if (allowance > 0) {
+      const judged = await judgeBounces();
+      if (judged === null) {
+        // Never a silent stall: the campaign says why nothing is going out, and the next pass retries.
+        await noteBounceCheck(admin, c, true);
+        out.stalled += 1;
+        continue;
+      }
+      if (judged) continue;
+      await noteBounceCheck(admin, c, false);
+    }
+    // Its own maximum number of people: once that many first emails are out, no more go.
     if (allowance > 0 && c.max_leads) {
       const { count: firstSent, error: countError } = await admin.from("campaign_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", c.id).eq("status", "sent");
       if (countError) continue;
       allowance = Math.min(allowance, maxLeadsLeft(c.max_leads, firstSent ?? 0));
     }
     if (allowance > 0) {
-      let pendingQuery = admin
-        .from("campaign_recipients")
-        .select("id, email, lead_id, merge, subject_override, body_override, created_at, approved_at")
-        .eq("campaign_id", c.id)
-        .eq("status", "pending")
-        .is("sent_at", null);
-      if (agentBatch) pendingQuery = pendingQuery.not("approved_at", "is", null);
-      const { data: pending } = await pendingQuery.order("created_at", { ascending: true }).limit(allowance);
+      // Who is next. Emails waiting on another campaign (they carry a note) are read apart from the
+      // rest, a few each pass and a different few each time, so a long wait never takes the places
+      // of emails that can go. They are asked about first: one that is free now goes in its turn.
+      const queuedRows = () => {
+        const q = admin.from("campaign_recipients").select(PENDING_SELECT).eq("campaign_id", c.id).eq("status", "pending").is("sent_at", null);
+        return agentBatch ? q.not("approved_at", "is", null) : q;
+      };
+      const { count: waitingCount } = await admin.from("campaign_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", c.id).eq("status", "pending").is("sent_at", null).not("error", "is", null);
+      const waitingFrom = waitingCount && waitingCount > HELD_RECHECK ? (Math.floor(started / MINUTE_MS) * HELD_RECHECK) % waitingCount : 0;
+      const [waiting, fresh] = await Promise.all([
+        waitingCount ? queuedRows().not("error", "is", null).order("created_at", { ascending: true }).order("id", { ascending: true }).range(waitingFrom, waitingFrom + HELD_RECHECK - 1) : Promise.resolve({ data: [] as PendingRow[] }),
+        queuedRows().is("error", null).order("created_at", { ascending: true }).limit(allowance),
+      ]);
+      const pending = [...((waiting.data ?? []) as PendingRow[]), ...((fresh.data ?? []) as PendingRow[])];
+      let sentThisPass = 0;
       const attachments = toAttachments(c.attachments);
       // Everyone on this list, read once when there is someone to send to: who an email could be mixed up with.
       let peers: CampaignPeer[] | null = null;
-      for (const r of pending ?? []) {
-        if (outOfTime()) break;
+      for (const r of pending) {
+        if (outOfTime() || sentThisPass >= allowance) break;
         // Paused or cancelled from the CRM while this call was running: stop here.
         const { data: live } = await admin.from("email_campaigns").select("status").eq("id", c.id).maybeSingle();
         if (live?.status !== "sending") break;
         const skip = async (reason: string) => {
-          await admin.from("campaign_recipients").update({ status: "skipped", skip_reason: reason.slice(0, 500) }).eq("id", r.id).eq("status", "pending");
+          await admin.from("campaign_recipients").update({ status: "skipped", skip_reason: reason.slice(0, 500), error: null }).eq("id", r.id).eq("status", "pending");
           out.skipped += 1;
         };
         // Asked again per email, behind the bulk step above: approval is never assumed.
@@ -447,16 +506,26 @@ export async function POST(request: NextRequest) {
         }
         // One email at a time: nothing else waiting for this address in another campaign or the
         // Inbox. Couldn't check: leave them for the next pass.
-        let conflict: string | null;
+        let conflict: QueueVerdict | null;
         try {
-          conflict = await queueConflictFor(admin, r.email, { recipientId: r.id, campaignId: c.id, campaignStartedAt: c.started_at, campaignCreatedAt: c.created_at, createdAt: r.created_at });
+          conflict = await queueVerdictFor(admin, r.email, { recipientId: r.id, campaignId: c.id, campaignStartedAt: c.started_at, campaignCreatedAt: c.created_at, createdAt: r.created_at });
         } catch {
           continue;
         }
-        if (conflict) {
-          await skip(queueSkipReason(conflict));
+        if (conflict?.hold) {
+          // The email in the way is itself stuck (its campaign is paused, or at its maximum). Leaving
+          // this one out for good could mean the address gets neither: it stays queued, with why.
+          const note = queueHoldNote(conflict.reason);
+          if (r.error !== note) await admin.from("campaign_recipients").update({ error: note }).eq("id", r.id).eq("status", "pending").is("sent_at", null);
+          out.held += 1;
           continue;
         }
+        if (conflict) {
+          await skip(queueSkipReason(conflict.reason));
+          continue;
+        }
+        // Nothing in the way any more: the waiting note comes off (a failed write only leaves a stale note).
+        if (r.error) await admin.from("campaign_recipients").update({ error: null }).eq("id", r.id).eq("status", "pending").is("sent_at", null);
         // The right person: it doesn't name another company or greet another person on this list.
         if (peers === null) {
           try {
@@ -472,6 +541,7 @@ export async function POST(request: NextRequest) {
         }
         if (!(await claimFirst(admin, r.id, nowIso()))) continue;
         spend(c);
+        sentThisPass += 1;
         const result = await sendEmail({
           accountId: c.account_id,
           to: r.email,
@@ -517,6 +587,31 @@ export async function POST(request: NextRequest) {
           }
         }
         await sleep(gapFor(c.per_minute));
+      }
+    }
+    // It has emailed its maximum number of people: the emails still queued are marked held back,
+    // with the reason, and the campaign finishes below. Left queued they would keep it "sending"
+    // for good and hold up every other campaign's email to the same addresses. A halt, a pause or a
+    // changed maximum since this pass read the campaign leaves everything as it is.
+    if (c.status === "sending" && c.max_leads && !haltedMidPass) {
+      const rows = () => admin.from("campaign_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", c.id);
+      const [sentRows, queuedRows, sendingRows, live] = await Promise.all([
+        rows().eq("status", "sent"),
+        rows().eq("status", "pending").is("sent_at", null),
+        rows().eq("status", "pending").not("sent_at", "is", null),
+        admin.from("email_campaigns").select("*").eq("id", c.id).maybeSingle(),
+      ]);
+      const liveRow = live.data as unknown as CampaignRow | null;
+      const counted = !sentRows.error && !queuedRows.error && !sendingRows.error && liveRow?.status === "sending" && liveRow.max_leads === c.max_leads;
+      if (counted && finishedAtCap({ maxLeads: c.max_leads, firstEmailsSent: sentRows.count ?? 0, queued: queuedRows.count ?? 0, sending: sendingRows.count ?? 0 })) {
+        const { data: heldBack } = await admin
+          .from("campaign_recipients")
+          .update({ status: "skipped", skip_reason: heldBackReason(c.max_leads), error: null })
+          .eq("campaign_id", c.id)
+          .eq("status", "pending")
+          .is("sent_at", null)
+          .select("id");
+        out.heldBack += heldBack?.length ?? 0;
       }
     }
     const { count } = await admin

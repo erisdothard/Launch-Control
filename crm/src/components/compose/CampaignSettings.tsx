@@ -185,7 +185,7 @@ export default function CampaignSettings({ id, status, value, accounts, mailboxC
                 onChange={(e) => set({ maxLeads: e.target.value === "" ? null : Number(e.target.value) })}
               />
               <p className="mt-1 text-[14px] text-[var(--color-text-dim)]">
-                Once this many first emails are out, the rest stay queued and nothing more is sent to new people. Follow-ups to people already emailed still go. Leave it empty for no maximum.
+                Once this many first emails are out, the campaign finishes and anyone still queued is marked held back, not sent. Follow-ups to people already emailed still go. Raise it before then to reach more people. Leave it empty for no maximum.
               </p>
             </div>
           </div>

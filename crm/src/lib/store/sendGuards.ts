@@ -4,18 +4,20 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/supabase/types";
 import { isHardBounce } from "@/lib/email/deliverability";
-import { queueConflict, type QueuedRow, type QueueSubject } from "@/lib/campaigns/queueConflict";
-import type { BounceCounts } from "@/lib/campaigns/sendChecks";
+import { queueConflict, queueVerdict, type QueuedRow, type QueueSubject, type QueueVerdict } from "@/lib/campaigns/queueConflict";
+import { followUpStepCount } from "@/lib/campaigns/followUps";
+import { isPastCap, type BounceCounts } from "@/lib/campaigns/sendChecks";
+import { likeLiteral as literal } from "@/lib/email/exactAddress";
 import type { OtherRecipient, RecipientFacts } from "@/lib/email/recipientCheck";
 
 type Client = SupabaseClient<Database>;
 
 const PAGE = 1000;
-
-/** LIKE treats _ and % as wildcards; addresses are matched literally (case-insensitive). */
-function literal(email: string): string {
-  return email.replace(/[\\%_]/g, (c) => `\\${c}`);
-}
+/**
+ * The most values in one in() filter. The list travels in the request's address, and a few hundred
+ * email addresses make it longer than the API accepts: the read then fails outright.
+ */
+export const IN_CHUNK = 50;
 
 interface QueueCampaign {
   name: string;
@@ -25,6 +27,8 @@ interface QueueCampaign {
   follow_up_after_days: number | null;
   follow_up_body: string | null;
   more_follow_ups: Json;
+  /** From migration 20261205000012; absent on a database it hasn't reached. */
+  max_leads?: number | null;
 }
 
 interface QueueRowRaw {
@@ -39,12 +43,9 @@ interface QueueRowRaw {
   email_campaigns: QueueCampaign | null;
 }
 
-const QUEUE_SELECT = "id, email, campaign_id, status, sent_at, replied_at, step, created_at, email_campaigns!inner(name, status, started_at, created_at, follow_up_after_days, follow_up_body, more_follow_ups)";
-
-function followUps(c: QueueCampaign): number {
-  if (!c.follow_up_after_days || !(c.follow_up_body ?? "").trim()) return 0;
-  return 1 + (Array.isArray(c.more_follow_ups) ? Math.min(2, c.more_follow_ups.length) : 0);
-}
+// Every campaign column: max_leads exists only once its migration is applied, and naming a column
+// the database doesn't have would fail the whole read.
+const QUEUE_SELECT = "id, email, campaign_id, status, sent_at, replied_at, step, created_at, email_campaigns!inner(*)";
 
 function toQueuedRow(r: QueueRowRaw): QueuedRow | null {
   const c = r.email_campaigns;
@@ -60,16 +61,36 @@ function toQueuedRow(r: QueueRowRaw): QueuedRow | null {
     sentAt: r.sent_at,
     repliedAt: r.replied_at,
     step: r.step,
-    followUps: followUps(c),
+    // The sender's own count (it drops blank and malformed steps), so an address never reads as
+    // "follow-up still to come" for a step that will not be sent.
+    followUps: followUpStepCount(c),
     createdAt: r.created_at,
   };
 }
 
 /**
- * Why this address already has an email waiting somewhere else, or null. Throws when it can't
- * check, so the sender leaves the email for its next pass instead of guessing.
+ * Whether a queued email in a campaign with a maximum is past it (isPastCap): the campaign's first
+ * emails already out, plus everything queued at or before this row. Throws when it can't count.
  */
-export async function queueConflictFor(admin: Client, email: string, subject: QueueSubject, includeDrafts = false): Promise<string | null> {
+async function pastCap(admin: Client, raw: QueueRowRaw): Promise<boolean> {
+  const max = raw.email_campaigns?.max_leads;
+  if (typeof max !== "number" || max < 1) return false;
+  const [sent, queued] = await Promise.all([
+    admin.from("campaign_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", raw.campaign_id).eq("status", "sent"),
+    admin.from("campaign_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", raw.campaign_id).eq("status", "pending").is("sent_at", null).lte("created_at", raw.created_at),
+  ]);
+  if (sent.error) throw sent.error;
+  if (queued.error) throw queued.error;
+  return isPastCap(max, sent.count ?? 0, queued.count ?? 0);
+}
+
+/**
+ * Why this address already has an email waiting somewhere else, and whether this one should wait
+ * for it (the other campaign is paused or at its maximum) rather than be left out; null when
+ * nothing is in the way. Throws when it can't check, so the sender leaves the email for its next
+ * pass instead of guessing.
+ */
+export async function queueVerdictFor(admin: Client, email: string, subject: QueueSubject, includeDrafts = false): Promise<QueueVerdict | null> {
   const address = email.trim().toLowerCase();
   const [rows, drafts] = await Promise.all([
     admin.from("campaign_recipients").select(QUEUE_SELECT).ilike("email", literal(address)).in("status", ["pending", "sent"]).limit(200),
@@ -77,8 +98,20 @@ export async function queueConflictFor(admin: Client, email: string, subject: Qu
   ]);
   if (rows.error) throw rows.error;
   if (drafts.error) throw drafts.error;
-  const queued = (rows.data as unknown as QueueRowRaw[]).filter((r) => r.email.trim().toLowerCase() === address).flatMap((r) => toQueuedRow(r) ?? []);
-  return queueConflict(subject, queued, { inboxDraft: drafts.data.length > 0, includeDrafts });
+  const queued: QueuedRow[] = [];
+  for (const raw of (rows.data as unknown as QueueRowRaw[]).filter((r) => r.email.trim().toLowerCase() === address)) {
+    const row = toQueuedRow(raw);
+    if (!row) continue;
+    // Only another live campaign's queued email can be stuck behind that campaign's maximum.
+    const couldBeStuck = row.status === "pending" && !row.sentAt && row.campaignId !== subject.campaignId && ["scheduled", "sending"].includes(row.campaignStatus);
+    queued.push(couldBeStuck ? { ...row, capHeld: await pastCap(admin, raw) } : row);
+  }
+  return queueVerdict(subject, queued, { inboxDraft: drafts.data.length > 0, includeDrafts });
+}
+
+/** queueVerdictFor's sentence alone. */
+export async function queueConflictFor(admin: Client, email: string, subject: QueueSubject, includeDrafts = false): Promise<string | null> {
+  return (await queueVerdictFor(admin, email, subject, includeDrafts))?.reason ?? null;
 }
 
 /**
@@ -130,8 +163,11 @@ export async function campaignBounceCounts(admin: Client, campaignId: string): P
   // Refused on the spot as a dead address.
   const bounced = new Set(rows.filter((r) => r.status === "failed" && isHardBounce(r.error ?? "")).map((r) => r.email.trim().toLowerCase()));
   // Reported dead after it was sent (the worker reads the bounce notices and suppresses the address).
-  for (let i = 0; i < sentTo.length; i += 200) {
-    const { data, error } = await admin.from("email_suppressions").select("email").eq("reason", "bounce").in("email", sentTo.slice(i, i + 200));
+  // A few addresses at a time: a whole list in one request is refused, and the campaign would
+  // then send nothing, pass after pass.
+  const unique = [...new Set(sentTo)];
+  for (let i = 0; i < unique.length; i += IN_CHUNK) {
+    const { data, error } = await admin.from("email_suppressions").select("email").eq("reason", "bounce").in("email", unique.slice(i, i + IN_CHUNK));
     if (error) throw error;
     for (const s of data) bounced.add(s.email.toLowerCase());
   }
@@ -187,8 +223,8 @@ export function researchText(lead: Record<string, unknown>): string {
 export async function getResearch(admin: Client, leadIds: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const ids = [...new Set(leadIds)];
-  for (let i = 0; i < ids.length; i += 100) {
-    const { data, error } = await (admin as unknown as SupabaseClient).from("leads").select("*").in("id", ids.slice(i, i + 100));
+  for (let i = 0; i < ids.length; i += IN_CHUNK) {
+    const { data, error } = await (admin as unknown as SupabaseClient).from("leads").select("*").in("id", ids.slice(i, i + IN_CHUNK));
     if (error) break;
     for (const lead of (data ?? []) as Record<string, unknown>[]) if (typeof lead.id === "string") out.set(lead.id, researchText(lead));
   }

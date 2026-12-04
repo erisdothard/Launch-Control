@@ -83,8 +83,8 @@ test("the status sentence uses the team's hours when they are set", () => {
   assert.match(activity({ window: { startHour: 15, endHour: 20 } }), /^Resting outside sending hours\. 12 emails queued; the next go out today at 3 pm\.$/);
 });
 
-test("a campaign at its maximum says it is holding, and how to release the rest", () => {
-  assert.equal(activity({ maxLeads: 50, firstEmailsSent: 50 }), "Holding: it has emailed its maximum of 50 people. 12 emails still queued; pause it and raise the maximum to send them.");
+test("a campaign at its maximum says it is finishing, and what happens to the rest", () => {
+  assert.equal(activity({ maxLeads: 50, firstEmailsSent: 50 }), "Finishing: it has emailed its maximum of 50 people. 12 emails still queued will not be sent and will be marked held back. To email them, duplicate the campaign.");
   assert.match(activity({ maxLeads: 50, firstEmailsSent: 49 }), /^Sending:/);
 });
 

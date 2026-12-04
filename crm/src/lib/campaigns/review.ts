@@ -2,7 +2,7 @@
 // approve each email, send only the approved ones, edit a paused campaign, see what it is doing).
 // Pure: no server imports, so the review page, the server actions and node's test runner share it.
 import { SEND_WINDOW, hourWords, sendWindowProgress, type SendWindow } from "@/lib/email/sendWindow";
-import { isBouncePause } from "@/lib/campaigns/sendChecks";
+import { BOUNCE_CHECK_FAILED, isBouncePause } from "@/lib/campaigns/sendChecks";
 import { MAX_EXTRA_FOLLOW_UPS, MAX_PER_MINUTE } from "@/components/compose/types";
 
 export const MAX_SUBJECT = 200;
@@ -113,7 +113,8 @@ export function sendConfirmText(p: { approved: number; held: number; dailyLimit:
 /** Why a campaign is paused, in plain words. The sender stores the mail server's own text. */
 export function pauseReasonWords(reason: string | null | undefined): string {
   const r = (reason ?? "").trim();
-  if (!r) return "Someone on the team paused it.";
+  // The sender's own "bounce check could not run" note is not why a person paused it.
+  if (!r || r === BOUNCE_CHECK_FAILED) return "Someone on the team paused it.";
   if (isBouncePause(r)) return "Too many of its emails bounced, so the CRM stopped it to protect the mailbox. Check the addresses on the list before you resume.";
   if (/daily (sending )?limit|daily_cap|quota|has sent \d+ emails/i.test(r)) return "The mailbox reached its daily sending limit. It can send again tomorrow.";
   if (/reconnect|invalid_grant|unauthori[sz]ed|\b401\b|token/i.test(r)) return "The sending mailbox needs reconnecting in Settings.";
@@ -166,7 +167,8 @@ export function campaignActivity(a: ActivityInput): string {
       if (!a.pending) {
         return a.followUpsWaiting ? `All first emails are out. Follow-ups go to ${a.followUpsWaiting} ${a.followUpsWaiting === 1 ? "person" : "people"} who haven't replied.` : "Finishing up.";
       }
-      if (capped) return `Holding: it has emailed its maximum of ${a.maxLeads} ${a.maxLeads === 1 ? "person" : "people"}. ${emails(a.pending)} still queued; pause it and raise the maximum to send them.`;
+      // The sender finishes it on its next pass and marks what is queued "held back".
+      if (capped) return `Finishing: it has emailed its maximum of ${a.maxLeads} ${a.maxLeads === 1 ? "person" : "people"}. ${emails(a.pending)} still queued will not be sent and will be marked held back. To email them, duplicate the campaign.`;
       if (!inWindow) return `Resting outside sending hours. ${emails(a.pending)} queued; the next go out ${later(nextSendStart(a.now, a.tz, window))}.`;
       if (a.sentToday >= a.dailyLimit) return `Done for today: ${a.dailyLimit} went out. ${emails(a.pending)} queued; the next go out ${later(nextWindowAfterToday(a.now, a.tz, window))}.`;
       return `Sending: ${a.sentToday} of today's ${a.dailyLimit} ${a.sentToday === 1 ? "is" : "are"} out; the rest go out by ${end}.`;

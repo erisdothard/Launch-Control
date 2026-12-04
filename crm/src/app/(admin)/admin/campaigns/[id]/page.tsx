@@ -9,7 +9,8 @@ import CampaignSettings, { type CampaignSettingsValue } from "@/components/compo
 import { campaignActivity, followUpCount, pauseReasonWords } from "@/lib/campaigns/review";
 import CampaignLeaveOut from "@/components/compose/CampaignLeaveOut";
 import { expectedSendTimes, expectedWords } from "@/lib/campaigns/schedule";
-import { isAgentCampaign } from "@/lib/campaigns/sendChecks";
+import { BOUNCE_CHECK_FAILED, isAgentCampaign, isHeldBack } from "@/lib/campaigns/sendChecks";
+import { isQueueHoldNote } from "@/lib/campaigns/queueConflict";
 import { capToday, getMailboxLimits, getSendSettings, DEFAULT_SEND_SETTINGS } from "@/lib/store/sendSettings";
 import { campaignPeers, factsFromMerge, getResearch } from "@/lib/store/sendGuards";
 import { recipientMixUp, reviewFlags } from "@/lib/email/recipientCheck";
@@ -49,7 +50,10 @@ function lede(c: CampaignDetail): string {
       return `Cancelled. ${n.sent} ${n.sent === 1 ? "email had" : "emails had"} gone out; nobody else gets it.`;
     default: {
       const replied = n.replied ? `${people(n.replied)} replied.` : "No replies yet.";
-      return `Sent to ${n.sent} ${n.sent === 1 ? "person" : "people"} ${c.finishedAt ? formatTeamTime(c.finishedAt) : ""}. ${replied}`.replace(/\s+\./, ".");
+      // Finished at its maximum: say plainly that the rest were not emailed.
+      const heldBack = c.recipients.filter((r) => r.status === "skipped" && isHeldBack(r.skipReason)).length;
+      const held = heldBack ? ` ${people(heldBack)} ${heldBack === 1 ? "was" : "were"} held back because it reached its maximum; duplicate it to email them.` : "";
+      return `Sent to ${n.sent} ${n.sent === 1 ? "person" : "people"} ${c.finishedAt ? formatTeamTime(c.finishedAt) : ""}. ${replied}${held}`.replace(/\s+\./, ".");
     }
   }
 }
@@ -206,7 +210,10 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
   // When each queued email is expected to go: the sender's own arithmetic, repeated for the page.
   const expected: Record<string, string> = {};
   if (c.status === "sending" || c.status === "scheduled") {
-    const queuedRows = c.recipients.filter((r) => r.status === "pending" && !r.sentAt);
+    const allQueued = c.recipients.filter((r) => r.status === "pending" && !r.sentAt);
+    // Waiting on another campaign's email to the same address: no time to promise, so say why.
+    for (const r of allQueued) if (isQueueHoldNote(r.error)) expected[r.id] = r.error!;
+    const queuedRows = allQueued.filter((r) => !isQueueHoldNote(r.error));
     const times = expectedSendTimes({
       now,
       tz: TEAM_TZ,
@@ -220,7 +227,7 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
     });
     queuedRows.forEach((r, i) => {
       const at = times[i];
-      expected[r.id] = at ? `Expected ${expectedWords(at, now, TEAM_TZ)}` : `Held: the campaign has reached its maximum of ${extras.maxLeads} people`;
+      expected[r.id] = at ? `Expected ${expectedWords(at, now, TEAM_TZ)}` : `Past this campaign's maximum of ${extras.maxLeads} people: it will be marked held back, not sent`;
     });
   }
   const expectedNote = `Expected times follow this campaign's pace of ${c.dailyLimit} a weekday between ${hourWords(sendSettings.window.startHour)} and ${hourWords(sendSettings.window.endHour)} Eastern. They move if the sending address reaches its own daily limit of ${mailboxCap} across all campaigns, and every email is checked again right before it goes.`;
@@ -260,6 +267,11 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
               <span className="text-[var(--color-text-dim)]">{c.dailyLimit} a weekday</span>
             </div>
             <p className="mt-3 text-[16px] text-[var(--color-text)]">{doing}</p>
+            {c.status === "sending" && c.pauseReason === BOUNCE_CHECK_FAILED && (
+              <p role="status" className="mt-1 text-[15px] text-[var(--color-hot)]">
+                {c.pauseReason}
+              </p>
+            )}
             {c.status === "sending" && <p className="mt-1 text-[15px] text-[var(--color-text-dim)]">To change anything, pause it first.</p>}
             {(
               <>
