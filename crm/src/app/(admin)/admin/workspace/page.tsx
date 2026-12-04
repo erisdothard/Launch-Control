@@ -5,6 +5,9 @@ import UserAvatar from "@/components/admin/UserAvatar";
 import { currentTeamMember } from "@/lib/auth/member";
 import { getCompanyInfo } from "@/lib/store/company";
 import { getTeam } from "@/lib/store/team";
+import { emailConfig } from "@/lib/email/config";
+import { isDemoMode } from "@/lib/demo/mode";
+import { shownLogin, shownSendingDomain } from "@/lib/demo/shownDomain";
 
 // Workspace Settings (Setup): who can sign in to this CRM, and the way to the settings that don't
 // have a Setup page of their own. One business per CRM, so "workspace" is simply this CRM; there
@@ -24,6 +27,10 @@ export default async function WorkspacePage() {
   // Without the team list (the client demo can't read it) the page still shows the person looking at it.
   const people = team ?? (me ? [{ email: me.email, addedAt: "", avatarPath: null }] : []);
   const count = NUMBER_WORDS[people.length] ?? String(people.length);
+  // On the client demo the visitor's login is a real account that only exists to open the demo.
+  // It is shown at the demo company's own domain, so the page never names the real one.
+  const demo = isDemoMode();
+  const demoDomain = demo ? shownSendingDomain({ demo, configured: emailConfig.sendingDomain, addresses: [company.email] }) : null;
 
   return (
     <>
@@ -44,7 +51,7 @@ export default async function WorkspacePage() {
                 <UserAvatar email={p.email} size="md" />
                 <div className="min-w-0 flex-1">
                   <p className="text-[16px] font-medium break-all text-[var(--color-text)]">
-                    {p.email}
+                    {shownLogin(p.email, demo, demoDomain)}
                     {me?.email === p.email && <span className="ml-2 text-[14px] font-normal whitespace-nowrap text-[var(--color-text-dim)]">You</span>}
                   </p>
                   {p.addedAt && (

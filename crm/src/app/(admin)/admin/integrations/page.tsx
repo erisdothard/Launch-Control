@@ -4,6 +4,8 @@ import LocalDate from "@/components/admin/LocalDate";
 import { gmailEnabled, outlookEnabled, resendEnabled, emailConfig } from "@/lib/email/config";
 import { getIntegrations } from "@/lib/store/integrations";
 import type { EmailAccount } from "@/lib/store/messages";
+import { isDemoMode } from "@/lib/demo/mode";
+import { shownSendingDomain } from "@/lib/demo/shownDomain";
 
 // Integrations (Setup): what this CRM is connected to right now, read from the records it already
 // keeps. It lists; it does not connect. Mailboxes are connected under Email Accounts, and a service
@@ -27,10 +29,17 @@ export default async function IntegrationsPage() {
   const { accounts, workerLastSeen } = await getIntegrations();
   const working = accounts.filter((a) => a.status === "active").length;
   const stopped = accounts.filter((a) => a.status === "needs_reconnect").length;
+  // The live CRM names its sending domain. The demo names the demo company's own, from its own
+  // mailboxes (a business address first), and never the real one.
+  const businessDomain = shownSendingDomain({
+    demo: isDemoMode(),
+    configured: emailConfig.sendingDomain,
+    addresses: [...accounts.filter((a) => a.provider === "resend"), ...accounts].map((a) => a.address),
+  });
   const services = [
     { name: "Outlook (Microsoft 365)", on: outlookEnabled(), does: "Sends from an Outlook mailbox and brings its mail into the Inbox." },
     { name: "Gmail", on: gmailEnabled(), does: "Sends from a Gmail or Google Workspace mailbox." },
-    { name: "Business address", on: resendEnabled(), does: `Sends from an address at ${emailConfig.sendingDomain}.` },
+    { name: "Business address", on: resendEnabled(), does: businessDomain ? `Sends from an address at ${businessDomain}.` : "Sends from an address at the company's own domain." },
   ];
 
   const subtitle =

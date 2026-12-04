@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { emailConfig } from "@/lib/email/config";
 import { currentCrmUserEmail } from "@/lib/email/session";
 import { adminOrDemoClient } from "@/lib/demo/client";
+import { isDemoMode } from "@/lib/demo/mode";
+import { shownSendingDomain } from "@/lib/demo/shownDomain";
 
 export type EmailSettingsResult = { ok: true } | { ok: false; error: string };
 
@@ -15,9 +17,18 @@ export async function addBusinessAddressAction(localPart: string, displayName: s
   if (!/^[a-z0-9][a-z0-9._-]{0,40}$/.test(local)) return { ok: false, error: "Use letters, numbers, dots or dashes." };
   const admin = await adminOrDemoClient();
   if (!admin) return { ok: false, error: "Server is missing its Supabase key." };
+  // The client demo's addresses are at the demo company's own domain (nothing it sends leaves the
+  // database); the live CRM's are on its configured sending domain, as before.
+  let domain = emailConfig.sendingDomain;
+  if (isDemoMode()) {
+    const [{ data: company }, { data: existing }] = await Promise.all([admin.from("company_info").select("email").maybeSingle(), admin.from("email_accounts").select("address").limit(50)]);
+    const demoDomain = shownSendingDomain({ demo: true, configured: emailConfig.sendingDomain, addresses: [...(existing ?? []).map((a) => a.address), company?.email] });
+    if (!demoDomain) return { ok: false, error: "Add the company's email under Company first, so the address can use its domain." };
+    domain = demoDomain;
+  }
   const { error } = await admin.from("email_accounts").insert({
     provider: "resend",
-    address: `${local}@${emailConfig.sendingDomain}`,
+    address: `${local}@${domain}`,
     display_name: displayName.replace(/["<>\r\n]/g, "").trim().slice(0, 80),
     connected_by: user,
   });

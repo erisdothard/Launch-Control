@@ -15,6 +15,7 @@ import { getEmailAccounts } from "@/lib/store/messages";
 import { emailConfig, gmailEnabled, outlookAppOnly, outlookEnabled, resendEnabled } from "@/lib/email/config";
 import ProfileSection from "./ProfileSection";
 import { isDemoMode } from "@/lib/demo/mode";
+import { shownSendingDomain } from "@/lib/demo/shownDomain";
 import { navLayoutOf } from "@/lib/prefs/uiPrefs";
 import { avatarUrl } from "@/lib/profile/avatar";
 import { getMyPrefs } from "@/lib/store/prefs";
@@ -77,7 +78,8 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               <EmailAccountsSection
                 accounts={accounts}
                 phones={phones}
-                sendingDomain={emailConfig.sendingDomain}
+                // The demo shows the demo company's own domain, never the real sending domain.
+                sendingDomain={shownSendingDomain({ demo: isDemoMode(), configured: emailConfig.sendingDomain, addresses: [...accounts.map((a) => a.address), company.email] }) ?? "your company's domain"}
                 resendReady={resendEnabled()}
                 gmailReady={gmailEnabled()}
                 gmailResult={params.gmail ?? null}
