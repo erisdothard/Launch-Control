@@ -4,6 +4,7 @@ import { appOnlyToken } from "./outlook";
 import { stripQuotedReply } from "./text";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/types";
+import { getSendSettings } from "@/lib/store/sendSettings";
 
 // Pulls new mail from the shared Outlook mailbox into email_messages, from the CRM itself.
 // A port of tools/leadgen/leadgen/outlook_sync.py (app-only mode) so incoming mail doesn't depend
@@ -14,7 +15,7 @@ const GRAPH = "https://graph.microsoft.com/v1.0";
 // Graph folder -> email_messages.folder. Junk and Deleted Items are deliberately absent.
 const FOLDERS: Record<string, string> = { inbox: "inbox", sentitems: "sent" };
 const CURSOR_VERSION = 2;
-const FIRST_RUN_LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const SELECT = "id,conversationId,internetMessageId,from,toRecipients,ccRecipients,subject,body,receivedDateTime,isDraft,isRead,hasAttachments";
 const PREFER = 'IdType="ImmutableId", outlook.body-content-type="text", odata.maxpagesize=50';
 /** Page loads trigger a sync at most this often (the worker's own loop runs every 120s). */
@@ -118,7 +119,10 @@ async function syncMailbox(db: Admin, account: { id: string; address: string; sy
   }
   const cursors: Record<string, unknown> = saved.v === CURSOR_VERSION ? saved : {};
   cursors.v = CURSOR_VERSION;
-  const since = new Date(Date.now() - FIRST_RUN_LOOKBACK_MS);
+  // How far back a first run reads: automation_settings.mailbox_sync_lookback_days, 30 days unless
+  // someone changed it (and 30 when it can't be read). The worker's sync reads the same setting.
+  const { syncLookbackDays } = await getSendSettings(db);
+  const since = new Date(Date.now() - syncLookbackDays * DAY_MS);
 
   const found: GraphMessage[] = [];
   for (const folder of Object.keys(FOLDERS)) {

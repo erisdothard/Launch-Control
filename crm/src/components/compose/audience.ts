@@ -35,7 +35,7 @@ export interface Candidate {
   origin: string;
 }
 
-export type ExcludeReason = "do_not_contact" | "call_list" | "suppressed" | "missing_email" | "invalid" | "undeliverable" | "duplicate" | "recent";
+export type ExcludeReason = "do_not_contact" | "call_list" | "suppressed" | "missing_email" | "invalid" | "undeliverable" | "duplicate" | "queued" | "recent";
 
 export const EXCLUDE_LABELS: Record<ExcludeReason, { title: string; why: string; overridable: boolean }> = {
   do_not_contact: { title: "Asked not to be contacted", why: "These leads are marked do not contact.", overridable: false },
@@ -49,6 +49,11 @@ export const EXCLUDE_LABELS: Record<ExcludeReason, { title: string; why: string;
     overridable: false,
   },
   duplicate: { title: "Already on the list", why: "Each address gets one email.", overridable: false },
+  queued: {
+    title: "Already has an email waiting",
+    why: "Each person gets one email at a time. These already have one queued in another campaign, a follow-up still to come, or a draft waiting. They can be added once that is answered or done.",
+    overridable: false,
+  },
   recent: { title: "Emailed recently", why: "Skipped by your recent-contact rule. Include anyone you still want to reach.", overridable: true },
 };
 
@@ -104,6 +109,8 @@ export interface AudienceContext {
   undeliverable: Map<string, string>;
   /** Leads in a conversation with us, by company website/email domain and by normalised business name. */
   talking: { byDomain: Map<string, AudienceLead>; byCompany: Map<string, AudienceLead> };
+  /** Address -> why it already has an email waiting elsewhere (lib/campaigns/queueConflict.ts). */
+  queued: Map<string, string>;
 }
 
 /** Statuses that mean we're already in a conversation (public.send_block_reason uses the same). */
@@ -150,7 +157,8 @@ export function buildContext(
   skipDays: number,
   overrides: Iterable<string>,
   now = Date.now(),
-  undeliverable: Map<string, string> = new Map()
+  undeliverable: Map<string, string> = new Map(),
+  queued: Map<string, string> = new Map()
 ): AudienceContext {
   const leadsByEmail = new Map<string, AudienceLead>();
   for (const l of leads) if (l.email.trim()) leadsByEmail.set(l.email.trim().toLowerCase(), l);
@@ -163,6 +171,7 @@ export function buildContext(
     now,
     undeliverable,
     talking: talkingIndex(leads),
+    queued,
   };
 }
 
@@ -209,6 +218,8 @@ export function evaluateAudience(candidates: Candidate[], ctx: AudienceContext):
     else if (ctx.suppressed.has(email)) push("suppressed");
     // Before the recent-contact rule, so "Include anyway" can never put a dead address back on.
     else if (ctx.undeliverable.has(email)) push("undeliverable", ctx.undeliverable.get(email));
+    // One email at a time, across every campaign and the Inbox's drafts. Never overridable.
+    else if (ctx.queued.has(email)) push("queued", ctx.queued.get(email));
     else if (
       ctx.skipDays > 0 &&
       lead?.lastContactedAt &&
