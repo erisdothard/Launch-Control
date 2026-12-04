@@ -33,7 +33,7 @@ import {
   type SendWhen,
 } from "./types";
 import { Spinner } from "./ui";
-import { packWizardDraft, parseWizardDraft, wizardHasWork, wizardKey } from "@/lib/campaigns/wizardDraft";
+import { finishWizardCopy, keepWizardCopy, newWorkId, readWizardCopy, restoredListNote, staleOverrides, wizardIsDone, wizardKey, WIZARD_DONE_KEY } from "@/lib/campaigns/wizardDraft";
 
 interface ComposerProps {
   leads: AudienceLead[];
@@ -130,9 +130,16 @@ export default function Composer({ leads, suppressed, queued, accounts, template
   // changes, and brought back when the page opens again (a reload, a closed tab, a wrong click).
   // Per-recipient edits are part of it. "Save for later" still puts the draft in the CRM itself.
   const storeKey = wizardKey(prefill?.draftId);
-  /** "kept": the browser has the latest. "failed": storage is blocked, so leaving would lose it. */
-  const [keptState, setKeptState] = useState<"idle" | "kept" | "failed">("idle");
+  /**
+   * "kept": the browser has the latest. "failed": storage is blocked, so leaving would lose it.
+   * "elsewhere": this same work was sent or saved from another tab, so it is no longer kept here.
+   */
+  const [keptState, setKeptState] = useState<"idle" | "kept" | "failed" | "elsewhere">("idle");
   const [restoredAt, setRestoredAt] = useState<number | null>(null);
+  /** What a restore changed or could not bring back: people cut at the limit, choices cleared. */
+  const [restoreFacts, setRestoreFacts] = useState({ cut: 0, overridesDropped: 0 });
+  // This piece of work's id (lib/campaigns/wizardDraft.ts): a copy brought back keeps the id it had.
+  const [workId, setWorkId] = useState(newWorkId);
   const restoreChecked = useRef(false);
   useEffect(() => {
     if (restoreChecked.current || demo) return;
@@ -140,16 +147,23 @@ export default function Composer({ leads, suppressed, queued, accounts, template
     // People just picked on the Leads page are a new list: an older copy must not replace them.
     const freshPicks = !prefill?.draftId && (handoff || (prefill?.candidates.length ?? 0) > 0);
     if (freshPicks) return;
-    let saved: ReturnType<typeof parseWizardDraft> = null;
+    let saved: ReturnType<typeof readWizardCopy> = null;
     try {
-      saved = parseWizardDraft(window.localStorage.getItem(storeKey), prefill?.draftId ?? null, Date.now());
+      // Never a copy of work that was already sent or saved from another tab.
+      saved = readWizardCopy(window.localStorage, storeKey, prefill?.draftId ?? null, Date.now());
     } catch {
       // Storage blocked: nothing to bring back.
     }
     if (!saved) return;
+    // "Include anyway" was chosen before the copy was kept. Anyone emailed since then is set aside
+    // again by the recent-contact rule; everything else about the list is checked against today's
+    // records as it always is (the page loads who is suppressed, queued and contacted fresh).
+    const stale = new Set(staleOverrides(saved.overrides, saved.candidates, leads, saved.savedAt));
     /* eslint-disable react-hooks/set-state-in-effect -- one-time restore from browser storage after mount */
+    if (saved.workId) setWorkId(saved.workId);
+    setRestoreFacts({ cut: saved.candidatesCut ?? 0, overridesDropped: stale.size });
     setCandidates(saved.candidates);
-    setOverrides(new Set(saved.overrides));
+    setOverrides(new Set(saved.overrides.filter((k) => !stale.has(k))));
     setSkipDays(saved.skipDays);
     if (accounts.some((a) => a.id === saved.accountId)) setAccountId(saved.accountId);
     setIncludeSignature(saved.includeSignature);
@@ -164,22 +178,38 @@ export default function Composer({ leads, suppressed, queued, accounts, template
     setDirty(true);
     setRestoredAt(saved.savedAt);
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [storeKey, prefill, handoff, demo, accounts]);
+  }, [storeKey, prefill, handoff, demo, accounts, leads]);
 
   useEffect(() => {
-    if (demo || !dirty || done) return;
+    if (demo || !dirty || done || keptState === "elsewhere") return;
     const timer = setTimeout(() => {
-      const copy = { draftId: prefill?.draftId ?? null, savedAt: Date.now(), candidates, overrides: [...overrides], skipDays, accountId, includeSignature, subject, body, attachments, edits, dailyLimit, followUp, name, when };
+      const copy = { draftId: prefill?.draftId ?? null, workId, savedAt: Date.now(), candidates, overrides: [...overrides], skipDays, accountId, includeSignature, subject, body, attachments, edits, dailyLimit, followUp, name, when };
       try {
-        if (wizardHasWork(copy)) window.localStorage.setItem(storeKey, packWizardDraft(copy));
-        else window.localStorage.removeItem(storeKey);
-        setKeptState("kept");
+        // "done": another tab sent or saved this same work. Writing it back would offer an
+        // already-sent list the next time New Campaign opens.
+        setKeptState(keepWizardCopy(window.localStorage, storeKey, copy, Date.now()) === "done" ? "elsewhere" : "kept");
       } catch {
         setKeptState("failed");
       }
     }, 600);
     return () => clearTimeout(timer);
-  }, [demo, dirty, done, storeKey, prefill?.draftId, candidates, overrides, skipDays, accountId, includeSignature, subject, body, attachments, edits, dailyLimit, followUp, name, when]);
+  }, [demo, dirty, done, keptState, storeKey, workId, prefill?.draftId, candidates, overrides, skipDays, accountId, includeSignature, subject, body, attachments, edits, dailyLimit, followUp, name, when]);
+
+  // Another tab sent or saved this same work: stop keeping it here the moment that happens, without
+  // waiting for the next keystroke.
+  useEffect(() => {
+    if (demo) return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== WIZARD_DONE_KEY && e.key !== storeKey) return;
+      try {
+        if (wizardIsDone(window.localStorage.getItem(WIZARD_DONE_KEY), workId, Date.now())) setKeptState("elsewhere");
+      } catch {
+        // Storage blocked: the save action still refuses a list that is already queued.
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [demo, storeKey, workId]);
 
   function forgetKept() {
     try {
@@ -192,6 +222,9 @@ export default function Composer({ leads, suppressed, queued, accounts, template
   function startFresh() {
     if (!confirm("Clear everything on this page and start again?")) return;
     forgetKept();
+    // A new piece of work, with its own id.
+    setWorkId(newWorkId());
+    setRestoreFacts({ cut: 0, overridesDropped: 0 });
     setCandidates(prefill?.candidates ?? []);
     setOverrides(new Set());
     setSkipDays(prefill?.skipContactedDays ?? 0);
@@ -275,6 +308,7 @@ export default function Composer({ leads, suppressed, queued, accounts, template
       dailyLimit,
       followUp: followUp.enabled ? { days: followUp.days, subject: followUp.subject, body: followUp.body, more: followUp.more } : null,
       reminderDays: reminderDays(reminder),
+      copiedFromId: prefill?.copiedFromId ?? null,
     };
   }
 
@@ -297,8 +331,13 @@ export default function Composer({ leads, suppressed, queued, accounts, template
     }
     setDirty(false);
     setConfirming(false);
-    // It is in the CRM now; the browser copy has done its job.
-    forgetKept();
+    // It is in the CRM now; the browser copy has done its job. Marked done for this browser's other
+    // tabs too, so one still showing this work cannot write it back.
+    try {
+      finishWizardCopy(window.localStorage, storeKey, workId, Date.now());
+    } catch {
+      forgetKept();
+    }
     router.push(`/admin/campaigns/${result.id}`);
   }
 
@@ -399,6 +438,9 @@ export default function Composer({ leads, suppressed, queued, accounts, template
 
   const from = shortSender(account);
   const barMessage = error || (shownIssue && issues.some((i) => i.text === shownIssue) ? shownIssue : "");
+  // A list that was brought back, said plainly: what was cut, and who today's records set aside.
+  const restoredNote =
+    restoredAt === null ? "" : restoredListNote({ ...restoreFacts, setAside: excluded.filter((r) => r.excluded && r.excluded !== "duplicate" && r.excluded !== "missing_email" && r.excluded !== "invalid").length });
 
   return (
     <div className="pb-28">
@@ -406,6 +448,7 @@ export default function Composer({ leads, suppressed, queued, accounts, template
         <div role="status" className="card mb-4 flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 shadow-[inset_4px_0_0_var(--color-steel)]">
           <p className="text-[15px] text-[var(--color-text)]">
             This is what you were writing {formatTeamTime(new Date(restoredAt).toISOString())} Eastern, kept in this browser. Nothing was sent.
+            {restoredNote && <> {restoredNote}</>}
           </p>
           <button type="button" className="btn-quiet text-[15px]" onClick={startFresh}>
             Start fresh instead
@@ -570,8 +613,12 @@ export default function Composer({ leads, suppressed, queued, accounts, template
           </Link>
           <span className="ml-auto" />
           {!barMessage && keptState !== "idle" && (
-            <span role="status" className={`hidden text-[14.5px] sm:inline ${keptState === "failed" ? "text-[var(--color-hot)]" : "text-[var(--color-text-dim)]"}`}>
-              {keptState === "failed" ? "This browser can't keep your work. Use Save for later before you leave." : "Kept in this browser as you write"}
+            <span role="status" className={`hidden text-[14.5px] sm:inline ${keptState === "failed" || keptState === "elsewhere" ? "text-[var(--color-hot)]" : "text-[var(--color-text-dim)]"}`}>
+              {keptState === "failed"
+                ? "This browser can't keep your work. Use Save for later before you leave."
+                : keptState === "elsewhere"
+                  ? "This was already sent or saved from another tab. Open Campaigns to see it; this page is no longer kept."
+                  : "Kept in this browser as you write"}
             </span>
           )}
           {barMessage && !confirming ? (

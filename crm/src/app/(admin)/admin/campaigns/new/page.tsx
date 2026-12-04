@@ -46,6 +46,8 @@ function fromCampaign(c: CampaignDetail): ComposerPrefill {
     dailyLimit: c.dailyLimit || DEFAULT_DAILY_LIMIT,
     followUp: c.followUpAfterDays && c.followUpBody ? { days: c.followUpAfterDays, subject: c.followUpSubject ?? "", body: c.followUpBody, more: c.followUpMore } : null,
     note: isDraft ? "" : `Copied from “${c.name || c.subject}”`,
+    // A copy takes the original's own leave-out list with it when it is saved.
+    copiedFromId: isDraft ? null : c.id,
   };
 }
 

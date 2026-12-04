@@ -70,6 +70,8 @@ export interface CampaignPayload {
   followUp: FollowUpSettings | null;
   /** Max's follow-up reminder for each lead emailed: days out, null for none, undefined when not picked. */
   reminderDays?: number | null;
+  /** "Duplicate as new": the campaign this was copied from, so its own leave-out list comes along. */
+  copiedFromId?: string | null;
 }
 
 /** What the composer opens with: leads picked on the Leads page, or a campaign to copy or continue. */
@@ -91,6 +93,8 @@ export interface ComposerPrefill {
   reminderDays?: number | null;
   /** Where the prefill came from, in words, shown above step 1. */
   note: string;
+  /** The campaign being duplicated (never set when continuing a draft). */
+  copiedFromId?: string | null;
 }
 
 /**

@@ -303,7 +303,9 @@ export async function saveCampaignAction(
       if (!replaced) return { ok: false, error: "That draft was already sent or deleted. Start a new campaign." };
       id = payload.draftId;
     } else {
-      id = await createCampaign(campaign, v.recipients);
+      // Duplicated from another campaign: that campaign's own leave-out list is copied onto this one.
+      const copiedFrom = typeof payload.copiedFromId === "string" && UUID.test(payload.copiedFromId) ? payload.copiedFromId : null;
+      id = await createCampaign(campaign, v.recipients, undefined, copiedFrom);
     }
     revalidateCampaigns(id);
     return { ok: true, id, count: v.pendingCount };

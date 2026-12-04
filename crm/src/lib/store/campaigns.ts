@@ -14,7 +14,9 @@ import { renderRecipient } from "@/lib/email/merge";
 import { followUpCount, heldDraftName, type CampaignSettings } from "@/lib/campaigns/review";
 import { startOfTeamDay } from "@/lib/email/teamDay";
 import { findOptOut } from "@/lib/email/optOut";
-import { campaignBounceCounts } from "./sendGuards";
+import { campaignBounceCounts, IN_CHUNK } from "./sendGuards";
+import { toFollowUpSteps } from "@/lib/campaigns/followUps";
+import { copyLeaveOutList, inheritedLimits } from "@/lib/campaigns/carryOver";
 import { guessEntry, type SuppressionKind } from "@/lib/suppression/entries";
 
 export type CampaignStatus = "draft" | "scheduled" | "sending" | "paused" | "sent" | "cancelled";
@@ -327,15 +329,12 @@ export interface NewRecipient {
   skipReason: string | null;
 }
 
-/** email_campaigns.more_follow_ups as typed steps; anything malformed is dropped. */
-export function toFollowUpSteps(value: Json | undefined): FollowUpStep[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .map((v) => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null))
-    .filter((v): v is Record<string, unknown> => Boolean(v && Number.isInteger(v.days) && typeof v.body === "string" && (v.body as string).trim()))
-    .map((v) => ({ days: v.days as number, subject: typeof v.subject === "string" ? v.subject : "", body: v.body as string }))
-    .slice(0, 2);
-}
+// email_campaigns.more_follow_ups as typed steps: one reading for the sender, the queue check and
+// the pages (lib/campaigns/followUps.ts).
+export { toFollowUpSteps };
+
+/** The most ids in one in() filter: a longer list makes the request too long for the API (see sendGuards). */
+const ID_CHUNK = IN_CHUNK;
 
 function campaignInsert(c: NewCampaign) {
   return {
@@ -381,12 +380,17 @@ async function insertRecipients(supabase: StoreClient, campaignId: string, recip
  * Creates a campaign and its recipients. It is written as a draft and only flipped to scheduled
  * once every recipient row is in, so the sender never sees a scheduled campaign with a partial
  * list. If the recipients fail to save, the campaign is removed.
+ *
+ * `leaveOutFrom`: the campaign this one was duplicated from. Its own leave-out list is copied onto
+ * the new campaign before it can be scheduled, so people left out of the original are left out of
+ * the copy too. If that copy fails, nothing is created.
  */
-export async function createCampaign(c: NewCampaign, recipients: NewRecipient[], client?: StoreClient): Promise<string> {
+export async function createCampaign(c: NewCampaign, recipients: NewRecipient[], client?: StoreClient, leaveOutFrom: string | null = null): Promise<string> {
   const supabase = await getStoreClient(client);
   const { data, error } = await supabase.from("email_campaigns").insert({ ...campaignInsert(c), status: "draft" }).select("id").single();
   if (error) throw error;
   try {
+    if (leaveOutFrom) await copyLeaveOutList(supabase as unknown as SupabaseClient, leaveOutFrom, data.id);
     await insertRecipients(supabase, data.id, recipients);
     if (c.status !== "draft") await publish(supabase, data.id, c.status);
   } catch (err) {
@@ -428,8 +432,8 @@ export async function replaceDraft(id: string, c: NewCampaign, recipients: NewRe
     await cleanup;
     throw err;
   }
-  for (let i = 0; i < oldIds.length; i += 200) {
-    const { error: delError } = await supabase.from("campaign_recipients").delete().in("id", oldIds.slice(i, i + 200));
+  for (let i = 0; i < oldIds.length; i += ID_CHUNK) {
+    const { error: delError } = await supabase.from("campaign_recipients").delete().in("id", oldIds.slice(i, i + ID_CHUNK));
     if (delError) throw delError;
   }
   if (c.status !== "draft") await publish(supabase, id, c.status);
@@ -831,6 +835,9 @@ export async function sendApprovedPart(
       include_signature: includeSignature,
       follow_up_reminder_days: reminderDays,
       created_by: src.created_by,
+      // The draft's own limits go with the emails it sends: its maximum number of people (without
+      // it a cap of 10 sent all 20 approved), the AI's instructions, the bounces already seen.
+      ...(inheritedLimits(src as unknown as Record<string, unknown>) as Record<string, never>),
     })
     .select("id")
     .single();
@@ -841,12 +848,15 @@ export async function sendApprovedPart(
   const newId = created.id;
   const moving = [...new Set([...approvedIds, ...skips.map((s) => s.id)])];
   try {
-    for (let i = 0; i < moving.length; i += 200) {
+    // The draft's leave-out list, copied before any email moves (the draft keeps its own for the
+    // emails still on it). If it can't be copied nothing moves and nothing is scheduled.
+    await copyLeaveOutList(supabase as unknown as SupabaseClient, campaignId, newId);
+    for (let i = 0; i < moving.length; i += ID_CHUNK) {
       const { error: mvError } = await supabase
         .from("campaign_recipients")
         .update({ campaign_id: newId })
         .eq("campaign_id", campaignId)
-        .in("id", moving.slice(i, i + 200))
+        .in("id", moving.slice(i, i + ID_CHUNK))
         .eq("status", "pending")
         .is("sent_at", null);
       if (mvError) throw mvError;
@@ -860,20 +870,27 @@ export async function sendApprovedPart(
     if (!sendable.length) throw new Error("no approved email moved");
     if (feedbackClient) {
       const leadIds = [...new Set(onNew.flatMap((r) => (r.lead_id ? [r.lead_id] : [])))];
-      for (let i = 0; i < leadIds.length; i += 200) {
+      for (let i = 0; i < leadIds.length; i += ID_CHUNK) {
         const { error: fbError } = await feedbackTable(feedbackClient)
           .update({ campaign_id: newId })
           .eq("campaign_id", campaignId)
-          .in("lead_id", leadIds.slice(i, i + 200));
+          .in("lead_id", leadIds.slice(i, i + ID_CHUNK));
         // Best effort: without it the writer only loses these as examples (they were emailed, so it never drafts them again).
         if (fbError) console.error("sendApprovedPart: feedback rows not moved", campaignId, fbError.code ?? fbError.message);
       }
     }
   } catch (err) {
-    // Everyone back on the draft, the new campaign gone; nothing was scheduled.
-    await supabase.from("campaign_recipients").update({ campaign_id: campaignId, status: "pending", skip_reason: null }).eq("campaign_id", newId).in("id", moving);
-    const { count } = await supabase.from("campaign_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", newId);
-    if (!count) await supabase.from("email_campaigns").delete().eq("id", newId).eq("status", "paused");
+    // Everyone back on the draft, the new campaign gone; nothing was scheduled. Every row on the new
+    // campaign came from this draft, so they go back by campaign, not by a list of ids that could be
+    // too long for one request.
+    await supabase.from("campaign_recipients").update({ campaign_id: campaignId, status: "pending", skip_reason: null }).eq("campaign_id", newId);
+    const { count, error: leftError } = await supabase.from("campaign_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", newId);
+    // Its copied leave-out list goes with it. If emails could not be moved back, the campaign stays
+    // (paused, never scheduled) and keeps the list.
+    if (!leftError && !count) {
+      await (supabase as unknown as SupabaseClient).from("campaign_suppressions").delete().eq("campaign_id", newId);
+      await supabase.from("email_campaigns").delete().eq("id", newId).eq("status", "paused");
+    }
     await supabase.from("email_campaigns").update({ name: src.name }).eq("id", campaignId).eq("status", "draft");
     if (feedbackClient) await feedbackTable(feedbackClient).update({ campaign_id: campaignId }).eq("campaign_id", newId);
     throw err;
@@ -927,11 +944,11 @@ export async function changeCampaignReminder(campaignId: string, days: number | 
   // Leads grouped by the date they move to (null clears it), so each date is one update.
   const byDate = new Map<string | null, string[]>();
   const ids = [...sentAt.keys()];
-  for (let i = 0; i < ids.length; i += 200) {
+  for (let i = 0; i < ids.length; i += ID_CHUNK) {
     const { data, error: lError } = await supabase
       .from("leads")
       .select("id, awaiting, status, follow_up_count, last_contacted_at")
-      .in("id", ids.slice(i, i + 200));
+      .in("id", ids.slice(i, i + ID_CHUNK));
     if (lError) throw lError;
     for (const lead of data) {
       const sent = sentAt.get(lead.id)!;
