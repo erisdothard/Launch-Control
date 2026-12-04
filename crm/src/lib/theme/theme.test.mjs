@@ -125,6 +125,18 @@ test("light: surfaces keep their order (sidebar, wells, page, card, raised) and 
   assert.equal(normalizeTheme({ background: "#07140e", accent: "#b6e04a", scheme: "light" }).background, normalizeTheme({ background: "#07140e", accent: "#b6e04a" }).background);
 });
 
+test("dark: the tokens.css surfaces are what the theme module derives, and every preset is already inside the limits", () => {
+  const vars = themeVars(DEFAULT_THEME);
+  for (const name of ["--color-bg-sidebar", "--color-bg-primary", "--color-bg-card", "--color-bg-secondary", "--color-bg-raised", "--color-accent"]) {
+    assert.equal(token(darkBlock, name), vars[name], name);
+  }
+  // A preset that normalising would move could never show as the selected chip in Settings.
+  for (const bg of BACKGROUND_PRESETS) assert.equal(normalizeTheme({ background: bg.value, accent: DEFAULT_THEME.accent }).background, bg.value, bg.name);
+  // Colours saved under the two presets' earlier values land on today's presets.
+  assert.equal(normalizeTheme({ background: "#07140e", accent: DEFAULT_THEME.accent }).background, BACKGROUND_PRESETS.find((p) => p.name === "Emerald").value);
+  assert.equal(normalizeTheme({ background: "#061514", accent: DEFAULT_THEME.accent }).background, BACKGROUND_PRESETS.find((p) => p.name === "Viridian").value);
+});
+
 test("dark: the meaning colours in tokens.css are AA on all five surfaces of every preset", () => {
   for (const bg of BACKGROUND_PRESETS) {
     for (const surface of everySurface(themeVars({ background: bg.value, accent: DEFAULT_THEME.accent }))) {

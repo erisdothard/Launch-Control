@@ -16,9 +16,11 @@
   /* Surfaces, darkest to lightest */
   --color-bg-sidebar: #060708; /* sidebar, page edge */
   --color-bg-primary: #0a0c0e; /* page */
-  --color-bg-card: #111418; /* cards, the hero, panels */
-  --color-bg-secondary: #181c21; /* inputs, wells inside cards (drafted reply box), hover */
-  --color-bg-raised: #1e242a; /* fifth step: menus, popovers and anything that floats over a card */
+  /* 2026-12-04: the three steps above the page were each lifted (card was #111418, wells #181c21,
+     raised #1e242a) so a card reads as a surface at a glance on dark, not as a faint tint. */
+  --color-bg-card: #15191d; /* cards, the hero, panels */
+  --color-bg-secondary: #1c2228; /* inputs, wells inside cards (drafted reply box), hover */
+  --color-bg-raised: #232a31; /* fifth step: menus, popovers and anything that floats over a card */
   --color-bg-hover: rgba(255, 255, 255, 0.04);
   --color-bg-hover-strong: rgba(255, 255, 255, 0.07); /* icon buttons, menu items, neutral chips */
   --color-bg-selected: color-mix(in srgb, var(--color-accent) 6%, transparent); /* the row you are on */
@@ -28,7 +30,7 @@
   --color-text-strong: #ffffff; /* a name under the pointer: one notch past --color-text */
   --color-text: #f1f3f5;
   --color-text-muted: #c3c9cf; /* secondary copy: still readable for a 50+ reader */
-  --color-text-dim: #9aa2ab; /* labels, meta. Measured 2026-12-04: 7.59:1 on the page, 6.06:1 on bg-raised (its worst) */
+  --color-text-dim: #9aa2ab; /* labels, meta. Measured 2026-12-04 after the ladder was lifted: 7.59:1 on the page, 6.84:1 on a card, 5.62:1 on bg-raised (its worst; 4.75:1 on Emerald's, the lowest of any preset) */
   --color-steel: #c6ccd3; /* display headings, big figures */
   --color-on-steel: #0a0b0c; /* text on a steel chip (the selected filter) */
 

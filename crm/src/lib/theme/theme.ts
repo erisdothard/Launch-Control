@@ -26,8 +26,8 @@ export const DEFAULT_THEME: Theme = { background: "#0a0c0e", accent: "#f0c419" }
 
 export const BACKGROUND_PRESETS: readonly { name: string; value: string }[] = [
   { name: "Graphite", value: DEFAULT_THEME.background },
-  { name: "Emerald", value: "#07140e" },
-  { name: "Viridian", value: "#061514" },
+  { name: "Emerald", value: "#06100b" },
+  { name: "Viridian", value: "#040d0c" },
   { name: "Midnight", value: "#080c16" },
   { name: "Carbon", value: "#0b0b0b" },
 ];
@@ -49,7 +49,7 @@ const MIN_ACCENT_LIGHTNESS = 0.5;
 const MAX_ACCENT_LIGHTNESS = 0.82;
 
 /** Lightness of each surface relative to the page, from the designed ladder (raised is menus and popovers). */
-const SURFACE_STEPS = { sidebar: -0.02, primary: 0, card: 0.033, secondary: 0.065, raised: 0.094 } as const;
+const SURFACE_STEPS = { sidebar: -0.02, primary: 0, card: 0.052, secondary: 0.086, raised: 0.118 } as const;
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const INK_DARK = "#0a0b0c";
