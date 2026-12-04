@@ -119,7 +119,7 @@ export default function CustomersTableClient({ customers, signed, columns }: Cus
                   type="button"
                   onClick={() => handleDelete(c.id, c.businessName)}
                   disabled={pending}
-                  className="grid h-9 w-9 place-items-center rounded-[var(--radius-sm)] text-[var(--color-text-dim)] transition-[opacity,color] hover:text-[var(--color-hot)] focus-visible:opacity-100 disabled:opacity-40 md:opacity-0 md:group-hover:opacity-100"
+                  className="grid h-9 w-9 place-items-center rounded-[var(--radius-sm)] text-[var(--color-text-dim)] transition-opacity hover:text-[var(--color-hot)] focus-visible:opacity-100 disabled:opacity-40 md:opacity-0 md:group-hover:opacity-100"
                   aria-label={`Delete ${c.businessName}`}
                 >
                   <TrashIcon />

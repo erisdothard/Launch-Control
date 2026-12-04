@@ -71,7 +71,7 @@ export default function FieldMenu({ extraFields, onInsert }: FieldMenuProps) {
                 onInsert(tokenFor(f.key));
                 setOpen(false);
               }}
-              className="block w-full rounded-[var(--radius-sm)] px-3 py-2.5 text-left text-[15px] text-[var(--color-text)] transition-colors hover:bg-[var(--color-bg-hover)] focus-visible:bg-[var(--color-bg-hover)] focus-visible:outline-none"
+              className="block w-full rounded-[var(--radius-sm)] px-3 py-2.5 text-left text-[15px] text-[var(--color-text)] hover:bg-[var(--color-bg-hover)] focus-visible:bg-[var(--color-bg-hover)] focus-visible:outline-none"
             >
               {f.label}
             </button>

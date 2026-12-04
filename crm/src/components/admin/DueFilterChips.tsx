@@ -25,7 +25,7 @@ export default function DueFilterChips({ active, counts }: { active: DueFilterKe
 
   const all = Object.values(counts).reduce((a, b) => a + b, 0);
   const chip = (on: boolean) =>
-    `inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-full px-4 text-[15px] transition-colors ${
+    `inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-full px-4 text-[15px] ${
       on
         ? "bg-[var(--color-steel)]/[0.14] font-medium text-[var(--color-text)] shadow-[inset_0_0_0_1px_var(--color-steel)]"
         : "text-[var(--color-text-muted)] shadow-[inset_0_0_0_1px_var(--color-border-bright)] hover:text-[var(--color-text)] hover:shadow-[inset_0_0_0_1px_var(--color-steel)]"

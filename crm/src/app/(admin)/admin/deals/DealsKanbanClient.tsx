@@ -30,7 +30,7 @@ function ViewToggle({ view, demo }: { view: "board" | "list"; demo: boolean }) {
     <Link
       href={href(v)}
       aria-current={view === v ? "page" : undefined}
-      className={`inline-flex h-10 items-center gap-2 rounded-[var(--radius-sm)] px-4 text-[15px] transition-colors ${
+      className={`inline-flex h-10 items-center gap-2 rounded-[var(--radius-sm)] px-4 text-[15px] ${
         view === v ? "bg-[var(--color-bg-secondary)] text-[var(--color-text)]" : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
       }`}
     >
@@ -135,7 +135,7 @@ export default function PipelineClient({ rows, view, nowMs, demo }: PipelineClie
                       setDraggingId(null);
                       setOverStage(null);
                     }}
-                    className={`rounded-[14px] sm:min-h-[240px] p-2 transition-[background-color,box-shadow] duration-150 ${
+                    className={`rounded-[14px] sm:min-h-[240px] p-2 duration-150 ${
                       over ? "bg-white/[0.035] shadow-[inset_0_0_0_1px_var(--color-steel)]" : "bg-white/[0.015]"
                     }`}
                   >

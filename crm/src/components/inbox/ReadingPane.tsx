@@ -198,7 +198,7 @@ export default function ReadingPane({ threadKey, messages, lead, accounts, defau
                 role="tab"
                 aria-selected={mode === m}
                 onClick={() => setMode(m)}
-                className={`rounded-full px-4 py-2 text-[15px] transition-colors ${
+                className={`rounded-full px-4 py-2 text-[15px] ${
                   mode === m ? "bg-[var(--color-bg-secondary)] text-[var(--color-text)]" : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                 }`}
               >

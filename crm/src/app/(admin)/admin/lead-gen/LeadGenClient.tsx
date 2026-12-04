@@ -196,7 +196,7 @@ function ProspectRow({ lead, onNotAFit, onBlock, pending }: { lead: Lead; onNotA
             type="button"
             onClick={() => setOpen((v) => !v)}
             aria-label={open ? "Hide details" : "Show details"}
-            className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-text-dim)] transition-colors duration-150 hover:bg-[var(--color-bg-secondary)] hover:text-[var(--color-text)]"
+            className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-text-dim)] duration-150 hover:bg-[var(--color-bg-secondary)] hover:text-[var(--color-text)]"
           >
             <svg
               width="16"
@@ -413,7 +413,7 @@ export default function LeadGenClient({ prospects, runs, facets, filters, lastBr
                   type="button"
                   aria-pressed={active}
                   onClick={() => pushParam("min", opt.value ? String(opt.value) : undefined)}
-                  className={`h-full flex-1 rounded-[5px] px-3 text-sm tabular transition-colors duration-150 ${
+                  className={`h-full flex-1 rounded-[5px] px-3 text-sm tabular duration-150 ${
                     active ? "bg-[var(--color-steel)] font-medium text-[var(--color-on-accent)]" : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                   }`}
                 >

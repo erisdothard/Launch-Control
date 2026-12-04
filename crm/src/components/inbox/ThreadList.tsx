@@ -41,7 +41,7 @@ function UnreadDot({ on }: { on: boolean }) {
 }
 
 function rowClass(selected: boolean) {
-  return `group relative flex gap-2.5 rounded-[var(--radius-md)] py-4 pr-3 pl-2 transition-colors ${
+  return `group relative flex gap-2.5 rounded-[var(--radius-md)] py-4 pr-3 pl-2 ${
     selected ? "bg-[var(--color-bg-card)]" : "hover:bg-[var(--color-bg-hover)]"
   }`;
 }
@@ -92,7 +92,7 @@ function SelectBar({ total, count, onAll, actions, pending, error }: { total: nu
                 disabled={pending}
                 onClick={a.run}
                 aria-label={a.label === "Read" || a.label === "Unread" ? `Mark ${a.label.toLowerCase()}` : undefined}
-                className={`h-8 rounded-[var(--radius-sm)] px-2.5 text-[14px] transition-colors disabled:opacity-50 ${
+                className={`h-8 rounded-[var(--radius-sm)] px-2.5 text-[14px] disabled:opacity-50 ${
                   a.danger
                     ? "text-[var(--color-hot)] hover:bg-[var(--color-hot)]/[0.1]"
                     : "text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]"

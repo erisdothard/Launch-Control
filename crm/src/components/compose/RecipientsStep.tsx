@@ -138,7 +138,7 @@ export default function RecipientsStep(props: RecipientsStepProps) {
                 type="button"
                 onClick={() => (r.overridden ? onOverride(r.key, false) : onRemove(r.key))}
                 aria-label={`Remove ${name}`}
-                className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[var(--color-text-dim)] transition-colors hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)] focus-visible:outline-2 focus-visible:outline-[var(--color-steel)]"
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[var(--color-text-dim)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)] focus-visible:outline-2 focus-visible:outline-[var(--color-steel)]"
               >
                 {X_ICON}
               </button>
@@ -158,7 +158,7 @@ export default function RecipientsStep(props: RecipientsStepProps) {
             aria-expanded={adding}
             aria-controls="add-people"
             onClick={() => setAdding((a) => !a)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[14.5px] font-medium text-[var(--color-steel)] shadow-[inset_0_0_0_1px_var(--color-steel)] transition-colors hover:bg-[var(--color-steel)]/[0.12] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-steel)]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[14.5px] font-medium text-[var(--color-steel)] shadow-[inset_0_0_0_1px_var(--color-steel)] hover:bg-[var(--color-steel)]/[0.12] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-steel)]"
           >
             <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
               <path d="M6 1.5v9M1.5 6h9" />
@@ -249,7 +249,7 @@ export default function RecipientsStep(props: RecipientsStepProps) {
                   role="tab"
                   aria-selected={source === s.key}
                   onClick={() => setSource(s.key)}
-                  className={`shrink-0 rounded-full px-3 py-1.5 text-[14.5px] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-steel)] ${
+                  className={`shrink-0 rounded-full px-3 py-1.5 text-[14.5px] focus-visible:outline-2 focus-visible:outline-[var(--color-steel)] ${
                     source === s.key ? "bg-[var(--color-steel)]/[0.14] font-medium text-[var(--color-text)] shadow-[inset_0_0_0_1px_var(--color-steel)]" : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                   }`}
                 >

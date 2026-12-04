@@ -28,7 +28,7 @@ function Switch({ checked, onChange, label, disabled }: { checked: boolean; onCh
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-9 w-[64px] shrink-0 rounded-full transition-colors duration-150 disabled:opacity-50 ${
+      className={`relative h-9 w-[64px] shrink-0 rounded-full duration-150 disabled:opacity-50 ${
         checked ? "bg-[var(--color-success)]" : "bg-[var(--color-bg-secondary)] shadow-[inset_0_0_0_1px_var(--color-border-bright)]"
       }`}
     >
@@ -60,7 +60,7 @@ function SwitchCard({
 }) {
   return (
     <div
-      className={`card flex flex-col gap-5 p-5 transition-shadow duration-200 sm:p-6 ${checked ? "shadow-[inset_0_0_0_1px_rgba(143,220,154,0.35)]" : ""}`}
+      className={`card flex flex-col gap-5 p-5 duration-200 sm:p-6 ${checked ? "shadow-[inset_0_0_0_1px_rgba(143,220,154,0.35)]" : ""}`}
     >
       <div className="flex items-start justify-between gap-4">
         <span className={`flex h-11 w-11 items-center justify-center rounded-full ${checked ? "bg-[rgba(143,220,154,0.12)] text-[var(--color-success)]" : "bg-[var(--color-bg-secondary)] text-[var(--color-text-dim)]"}`}>
@@ -102,7 +102,7 @@ function Stepper({
   unit?: string;
 }) {
   const btn =
-    "flex h-11 w-11 items-center justify-center rounded-[var(--radius-sm)] text-[22px] leading-none text-[var(--color-text)] transition-colors hover:bg-[var(--color-bg-hover)] disabled:opacity-30 disabled:hover:bg-transparent";
+    "flex h-11 w-11 items-center justify-center rounded-[var(--radius-sm)] text-[22px] leading-none text-[var(--color-text)] hover:bg-[var(--color-bg-hover)] disabled:opacity-30 disabled:hover:bg-transparent";
   return (
     <div className={`inline-flex items-center gap-1 rounded-[var(--radius-md)] bg-[var(--color-bg-secondary)] p-1 ${className}`} role="group" aria-label={label}>
       <button type="button" className={btn} onClick={() => onChange(Math.max(min, value - step))} disabled={value <= min} aria-label={`Fewer: ${label}`}>
@@ -287,7 +287,7 @@ export default function AutomationSection({ settings, pulse }: { settings: Autom
           disabled={false}
           footer={
             pulse.draftsWaiting > 0 && (
-              <Link href="/admin/drafts" className="mt-auto flex items-center justify-between rounded-[var(--radius-md)] bg-[var(--color-bg-secondary)] px-4 py-3 text-[15px] text-[var(--color-text)] transition-colors hover:bg-[var(--color-bg-hover)]">
+              <Link href="/admin/drafts" className="mt-auto flex items-center justify-between rounded-[var(--radius-md)] bg-[var(--color-bg-secondary)] px-4 py-3 text-[15px] text-[var(--color-text)] hover:bg-[var(--color-bg-hover)]">
                 <span>
                   <span className="tabular font-semibold">{pulse.draftsWaiting}</span> {pulse.draftsWaiting === 1 ? "draft is" : "drafts are"} waiting for you
                 </span>
@@ -347,7 +347,7 @@ export default function AutomationSection({ settings, pulse }: { settings: Autom
                       setAfter(o.id);
                       save({ afterLastFollowUp: o.id }, true);
                     }}
-                    className={`h-11 rounded-[var(--radius-sm)] px-4 text-left text-[15px] sm:text-center transition-colors duration-150 ${
+                    className={`h-11 rounded-[var(--radius-sm)] px-4 text-left text-[15px] sm:text-center duration-150 ${
                       on ? "bg-[var(--color-bg-card)] font-semibold text-[var(--color-text)] shadow-[inset_0_0_0_1px_var(--color-livery-orange)]" : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                     }`}
                   >

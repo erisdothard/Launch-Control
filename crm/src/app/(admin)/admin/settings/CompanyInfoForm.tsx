@@ -52,7 +52,7 @@ export default function CompanyInfoForm({ company }: CompanyInfoFormProps) {
         <div className="flex flex-col gap-5 border-b border-[var(--color-border)] bg-[var(--color-bg-primary)] p-5 sm:p-7 md:border-r md:border-b-0">
           <label className="group block cursor-pointer">
             <span className="mb-2 block text-sm text-[var(--color-text-dim)]">Logo</span>
-            <span className="flex h-36 w-full items-center justify-center overflow-hidden rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-bright)] bg-[var(--color-bg-secondary)] transition-colors group-hover:border-[var(--color-steel)]">
+            <span className="flex h-36 w-full items-center justify-center overflow-hidden rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-bright)] bg-[var(--color-bg-secondary)] group-hover:border-[var(--color-steel)]">
               {logoPreview ? (
                 <Image src={logoPreview} alt="Logo preview" width={240} height={120} className="max-h-[70%] w-auto max-w-[70%] object-contain" unoptimized />
               ) : (

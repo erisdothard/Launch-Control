@@ -104,7 +104,7 @@ export default function SendStep(p: SendStepProps) {
                 role="radio"
                 aria-checked={p.when.mode === mode}
                 onClick={() => p.onWhen(mode === "now" ? { mode: "now" } : { mode: "schedule", date: tomorrowTeam(), time: "09:00" })}
-                className={`rounded-[var(--radius-sm)] px-4 py-2 text-[15px] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-steel)] ${
+                className={`rounded-[var(--radius-sm)] px-4 py-2 text-[15px] focus-visible:outline-2 focus-visible:outline-[var(--color-steel)] ${
                   p.when.mode === mode ? "bg-[var(--color-bg-card)] font-medium text-[var(--color-text)] shadow-[inset_0_0_0_1px_var(--color-steel)]" : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                 }`}
               >

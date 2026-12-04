@@ -18,7 +18,7 @@ const POLL_MS = 8000;
 
 // Chosen options read as filled steel, not yellow: yellow is kept for the one button that starts the search.
 const chipBase =
-  "min-h-10 rounded-[var(--radius-sm)] px-3.5 py-2 text-sm transition-colors duration-[var(--duration-fast)] disabled:cursor-not-allowed disabled:opacity-50";
+  "min-h-10 rounded-[var(--radius-sm)] px-3.5 py-2 text-sm duration-[var(--duration-fast)] disabled:cursor-not-allowed disabled:opacity-50";
 const chipOff =
   "bg-[var(--color-bg-secondary)] text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)] hover:shadow-[inset_0_0_0_1px_var(--color-border-bright)]";
 const chipOn = "bg-[var(--color-steel)] font-medium text-[var(--color-on-accent)]";

@@ -49,7 +49,7 @@ function SwatchRow({ legend, presets, value, onPick, lift = false }: SwatchRowPr
               type="button"
               aria-pressed={on}
               onClick={() => onPick(p.value)}
-              className={`flex h-11 items-center gap-2.5 rounded-full pr-4 pl-1.5 text-[15px] transition-colors ${
+              className={`flex h-11 items-center gap-2.5 rounded-full pr-4 pl-1.5 text-[15px] ${
                 on
                   ? "text-[var(--color-text)] shadow-[inset_0_0_0_1.5px_var(--color-steel)]"
                   : "text-[var(--color-text-muted)] shadow-[inset_0_0_0_1px_var(--color-border-bright)] hover:text-[var(--color-text)]"
@@ -61,7 +61,7 @@ function SwatchRow({ legend, presets, value, onPick, lift = false }: SwatchRowPr
           );
         })}
         <label
-          className={`relative flex h-11 cursor-pointer items-center gap-2.5 rounded-full pr-4 pl-1.5 text-[15px] transition-colors ${
+          className={`relative flex h-11 cursor-pointer items-center gap-2.5 rounded-full pr-4 pl-1.5 text-[15px] ${
             custom
               ? "text-[var(--color-text)] shadow-[inset_0_0_0_1.5px_var(--color-steel)]"
               : "text-[var(--color-text-muted)] shadow-[inset_0_0_0_1px_var(--color-border-bright)] hover:text-[var(--color-text)]"

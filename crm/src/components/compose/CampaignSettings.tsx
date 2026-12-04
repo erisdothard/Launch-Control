@@ -89,7 +89,7 @@ export default function CampaignSettings({ id, status, value, accounts, mailboxC
   if (!open) {
     return (
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className="btn btn-secondary" onClick={() => setOpen(true)}>
+        <button type="button" className="btn btn-secondary max-w-full max-sm:h-auto max-sm:min-h-[44px] max-sm:py-2.5 max-sm:leading-relaxed max-sm:whitespace-normal" onClick={() => setOpen(true)}>
           {draft ? "Change settings and follow-ups" : "Change this campaign"}
         </button>
         {note && (

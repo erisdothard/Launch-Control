@@ -89,7 +89,7 @@ export default async function CampaignsPage({ searchParams }: CampaignsPageProps
       {hero && (
         <Link
           href={`/admin/campaigns/${hero.id}${q}`}
-          className="card group relative block overflow-hidden transition-colors hover:bg-[#13171b]"
+          className="card group relative block overflow-hidden hover:bg-[#13171b]"
         >
           <span aria-hidden="true" className="absolute top-0 bottom-0 left-0 flex w-[5px] flex-col">
             <i className="flex-[5] bg-[var(--color-accent)]" />

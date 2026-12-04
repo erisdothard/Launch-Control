@@ -146,7 +146,7 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
               aria-current={active ? "page" : undefined}
               title={v.hint}
               onClick={() => pushParams({ view: v.key })}
-              className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-[15px] transition-colors ${
+              className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-[15px] ${
                 active
                   ? "border-[var(--color-steel)] font-medium text-[var(--color-text)]"
                   : "border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
@@ -185,7 +185,7 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
             <select
               value={temperature ?? ""}
               onChange={(e) => pushParams({ temp: e.target.value })}
-              className={`h-10 cursor-pointer appearance-none rounded-full bg-transparent pr-9 pl-4 text-[15px] shadow-[inset_0_0_0_1px_var(--color-border-bright)] transition-colors hover:text-[var(--color-text)] ${
+              className={`h-10 cursor-pointer appearance-none rounded-full bg-transparent pr-9 pl-4 text-[15px] shadow-[inset_0_0_0_1px_var(--color-border-bright)] hover:text-[var(--color-text)] ${
                 temperature ? "font-medium text-[var(--color-text)] shadow-[inset_0_0_0_1px_var(--color-steel)]" : "text-[var(--color-text-muted)]"
               }`}
             >
@@ -239,7 +239,7 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
               <li
                 key={lead.id}
                 onClick={() => router.push(`/admin/leads/${lead.id}`)}
-                className={`group grid cursor-pointer grid-cols-[22px_36px_minmax(0,1fr)] items-start gap-x-4 gap-y-2 border-b border-[var(--color-border)] px-4 py-4 transition-colors last:border-0 hover:bg-[var(--color-bg-hover)] sm:px-5 @4xl:grid-cols-[22px_36px_minmax(180px,1fr)_minmax(110px,var(--col-1))_minmax(100px,var(--col-2))_minmax(110px,var(--col-3))] ${
+                className={`group grid cursor-pointer grid-cols-[22px_36px_minmax(0,1fr)] items-start gap-x-4 gap-y-2 border-b border-[var(--color-border)] px-4 py-4 last:border-0 hover:bg-[var(--color-bg-hover)] sm:px-5 @4xl:grid-cols-[22px_36px_minmax(180px,1fr)_minmax(110px,var(--col-1))_minmax(100px,var(--col-2))_minmax(110px,var(--col-3))] ${
                   on ? "bg-[var(--color-accent)]/[0.04]" : ""
                 }`}
               >

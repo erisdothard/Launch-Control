@@ -104,7 +104,7 @@ function TaskRow({
         className="-m-2.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
       >
         <span
-          className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors duration-150 ${
+          className={`flex h-6 w-6 items-center justify-center rounded-full duration-150 ${
             task.done
               ? "bg-[var(--color-steel)] text-[var(--color-on-accent)]"
               : "text-transparent shadow-[inset_0_0_0_1.5px_var(--color-border-bright)] hover:text-[var(--color-text-dim)] hover:shadow-[inset_0_0_0_1.5px_var(--color-steel)]"
@@ -134,7 +134,7 @@ function TaskRow({
       <button
         type="button"
         onClick={onDelete}
-        className="-my-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-text-dim)] transition-colors duration-150 hover:bg-[var(--color-bg-secondary)] hover:text-[var(--color-hot)] sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+        className="-my-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-text-dim)] duration-150 hover:bg-[var(--color-bg-secondary)] hover:text-[var(--color-hot)] sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
         aria-label={`Delete ${task.title}`}
       >
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

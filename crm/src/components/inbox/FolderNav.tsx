@@ -46,7 +46,7 @@ export function FolderColumn({ folder, counts, demo, composePrimary }: FolderNav
             href={inboxHref({ folder: item.folder, demo })}
             scroll={false}
             aria-current={on ? "page" : undefined}
-            className={`relative flex items-center gap-3 rounded-[var(--radius-sm)] px-3 py-2.5 text-[15px] transition-colors ${
+            className={`relative flex items-center gap-3 rounded-[var(--radius-sm)] px-3 py-2.5 text-[15px] ${
               on ? "bg-[var(--color-bg-card)] text-[var(--color-text)]" : "text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]"
             }`}
           >
@@ -82,7 +82,7 @@ export function FolderChips({ folder, counts, demo }: Omit<FolderNavProps, "comp
                 href={inboxHref({ folder: item.folder, demo })}
                 scroll={false}
                 aria-current={on ? "page" : undefined}
-                className={`flex h-10 items-center gap-2 rounded-full px-4 text-[15px] whitespace-nowrap transition-colors ${
+                className={`flex h-10 items-center gap-2 rounded-full px-4 text-[15px] whitespace-nowrap ${
                   on
                     ? "bg-[var(--color-steel)] text-[var(--color-on-accent)]"
                     : "text-[var(--color-text-muted)] shadow-[inset_0_0_0_1px_var(--color-border-bright)] hover:text-[var(--color-text)]"

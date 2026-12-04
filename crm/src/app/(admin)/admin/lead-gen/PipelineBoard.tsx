@@ -95,7 +95,7 @@ function StagePipeline({ p }: { p: LeadGenPipeline }) {
         return (
           <li key={s.key}>
             {s.href && n > 0 ? (
-              <Link href={s.href} className={`${cls} transition-colors duration-[var(--duration-fast)] hover:bg-[var(--color-bg-hover)]`}>
+              <Link href={s.href} className={`${cls} duration-[var(--duration-fast)] hover:bg-[var(--color-bg-hover)]`}>
                 {body}
               </Link>
             ) : (

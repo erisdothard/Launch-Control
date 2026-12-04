@@ -64,7 +64,7 @@ export default function RecipientTable({ recipients, draft = false }: { recipien
               type="button"
               aria-pressed={filter === f.key}
               onClick={() => setFilter(f.key)}
-              className={`rounded-[var(--radius-sm)] px-1.5 py-1 text-[14.5px] transition-colors hover:text-[var(--color-text)] ${
+              className={`rounded-[var(--radius-sm)] px-1.5 py-1 text-[14.5px] hover:text-[var(--color-text)] ${
                 filter === f.key ? "font-medium text-[var(--color-text)]" : "text-[var(--color-text-dim)]"
               }`}
             >
