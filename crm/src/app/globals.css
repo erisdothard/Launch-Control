@@ -326,7 +326,8 @@ body {
     position: absolute;
     top: -8px;
     bottom: -8px;
-    left: calc(var(--resizer-size) * -1);
+    left: -16px;
+    width: 16px;
   }
   .col-handle::after {
     width: 2px;

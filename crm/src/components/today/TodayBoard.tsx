@@ -13,6 +13,8 @@ import { useDraftAutosave } from "@/components/inbox/useDraftAutosave";
 import Dropdown, { Chevron, Tick } from "./Dropdown";
 import TodayRow, { type RowAct } from "./TodayRow";
 import DraftPanel from "./DraftPanel";
+import { saveLayout } from "@/lib/layout/client";
+import { PANELS } from "@/lib/layout/prefs";
 import TodayHead, { type GlanceStat } from "./TodayHead";
 import { canSend, FILTERS, GROUPS, groupOf, labelFor, type FilterKey, type GroupKey } from "./groups";
 import styles from "./board.module.css";
@@ -28,6 +30,8 @@ interface TodayBoardProps {
   approvals?: ApprovalCounts;
   /** Soft automatic reminders: one quiet line under the list, never rows in it. */
   gentle?: GentleNudge[];
+  /** The draft panel's width as this person left it (from the layout cookie). */
+  draftWidth?: number;
 }
 
 interface PanelState {
@@ -47,8 +51,17 @@ function reducedMotion(): boolean {
 // Today: everyone who needs Max, grouped, one line each. A row (or "Review & send") opens the draft
 // in a slide-over; Send holds for a few seconds with Undo, then runs the existing send action. The
 // list is the server's items minus what was sent or skipped here, so refreshes flow straight through.
-export default function TodayBoard({ title, items, stats, demo, accounts, approvals, gentle = [] }: TodayBoardProps) {
+export default function TodayBoard({ title, items, stats, demo, accounts, approvals, gentle = [], draftWidth = PANELS.todayDraft.def }: TodayBoardProps) {
   const router = useRouter();
+  // The draft panel: how wide it was dragged (remembered), and whether it has the whole page for now.
+  const boardRef = useRef<HTMLDivElement>(null);
+  const [panelWidth, setPanelWidth] = useState(draftWidth);
+  const [panelWide, setPanelWide] = useState(false);
+  const movePanel = useCallback((w: number) => boardRef.current?.style.setProperty("--panel-pref", `${w}px`), []);
+  const commitPanel = useCallback((w: number | null) => {
+    setPanelWidth(w ?? PANELS.todayDraft.def);
+    saveLayout({ widths: { todayDraft: w } });
+  }, []);
   const senders = useMemo(() => senderOptions(accounts), [accounts]);
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [leavingKey, setLeavingKey] = useState<string | null>(null);
@@ -221,7 +234,7 @@ export default function TodayBoard({ title, items, stats, demo, accounts, approv
     });
 
   return (
-    <div className={`${styles.board} ${panel ? styles.open : ""}`}>
+    <div ref={boardRef} className={`${styles.board} ${panel ? styles.open : ""} ${panel && panelWide ? styles.wide : ""}`} style={{ "--panel-pref": `${panelWidth}px` } as React.CSSProperties}>
       <TodayHead title={title} queue={queue} stats={stats} approvals={approvals} />
 
       <div className={styles.toolbar}>
@@ -365,6 +378,11 @@ export default function TodayBoard({ title, items, stats, demo, accounts, approv
           onSend={() => current && send(current.key)}
           onAct={(a) => current && act(current.key, a, true)}
           busy={leavingKey !== null}
+          width={panelWidth}
+          onWidthMove={movePanel}
+          onWidthCommit={commitPanel}
+          wide={panelWide}
+          onWide={setPanelWide}
         />
       )}
       {panel ? createPortal(<div className="relative z-[125]">{toast}</div>, document.body) : toast}

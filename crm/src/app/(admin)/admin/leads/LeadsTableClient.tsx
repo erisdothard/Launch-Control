@@ -11,6 +11,7 @@ import type { DueFilterKey } from "@/lib/leads/dueFilter";
 import LocalDate from "@/components/admin/LocalDate";
 import { followUpState } from "@/lib/leads/followUp";
 import { Avatar, Check } from "@/components/compose/ui";
+import ColumnHandle, { useColumnWidths } from "@/components/ui/ColumnHandle";
 import { HANDOFF_KEY, URL_LEAD_LIMIT } from "@/components/compose/types";
 import { TemperatureBadge } from "@/components/records/Temperature";
 import { TEMPERATURES, TEMPERATURE_LABEL, type Temperature } from "@/lib/leads/temperature";
@@ -69,11 +70,14 @@ interface LeadsTableClientProps {
   due: DueFilterKey | null;
   dueCounts: Record<DueFilterKey, number>;
   temperature: Temperature | null;
+  /** Status, Last contact and Next step column widths as this person left them. */
+  columns: number[];
 }
 
 // The leads list. Tick people (or everyone in the view) to email them together.
-export default function LeadsTableClient({ leads, view, counts, searchQuery, today, due, dueCounts, temperature }: LeadsTableClientProps) {
+export default function LeadsTableClient({ leads, view, counts, searchQuery, today, due, dueCounts, temperature, columns }: LeadsTableClientProps) {
   const router = useRouter();
+  const cols = useColumnWidths("leads", columns);
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [search, setSearch] = useState(searchQuery);
@@ -206,9 +210,9 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
 
       {/* Columns follow the card's own width, not the screen's: beside the sidebar on a narrow
           or sideways screen the card is far narrower than the window. Under 56rem it stacks. */}
-      <div className="card @container overflow-hidden">
+      <div {...cols.wrapper} className="card @container overflow-hidden">
         {/* Column heads double as the select-all control */}
-        <div className="flex items-center gap-4 border-b border-[var(--color-border)] px-4 py-3 sm:px-5 @4xl:grid @4xl:grid-cols-[22px_36px_minmax(0,1fr)_230px_140px_200px]">
+        <div className="flex items-center gap-4 border-b border-[var(--color-border)] px-4 py-3 sm:px-5 @4xl:grid @4xl:grid-cols-[22px_36px_minmax(180px,1fr)_minmax(110px,var(--col-1))_minmax(100px,var(--col-2))_minmax(110px,var(--col-3))]">
           <Check
             checked={allInView}
             indeterminate={inViewSelected > 0}
@@ -219,9 +223,12 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
           <span className="text-[14px] text-[var(--color-text-dim)] @4xl:col-span-2">
             {inViewSelected > 0 ? `${inViewSelected} of ${leads.length} in this view selected` : `Select all ${leads.length} in this view`}
           </span>
-          <span className="hidden text-[14px] text-[var(--color-text-dim)] @4xl:block">Status</span>
-          <span className="hidden text-[14px] text-[var(--color-text-dim)] @4xl:block">Last contact</span>
-          <span className="hidden text-[14px] text-[var(--color-text-dim)] @4xl:block">Next step</span>
+          {["Status", "Last contact", "Next step"].map((heading, i) => (
+            <span key={heading} className="relative hidden text-[14px] text-[var(--color-text-dim)] @4xl:block">
+              <ColumnHandle columns={cols} index={i} name={heading} />
+              {heading}
+            </span>
+          ))}
         </div>
 
         <ul>
@@ -232,7 +239,7 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
               <li
                 key={lead.id}
                 onClick={() => router.push(`/admin/leads/${lead.id}`)}
-                className={`group grid cursor-pointer grid-cols-[22px_36px_minmax(0,1fr)] items-start gap-x-4 gap-y-2 border-b border-[var(--color-border)] px-4 py-4 transition-colors last:border-0 hover:bg-[var(--color-bg-hover)] sm:px-5 @4xl:grid-cols-[22px_36px_minmax(0,1fr)_230px_140px_200px] ${
+                className={`group grid cursor-pointer grid-cols-[22px_36px_minmax(0,1fr)] items-start gap-x-4 gap-y-2 border-b border-[var(--color-border)] px-4 py-4 transition-colors last:border-0 hover:bg-[var(--color-bg-hover)] sm:px-5 @4xl:grid-cols-[22px_36px_minmax(180px,1fr)_minmax(110px,var(--col-1))_minmax(100px,var(--col-2))_minmax(110px,var(--col-3))] ${
                   on ? "bg-[var(--color-accent)]/[0.04]" : ""
                 }`}
               >

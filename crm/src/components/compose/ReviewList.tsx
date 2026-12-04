@@ -24,6 +24,9 @@ import { nextSendStart, sendConfirmText, whenWords } from "@/lib/campaigns/revie
 import type { CampaignRecipient } from "@/lib/store/campaigns";
 import { DEFAULT_DAILY_LIMIT } from "./types";
 import { Check, Spinner } from "./ui";
+import ResizeHandle, { PanelToggle } from "@/components/ui/ResizeHandle";
+import { saveLayout } from "@/lib/layout/client";
+import { PANELS } from "@/lib/layout/prefs";
 import ReminderSelect, { DEFAULT_REMINDER, reminderDays, type ReminderValue } from "./ReminderSelect";
 import { useLeaveGuard, useReviewAutosave, type SaveState } from "./useReviewAutosave";
 
@@ -45,6 +48,10 @@ interface ReviewListProps {
   /** The Outreach Writer wrote this batch, so emails can go back to it for a rewrite. */
   agentDraft: boolean;
   demo: boolean;
+  /** How wide the emails run, as this person left it (the layout cookie). */
+  measure: number;
+  /** The page header and settings above the list were folded away. */
+  focused: boolean;
 }
 
 interface Email {
@@ -87,7 +94,9 @@ const plural = (n: number) => `${n} ${n === 1 ? "email" : "emails"}`;
 const POLL_MS = 20_000;
 const LEAVE_QUESTION = "Some changes haven't saved yet. Leave anyway?";
 
-export default function ReviewList({ campaignId, fromAddress, subject, body, dailyLimit, mailboxCap, extras, includeSignature, signature: signatureText, recipients, agentDraft, demo }: ReviewListProps) {
+export default function ReviewList({
+  measure,
+  focused, campaignId, fromAddress, subject, body, dailyLimit, mailboxCap, extras, includeSignature, signature: signatureText, recipients, agentDraft, demo }: ReviewListProps) {
   const router = useRouter();
   const [signature, setSignature] = useState(includeSignature);
   const shownSignature = signature ? signatureText : "";
@@ -229,10 +238,47 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
   const n = emails.length;
   const allPicked = selectable.length > 0 && picked.length === selectable.length;
 
+  // The emails' reading width drags from the right edge; "focus" folds the page's header and
+  // settings away so the list has the whole screen. Both are remembered.
+  const column = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(measure);
+  const [focus, setFocus] = useState(focused);
+  const moveWidth = useCallback((w: number) => column.current?.style.setProperty("--review-w", `${w}px`), []);
+  const commitWidth = useCallback((w: number) => {
+    setWidth(w);
+    saveLayout({ widths: { reviewMeasure: w } });
+  }, []);
+  const resetWidth = useCallback(() => {
+    moveWidth(PANELS.reviewMeasure.def);
+    setWidth(PANELS.reviewMeasure.def);
+    saveLayout({ widths: { reviewMeasure: null } });
+  }, [moveWidth]);
+  const measureWidth = useCallback(() => column.current?.offsetWidth ?? PANELS.reviewMeasure.def, []);
+  function toggleFocus() {
+    setFocus(!focus);
+    saveLayout({ collapsed: { reviewSettings: !focus } });
+  }
+
   return (
-    <>
+    <div ref={column} data-review-focus={focus} style={{ "--review-w": `${width}px` } as React.CSSProperties} className="relative max-w-[min(100%,var(--review-w))]">
+      {n > 0 && (
+        // The strip runs the height of the list; the handle rides down it so it is always in reach.
+        <div className="absolute top-0 -right-7 bottom-28 hidden w-5 lg:block">
+        <ResizeHandle
+          label="Width of the emails"
+          value={width}
+          min={PANELS.reviewMeasure.min}
+          max={PANELS.reviewMeasure.max}
+          measure={measureWidth}
+          onMove={moveWidth}
+          onCommit={commitWidth}
+          onReset={resetWidth}
+          className="sticky top-[34vh] h-44"
+        />
+        </div>
+      )}
       {extras.length > 0 && n > 0 && (
-        <p className="mb-4 text-[15px] text-[var(--color-text-muted)]">
+        <p className="mb-4 text-[15px] text-[var(--color-text-muted)] group-has-[[data-review-focus=true]]/review:hidden">
           Also goes out: {extras.join(" · ")}.
         </p>
       )}
@@ -270,7 +316,8 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
             <span className="text-[15px] text-[var(--color-text-dim)]">
               {approved.length} of {n} approved
             </span>
-            <div className="ml-auto flex flex-wrap gap-2">
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <PanelToggle icon="focus" expanded={!focus} onToggle={toggleFocus} label={focus ? "Show the campaign settings again" : "Focus on the emails"} className="max-lg:hidden" />
               {picked.length > 0 ? (
                 <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !picked.some((e) => !e.approved)} onClick={() => approveMany(false)}>
                   Approve selected
@@ -394,7 +441,7 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }
 

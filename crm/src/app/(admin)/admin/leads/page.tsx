@@ -3,6 +3,8 @@ import AdminHeader from "@/components/admin/AdminHeader";
 import { getLeadsPage } from "@/lib/store/leads";
 import { LEAD_VIEWS, type LeadView } from "@/lib/store/types";
 import LeadsTableClient from "./LeadsTableClient";
+import { getLayoutPrefs } from "@/lib/layout/server";
+import { tableColumns } from "@/lib/layout/prefs";
 import { parseHas } from "@/lib/leads/contactFilter";
 import { teamTodayISO } from "@/lib/leads/followUp";
 import { parseTemperature } from "@/lib/leads/temperature";
@@ -18,6 +20,7 @@ const WORK_VIEWS: LeadView[] = ["needs-reply", "follow-up", "new-inquiries", "in
 export default async function LeadsPage({ searchParams }: LeadsPageProps) {
   const params = await searchParams;
   const search = params.search ?? "";
+  const layout = await getLayoutPrefs();
   const today = teamTodayISO();
   const temperature = parseTemperature(params.temp) ?? undefined;
   const { counts, view, leads: inView } = await getLeadsPage(
@@ -50,7 +53,7 @@ export default async function LeadsPage({ searchParams }: LeadsPageProps) {
           </>
         }
       />
-      <LeadsTableClient leads={leads} view={view} counts={counts} searchQuery={search} today={today} due={due} dueCounts={dueCounts} temperature={temperature ?? null} />
+      <LeadsTableClient leads={leads} view={view} counts={counts} searchQuery={search} today={today} due={due} dueCounts={dueCounts} temperature={temperature ?? null} columns={tableColumns(layout, "leads")} />
     </>
   );
 }

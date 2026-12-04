@@ -1,6 +1,8 @@
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getToday, TEAM_TIME_ZONE, type TodayData } from "@/lib/store/today";
 import TodayBoard from "@/components/today/TodayBoard";
+import { getLayoutPrefs } from "@/lib/layout/server";
+import { panelWidth } from "@/lib/layout/prefs";
 import type { GlanceStat } from "@/components/today/TodayHead";
 import { money } from "@/components/today/shared";
 import { demoToday } from "@/components/today/demo";
@@ -60,5 +62,6 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
 
   const title = `${data.greeting}${data.firstName ? `, ${data.firstName}` : ""}.`;
 
-  return <TodayBoard title={title} items={data.items} stats={glance(data)} demo={data.demo} accounts={accounts} approvals={approvals} gentle={data.gentle} />;
+  const layout = await getLayoutPrefs();
+  return <TodayBoard title={title} items={data.items} stats={glance(data)} demo={data.demo} accounts={accounts} approvals={approvals} gentle={data.gentle} draftWidth={panelWidth(layout, "todayDraft")} />;
 }

@@ -8,6 +8,7 @@ import type { Customer } from "@/lib/store/types";
 import { Avatar, formatMoney } from "@/components/records/format";
 import { ArrowIcon, MailIcon, PhoneIcon, TrashIcon } from "@/components/records/icons";
 import { deleteCustomerAction } from "./actions";
+import ColumnHandle, { useColumnWidths } from "@/components/ui/ColumnHandle";
 
 // Customers as a clean list (v2): who they are, how to reach them, what they signed for, since when.
 // The name opens the lead record, which holds the whole history.
@@ -15,10 +16,13 @@ import { deleteCustomerAction } from "./actions";
 interface CustomersTableClientProps {
   customers: Customer[];
   signed: Record<string, number>; // lead id -> value of won deals
+  /** Contact, Signed and Customer since column widths as this person left them. */
+  columns: number[];
 }
 
-export default function CustomersTableClient({ customers, signed }: CustomersTableClientProps) {
+export default function CustomersTableClient({ customers, signed, columns }: CustomersTableClientProps) {
   const router = useRouter();
+  const cols = useColumnWidths("customers", columns);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
@@ -44,10 +48,10 @@ export default function CustomersTableClient({ customers, signed }: CustomersTab
     );
   }
 
-  const grid = "md:grid md:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_120px_140px_40px] md:items-center md:gap-6";
+  const grid = "md:grid md:grid-cols-[minmax(160px,1fr)_minmax(150px,var(--col-1))_minmax(80px,var(--col-2))_minmax(110px,var(--col-3))_40px] md:items-center md:gap-6";
 
   return (
-    <div className="card px-4 sm:px-6">
+    <div {...cols.wrapper} className="card px-4 sm:px-6">
       {error && (
         <p role="alert" className="pt-4 text-[15px] text-[var(--color-hot)]">
           {error}
@@ -55,9 +59,18 @@ export default function CustomersTableClient({ customers, signed }: CustomersTab
       )}
       <div className={`hidden border-b border-[var(--color-border)] py-3 text-sm text-[var(--color-text-dim)] ${grid}`}>
         <span className="pl-[52px]">Business</span>
-        <span>Contact</span>
-        <span className="text-right">Signed</span>
-        <span>Customer since</span>
+        <span className="relative">
+          <ColumnHandle columns={cols} index={0} name="Contact" />
+          Contact
+        </span>
+        <span className="relative text-right">
+          <ColumnHandle columns={cols} index={1} name="Signed" />
+          Signed
+        </span>
+        <span className="relative">
+          <ColumnHandle columns={cols} index={2} name="Customer since" />
+          Customer since
+        </span>
         <span className="sr-only">Actions</span>
       </div>
       <ul>

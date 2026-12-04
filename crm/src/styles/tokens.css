@@ -83,7 +83,7 @@
   --press-shift: 1px;
 
   /* Panels you can drag wider or narrower */
-  --resizer-size: 16px; /* the grab area; the visible line is 2px */
+  --resizer-size: 20px; /* the grab area; the visible line is 2px */
   --color-resizer: rgba(255, 255, 255, 0.16);
   --color-resizer-active: var(--color-accent);
   --panel-min: 280px;

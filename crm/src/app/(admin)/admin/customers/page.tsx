@@ -3,6 +3,8 @@ import AdminHeader from "@/components/admin/AdminHeader";
 import { getCustomers } from "@/lib/store/customers";
 import { getDeals } from "@/lib/store/deals";
 import CustomersTableClient from "./CustomersTableClient";
+import { getLayoutPrefs } from "@/lib/layout/server";
+import { tableColumns } from "@/lib/layout/prefs";
 
 const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
 
@@ -28,7 +30,7 @@ export default async function CustomersPage() {
           </Link>
         }
       />
-      <CustomersTableClient customers={customers} signed={signed} />
+      <CustomersTableClient customers={customers} signed={signed} columns={tableColumns(await getLayoutPrefs(), "customers")} />
     </>
   );
 }

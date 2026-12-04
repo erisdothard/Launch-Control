@@ -5,6 +5,8 @@ import CampaignControls, { AutoRefresh } from "@/components/compose/CampaignCont
 import RecipientTable from "@/components/compose/RecipientTable";
 import ReminderChange from "@/components/compose/ReminderChange";
 import ReviewList from "@/components/compose/ReviewList";
+import { getLayoutPrefs } from "@/lib/layout/server";
+import { isCollapsed, panelWidth } from "@/lib/layout/prefs";
 import CampaignSettings, { type CampaignSettingsValue } from "@/components/compose/CampaignSettings";
 import { campaignActivity, followUpCount, pauseReasonWords } from "@/lib/campaigns/review";
 import { mailboxDailyCap } from "@/lib/email/mailboxCap";
@@ -113,12 +115,15 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
       ...(c.attachments.length ? [`attached: ${c.attachments.map((a) => a.name).join(", ")}`] : []),
       "an unsubscribe link on each",
     ];
+    const layout = await getLayoutPrefs();
     return (
-      <>
+      <div className="group/review">
         <Link href={`/admin/campaigns${q}`} className="btn-quiet mb-4 inline-flex items-center gap-1.5 text-[15px]">
           <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M9 3L5 7l4 4" /></svg>
           All campaigns
         </Link>
+        {/* "Focus on the emails" in the list folds this header and the settings away (lg and up). */}
+        <div className="lg:group-has-[[data-review-focus=true]]/review:hidden">
         <AdminHeader
           title={`${ready} ${ready === 1 ? "email" : "emails"} ready`}
           subtitle={c.fromAddress ? `From ${c.fromAddress}. Nothing goes out until you send.` : "Nothing goes out until you send."}
@@ -137,9 +142,10 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
             demo={demo}
           />
         </div>
+        </div>
         {/* Changing the shared words above re-reads the list, so every email shows as it now goes out. */}
-        <ReviewList key={`${c.subject}\u0000${c.bodyText}`} campaignId={c.id} fromAddress={c.fromAddress} subject={c.subject} body={c.bodyText} dailyLimit={c.dailyLimit} mailboxCap={mailboxDailyCap()} extras={extras} includeSignature={c.includeSignature} signature={signature} recipients={c.recipients} agentDraft={(c.createdBy ?? "").startsWith("agent:")} demo={demo} />
-      </>
+        <ReviewList key={`${c.subject}\u0000${c.bodyText}`} campaignId={c.id} fromAddress={c.fromAddress} subject={c.subject} body={c.bodyText} dailyLimit={c.dailyLimit} mailboxCap={mailboxDailyCap()} extras={extras} includeSignature={c.includeSignature} signature={signature} recipients={c.recipients} agentDraft={(c.createdBy ?? "").startsWith("agent:")} demo={demo} measure={panelWidth(layout, "reviewMeasure")} focused={isCollapsed(layout, "reviewSettings")} />
+      </div>
     );
   }
 
