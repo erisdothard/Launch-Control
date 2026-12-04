@@ -104,7 +104,7 @@ export function RightNow({ halt, checks, waiting, when, notice }: { halt: HaltFl
               <li key={w.label}>
                 <Link
                   href={w.href}
-                  className="group flex h-full items-center justify-between gap-4 rounded-[var(--radius-md)] bg-[var(--color-bg-secondary)] px-5 py-4 transition-colors hover:bg-[var(--color-bg-hover)] hover:shadow-[inset_0_0_0_1px_var(--color-border-bright)]"
+                  className="group flex h-full items-center justify-between gap-4 rounded-[var(--radius-md)] bg-[var(--color-bg-secondary)] px-5 py-4 hover:bg-[var(--color-bg-hover)] hover:shadow-[inset_0_0_0_1px_var(--color-border-bright)]"
                 >
                   <span className="min-w-0">
                     <span className={`font-display block text-[28px] leading-none tabular-nums ${i === 0 ? "text-[var(--color-accent)]" : "text-[var(--color-text)]"}`}>{w.count}</span>

@@ -28,7 +28,7 @@ export default function ContactFilterChips() {
             type="button"
             aria-pressed={on}
             onClick={() => toggle(f.key)}
-            className={`inline-flex min-h-[38px] items-center gap-2 rounded-full px-3.5 text-[14px] transition-colors ${
+            className={`inline-flex min-h-[38px] items-center gap-2 rounded-full px-3.5 text-[14px] ${
               on
                 ? "bg-[var(--color-steel)]/[0.14] font-medium text-[var(--color-text)] shadow-[inset_0_0_0_1px_var(--color-steel)]"
                 : "text-[var(--color-text-muted)] shadow-[inset_0_0_0_1px_var(--color-border-bright)] hover:text-[var(--color-text)] hover:shadow-[inset_0_0_0_1px_var(--color-steel)]"

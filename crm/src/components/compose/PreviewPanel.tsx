@@ -38,7 +38,7 @@ function subscribeWide(cb: () => void) {
   return () => mq.removeEventListener("change", cb);
 }
 
-const ARROW = "grid h-9 w-9 place-items-center rounded-[var(--radius-sm)] text-[var(--color-text)] shadow-[inset_0_0_0_1px_var(--color-border-bright)] transition-shadow hover:shadow-[inset_0_0_0_1px_var(--color-steel)] disabled:opacity-35";
+const ARROW = "grid h-9 w-9 place-items-center rounded-[var(--radius-sm)] text-[var(--color-text)] shadow-[inset_0_0_0_1px_var(--color-border-bright)] hover:shadow-[inset_0_0_0_1px_var(--color-steel)] disabled:opacity-35";
 
 // The exact email one person gets, merged and signed, in a white frame like their inbox. Open
 // beside the message on wide screens, folded away on smaller ones.
@@ -150,7 +150,7 @@ export default function PreviewPanel({ recipients, index, onIndex, account, incl
               No {rendered.missing.map(fieldLabel).map((l) => l.toLowerCase()).join(" or ")} for {first}
             </p>
           )}
-          <div ref={box} className="mt-3 overflow-hidden rounded-[var(--radius-md)] bg-white" style={{ height: Math.ceil(docHeight * scale) }}>
+          <div ref={box} className="mt-3 overflow-hidden rounded-[var(--radius-md)] bg-white shadow-[0_0_0_1px_var(--color-border)]" style={{ height: Math.ceil(docHeight * scale) }}>
             <iframe
               key={frameWidth}
               ref={frame}

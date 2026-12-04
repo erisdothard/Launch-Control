@@ -2,7 +2,7 @@ import "server-only";
 import { adminOrDemoClient } from "@/lib/demo/client";
 import { isDefaultTheme, normalizeTheme, parseTheme, type Theme } from "@/lib/theme/theme";
 
-// Each person's colours, in crm_users.theme (migration 20261118000001_max_revisions.sql). Null, a
+// Each person's colours and dark/light choice, in crm_users.theme (migration 20261118000001_max_revisions.sql). Null, a
 // missing column or anything malformed all mean the default look, so this can never break a page.
 
 export async function getTheme(email: string | null | undefined): Promise<Theme | null> {
@@ -20,7 +20,7 @@ export async function setTheme(email: string, theme: Theme | null): Promise<{ ok
   const admin = await adminOrDemoClient();
   if (!admin) return { ok: false };
   const clean = theme ? normalizeTheme(theme) : null;
-  const value = clean && !isDefaultTheme(clean) ? { background: clean.background, accent: clean.accent } : null;
+  const value = clean && !isDefaultTheme(clean) ? { background: clean.background, accent: clean.accent, ...(clean.scheme === "light" ? { scheme: "light" as const } : {}) } : null;
   const { error } = await admin.from("crm_users").update({ theme: value }).eq("email", email.toLowerCase());
   return { ok: !error };
 }

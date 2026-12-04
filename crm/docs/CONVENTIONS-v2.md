@@ -21,9 +21,19 @@ Eris's asks, verbatim intent:
 
 ## Design rules (from the mock; tokens in `src/styles/tokens.css`, classes in `src/app/globals.css`)
 
-- Surfaces: `--color-bg-sidebar` < `--color-bg-primary` (page) < `--color-bg-card` < `--color-bg-secondary` (wells, inputs).
-  Use `.card` (12px radius) and `.well` (10px). No borders around cards; separation by surface tone.
-  Rows inside lists separate with a 1px `--color-border` line.
+- Surfaces: `--color-bg-sidebar` < `--color-bg-primary` (page) < `--color-bg-card` < `--color-bg-secondary` (wells, inputs)
+  < `--color-bg-raised` (menus, popovers). Use `.card` (16px radius) and `.well` (12px). No borders around cards;
+  separation by surface tone. Rows inside lists separate with a 1px `--color-border` line.
+- Depth (amended 2026-12-03, Max's Nov 25 list, section 11). Light comes from above. Three layers, and only
+  the top two cast a shadow:
+  1. Cards stay separated by tone. `.card` adds `--shadow-card`, a lit top edge and a shaded bottom edge
+     one pixel each, so a card reads as a slab. It is an edge, not a lift: never give a card a drop shadow.
+  2. Raised: things you press or that float over a card. Buttons use `--shadow-1`; menus, popovers,
+     toasts and action bars use `.raised` (`--color-bg-raised` + `--shadow-2`). A clickable card may use `.lift`.
+  3. Overlay: dialogs and slide-overs use `.overlay` or `--shadow-3`, over `--color-scrim`.
+  Wells and inputs go the other way (`--shadow-well`, pressed in). Every shadow, radius and sheen is a
+  token in `tokens.css`; never write an `rgba()` shadow in a component. No `backdrop-filter` anywhere:
+  the glass feel comes from the sheen gradients and edge highlights, not from blur.
 - Type: Sora for everything you read, minimum 14px, body 15-16px, secondary `--color-text-muted`,
   labels `--color-text-dim`. Michroma (`font-display`) only for a person's/company's name on a
   record hero, the wordmark, and buttons. Chivo Mono (`font-mono`) only for clock times and
@@ -31,13 +41,21 @@ Eris's asks, verbatim intent:
 - Page title: `<AdminHeader title subtitle actions>` (stripe + 44px silver h1 + plain-English lede).
   The subtitle is a sentence that tells Max what to do, not a count dump.
 - Buttons: `.btn .btn-primary` (yellow) for the ONE main action on a screen; `.btn .btn-secondary`
-  for the rest; `.btn-sm` in dense rows; `.btn-quiet` for text links. Inputs: `.field`.
+  for the rest; `.btn-sm` in dense rows; `.btn-quiet` for text links; `.btn-icon` for a round control
+  on a surface; `.btn-selected` (steel) for the chosen one of a set of options, never `.btn-primary`. Inputs: `.field`. Every button sinks when pressed (`--press-shift`, `--press-scale`);
+  that comes from `globals.css`, so don't restyle `:active` per component.
 - Color only means something: `--color-hot` waiting on us / overdue, `--color-warm` due today,
   `--color-success` won / up, yellow = act now. Livery orange/red only as small marks (stripe,
   left rail of a hero card, row bars). No KPI tile grids, no donut charts.
 - Hierarchy: one hero object per screen, then a clean list. Generous spacing, aligned columns,
   avatars top-aligned with the name. Hover/focus states on everything clickable.
 - Motion: opacity/transform only, 150-220ms, `--ease-out-expo`; respect reduced motion (global rule exists).
+  A shadow or a hover tint that has to change does so on a pseudo-element whose opacity fades
+  (see `.btn::before`, `.lift::after`); never transition `box-shadow`, `background`, width or padding.
+  Loading uses `.skeleton` (a sheen that slides by transform) and `<Spinner>` from `components/ui`.
+- Panels: anything split in two is resizable with `<ResizeHandle>` + `useResizable`
+  (`src/components/ui/`), remembered in the `lc-layout` cookie through `src/lib/layout/`. Handles
+  only show at the `shell` breakpoint and up.
 - Phones: every page works at 390px wide with no horizontal scroll. Bottom nav exists already.
 - Copy: plain sentences, no jargon, no exclamation marks, numbers as words in ledes ("Four people").
 

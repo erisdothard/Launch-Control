@@ -26,23 +26,29 @@ interface UserAvatarProps {
   email: string;
   /** Overrides the saved picture (the Profile page's preview of a new one). */
   src?: string | null;
-  size?: number;
+  /** One of the --avatar-* sizes in tokens.css. */
+  size?: AvatarSize;
   className?: string;
 }
 
-export default function UserAvatar({ email, src, size = 32, className = "" }: UserAvatarProps) {
+export type AvatarSize = "sm" | "md" | "lg" | "xl";
+/** The same sizes as the tokens, in pixels, for the <img> width and height attributes only. */
+const PIXELS: Record<AvatarSize, number> = { sm: 32, md: 40, lg: 48, xl: 176 };
+
+export default function UserAvatar({ email, src, size = "sm", className = "" }: UserAvatarProps) {
   const saved = useTeamAvatar(email);
   const picture = src === undefined ? saved : src;
   const frame = `shrink-0 rounded-full bg-[var(--color-bg-secondary)] ${className}`;
+  const side = `var(--avatar-${size})`;
   if (picture) {
     // eslint-disable-next-line @next/next/no-img-element -- a 256px picture served by our own route; next/image adds nothing
-    return <img src={picture} alt="" width={size} height={size} className={`${frame} object-cover`} style={{ width: size, height: size }} />;
+    return <img src={picture} alt="" width={PIXELS[size]} height={PIXELS[size]} className={`${frame} object-cover`} style={{ width: side, height: side }} />;
   }
   return (
     <span
       aria-hidden="true"
       className={`${frame} grid place-items-center font-semibold text-[var(--color-steel)] uppercase`}
-      style={{ width: size, height: size, fontSize: Math.max(13, Math.round(size * 0.4)) }}
+      style={{ width: side, height: side, fontSize: `max(13px, calc(${side} * 0.4))` }}
     >
       {email ? email[0] : "?"}
     </span>

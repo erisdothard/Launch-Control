@@ -155,7 +155,8 @@ export default function ReadingPane({ threadKey, messages, lead, accounts, defau
         ) : (
           <div className="well flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-3.5">
             <p className="min-w-[12rem] flex-1 text-[15px] text-[var(--color-text-muted)]">
-              {name} isn&apos;t a lead yet. Add them to track the conversation and follow up.
+              {/* One string: `{name} isn&apos;t` loses its space when it is compiled. */}
+              {`${name} isn’t a lead yet. Add them to track the conversation and follow up.`}
             </p>
             <button
               type="button"
@@ -198,7 +199,7 @@ export default function ReadingPane({ threadKey, messages, lead, accounts, defau
                 role="tab"
                 aria-selected={mode === m}
                 onClick={() => setMode(m)}
-                className={`rounded-full px-4 py-2 text-[15px] transition-colors ${
+                className={`rounded-full px-4 py-2 text-[15px] ${
                   mode === m ? "bg-[var(--color-bg-secondary)] text-[var(--color-text)]" : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                 }`}
               >

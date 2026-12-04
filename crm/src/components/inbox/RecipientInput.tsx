@@ -90,7 +90,7 @@ export default function RecipientInput({ id, value, onChange, onPick, search, au
         <ul
           id={listId}
           role="listbox"
-          className="absolute top-[calc(100%+6px)] right-0 left-0 z-30 overflow-hidden rounded-[var(--radius-md)] bg-[var(--color-bg-secondary)] py-1.5 shadow-[inset_0_0_0_1px_var(--color-border-bright),0_16px_40px_rgba(0,0,0,0.55)]"
+          className="absolute top-[calc(100%+6px)] right-0 left-0 z-30 raised overflow-hidden py-1.5"
         >
           {matches.map((m, i) => (
             <li key={m.leadId} role="option" aria-selected={i === highlight}>

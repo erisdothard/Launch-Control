@@ -236,7 +236,7 @@ export default function AdminBottomNav({ userEmail, userId, navOrder, layout = "
   const unfinished = grouped && setup && !setup.complete ? setup : null;
   const isMoreActive = [...moreLinks, ...setupLinks].some((link) => link.active) || (grouped && pathname === SETUP_CHECKLIST_HREF);
   const sheetLink = (active: boolean) =>
-    `flex items-center gap-3.5 rounded-[var(--radius-sm)] px-4 py-3.5 text-base font-medium transition-colors ${
+    `flex items-center gap-3.5 rounded-[var(--radius-sm)] px-4 py-3.5 text-base font-medium ${
       active ? "bg-[var(--color-accent)]/10 text-[var(--color-accent)]" : "text-[var(--color-text-muted)] active:bg-[var(--color-bg-hover)] active:text-[var(--color-text)]"
     }`;
 
@@ -254,7 +254,7 @@ export default function AdminBottomNav({ userEmail, userId, navOrder, layout = "
     <div className="fixed right-0 bottom-0 left-0 z-50 shell:hidden" ref={panelRef}>
       {/* Slide-up panel */}
       <div
-        className={`border-t border-[var(--color-border)] bg-[var(--color-bg-card)] transition-all duration-300 ease-out ${
+        className={`border-t border-[var(--color-border)] bg-[var(--color-bg-card)] duration-300 ease-out ${
           moreOpen ? "max-h-[32rem] overflow-y-auto" : "max-h-0 overflow-hidden border-t-0"
         }`}
       >
@@ -262,7 +262,7 @@ export default function AdminBottomNav({ userEmail, userId, navOrder, layout = "
           <div className="mb-2 border-b border-[var(--color-border)] pb-2">
             <Link
               href="/admin/update-password"
-              className="flex w-full items-center gap-3.5 rounded-[2px] px-4 py-3.5 text-base font-medium text-[var(--color-text-muted)] transition-colors active:bg-white/[0.05] active:text-[var(--color-text)]"
+              className="flex w-full items-center gap-3.5 rounded-[var(--radius-sm)] px-4 py-3.5 text-base font-medium text-[var(--color-text-muted)] active:bg-[var(--color-bg-hover)] active:text-[var(--color-text)]"
             >
               <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <rect x="4" y="9" width="12" height="8" rx="1" />
@@ -273,7 +273,7 @@ export default function AdminBottomNav({ userEmail, userId, navOrder, layout = "
             <form action="/auth/signout" method="post">
               <button
                 type="submit"
-                className="flex w-full items-center gap-3.5 rounded-[2px] px-4 py-3.5 text-base font-medium text-[var(--color-accent)] transition-colors active:bg-white/[0.05]"
+                className="flex w-full items-center gap-3.5 rounded-[var(--radius-sm)] px-4 py-3.5 text-base font-medium text-[var(--color-accent)] active:bg-[var(--color-bg-hover)]"
               >
                 <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M8 17H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h4M13 13l4-4-4-4M17 9H7" />
@@ -292,10 +292,10 @@ export default function AdminBottomNav({ userEmail, userId, navOrder, layout = "
                   className={
                     grouped
                       ? sheetLink(link.active)
-                      : `flex items-center gap-3.5 rounded-[2px] px-4 py-3.5 text-base font-medium transition-colors ${
+                      : `flex items-center gap-3.5 rounded-[var(--radius-sm)] px-4 py-3.5 text-base font-medium ${
                           link.active
                             ? "bg-[var(--color-accent)]/10 text-[var(--color-accent)]"
-                            : "text-[var(--color-text-muted)] active:bg-white/[0.05] active:text-[var(--color-text)]"
+                            : "text-[var(--color-text-muted)] active:bg-[var(--color-bg-hover)] active:text-[var(--color-text)]"
                         }`
                   }
                 >
@@ -343,7 +343,7 @@ export default function AdminBottomNav({ userEmail, userId, navOrder, layout = "
                   setDraft(grouped ? reorderableMain(main) : order);
                   setOpenedAt(null);
                 }}
-                className="flex w-full items-center gap-3.5 rounded-[2px] px-4 py-3.5 text-base font-medium text-[var(--color-text-muted)] transition-colors active:bg-white/[0.05] active:text-[var(--color-text)]"
+                className="flex w-full items-center gap-3.5 rounded-[var(--radius-sm)] px-4 py-3.5 text-base font-medium text-[var(--color-text-muted)] active:bg-[var(--color-bg-hover)] active:text-[var(--color-text)]"
               >
                 <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M7 4v12M7 4L4 7M7 4l3 3M13 16V4M13 16l-3-3M13 16l3-3" />
@@ -357,7 +357,7 @@ export default function AdminBottomNav({ userEmail, userId, navOrder, layout = "
                   href={demoUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex items-center gap-3.5 rounded-[2px] px-4 py-3.5 text-base font-medium text-[var(--color-text-muted)] transition-colors active:bg-white/[0.05] active:text-[var(--color-text)]"
+                  className="flex items-center gap-3.5 rounded-[var(--radius-sm)] px-4 py-3.5 text-base font-medium text-[var(--color-text-muted)] active:bg-[var(--color-bg-hover)] active:text-[var(--color-text)]"
                 >
                   <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center">
                     <span className="h-2 w-2 rounded-full bg-[var(--color-accent)]" />
@@ -400,7 +400,7 @@ export default function AdminBottomNav({ userEmail, userId, navOrder, layout = "
             <Link
               key={tab.href}
               href={tab.href}
-              className={`relative flex min-h-[64px] min-w-[52px] flex-col items-center justify-center gap-1.5 px-3 py-2 text-[11px] font-medium transition-colors ${
+              className={`relative flex min-h-[64px] min-w-[52px] flex-col items-center justify-center gap-1.5 px-3 py-2 text-[11px] font-medium ${
                 active ? "text-[var(--color-accent)]" : "text-[var(--color-text-muted)] active:text-[var(--color-text)]"
               }`}
             >
@@ -413,7 +413,7 @@ export default function AdminBottomNav({ userEmail, userId, navOrder, layout = "
         <button
           type="button"
           onClick={() => setOpenedAt(moreOpen ? null : pathname)}
-          className={`relative flex min-h-[64px] min-w-[52px] flex-col items-center justify-center gap-1.5 px-3 py-2 text-[11px] font-medium transition-colors ${
+          className={`relative flex min-h-[64px] min-w-[52px] flex-col items-center justify-center gap-1.5 px-3 py-2 text-[11px] font-medium ${
             moreOpen || isMoreActive ? "text-[var(--color-accent)]" : "text-[var(--color-text-muted)] active:text-[var(--color-text)]"
           }`}
         >

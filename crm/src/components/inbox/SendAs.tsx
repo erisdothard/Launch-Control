@@ -67,7 +67,7 @@ export function SendAsSwitch({ options, value, onChange, disabled, layout = "inl
                 disabled={disabled}
                 onClick={() => onChange(a.id)}
                 onKeyDown={onKey}
-                className={`flex min-w-0 items-center gap-3 rounded-[var(--radius-sm)] px-3 py-2 text-left transition-[background-color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-steel)] ${
+                className={`flex min-w-0 items-center gap-3 rounded-[var(--radius-sm)] px-3 py-2 text-left duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-steel)] ${
                   on
                     ? "bg-[var(--color-bg-card)] shadow-[inset_0_0_0_1px_var(--color-steel)]"
                     : "hover:bg-[var(--color-bg-hover)] hover:shadow-[inset_0_0_0_1px_var(--color-border-bright)]"
@@ -135,7 +135,7 @@ export function SignaturePreview({ account, label }: { account: SenderAccount | 
   return (
     <div ref={wrap} role="img" aria-label={label ?? `Signature for ${sig.name}`}>
       {/* A white card the size of the signature, like the bottom of the email it lands in. */}
-      <div className="w-fit max-w-full rounded-[var(--radius-md)] bg-white px-5 py-4">
+      <div className="w-fit max-w-full rounded-[var(--radius-md)] bg-white px-5 py-4 shadow-[inset_0_0_0_1px_var(--color-border)]">
         <div className="overflow-hidden" style={{ width: fit.width || undefined, height: fit.height || undefined }}>
           {/* signatureHtml escapes every field; this is the same markup that goes out. */}
           <div
@@ -180,7 +180,7 @@ export function SignatureToggle({ account, on, onChange, disabled, previewClassN
         >
           <span
             aria-hidden="true"
-            className={`relative inline-block h-6 w-10 shrink-0 rounded-full transition-colors duration-150 ${
+            className={`relative inline-block h-6 w-10 shrink-0 rounded-full duration-150 ${
               on ? "bg-[var(--color-steel)]" : "bg-[var(--color-bg-secondary)] shadow-[inset_0_0_0_1px_var(--color-border-bright)] group-hover:shadow-[inset_0_0_0_1px_var(--color-text-dim)]"
             }`}
           >

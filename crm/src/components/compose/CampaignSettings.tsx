@@ -6,7 +6,7 @@ import { updateCampaignSettingsAction } from "@/app/(admin)/admin/campaigns/acti
 import MergeEditor from "./MergeEditor";
 import { FollowUpFields, type FollowUpDraft } from "./SendStep";
 import { DEFAULT_DAILY_LIMIT, MAX_EXTRA_FOLLOW_UPS, MAX_PER_MINUTE, type FollowUpStep } from "./types";
-import { Spinner } from "./ui";
+import Spinner from "@/components/ui/Spinner";
 import { useLeaveGuard } from "./useReviewAutosave";
 
 export interface CampaignSettingsValue {
@@ -93,7 +93,7 @@ export default function CampaignSettings({ id, status, value, accounts, mailboxC
   if (!open) {
     return (
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className="btn btn-secondary" onClick={() => setOpen(true)}>
+        <button type="button" className="btn btn-secondary max-w-full max-sm:w-full max-sm:px-3 max-sm:tracking-[0.05em]" onClick={() => setOpen(true)}>
           {draft ? "Change settings and follow-ups" : "Change this campaign"}
         </button>
         {note && (

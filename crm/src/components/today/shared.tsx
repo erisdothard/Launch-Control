@@ -3,11 +3,11 @@ import type { TodayItem, TodayTone } from "@/lib/store/today";
 // Small pieces the hero and the list share. No hooks here, so server and client can both use them.
 
 const AVATAR_TINTS: [string, string][] = [
-  ["#2a1d14", "#ffb36b"],
-  ["#1b2230", "#a9c0e3"],
-  ["#1d2420", "#a9dcb3"],
-  ["#262019", "#e0cda8"],
-  ["#22262c", "#c6ccd3"],
+  ["var(--avatar-1-bg)", "var(--avatar-1-fg)"],
+  ["var(--avatar-2-bg)", "var(--avatar-2-fg)"],
+  ["var(--avatar-3-bg)", "var(--avatar-3-fg)"],
+  ["var(--avatar-4-bg)", "var(--avatar-4-fg)"],
+  ["var(--avatar-5-bg)", "var(--avatar-5-fg)"],
 ];
 
 function tintFor(seed: string): [string, string] {
@@ -63,7 +63,7 @@ export function rowLabel(item: TodayItem): string {
 export function LiveryRail({ className = "" }: { className?: string }) {
   return (
     <span aria-hidden="true" className={`absolute top-0 bottom-0 left-0 flex w-[5px] flex-col ${className}`}>
-      <i className="flex-[5] bg-[var(--color-accent)]" />
+      <i className="flex-[5] bg-[var(--color-accent-fill)]" />
       <i className="flex-[3] bg-[var(--color-livery-orange)]" />
       <i className="flex-[2] bg-[var(--color-livery-red)]" />
     </span>

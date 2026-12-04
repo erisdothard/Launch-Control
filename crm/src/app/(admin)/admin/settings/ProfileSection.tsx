@@ -63,7 +63,7 @@ export default function ProfileSection({ email, avatar, layout, avatarNote }: Pr
           You
         </h2>
         <p className="mt-1.5 max-w-2xl text-base text-[var(--color-text-muted)]">
-          Settings for your login, <span className="break-all text-[var(--color-text)]">{email}</span>. Nothing here changes what anyone else sees.
+          Settings for your login, <span className="text-[var(--color-text)] [overflow-wrap:anywhere] max-sm:block">{email}.</span> Nothing here changes what anyone else sees.
         </p>
       </div>
 
@@ -92,7 +92,7 @@ export default function ProfileSection({ email, avatar, layout, avatarNote }: Pr
                 tabIndex={on ? 0 : -1}
                 onClick={() => choose(l.id)}
                 onKeyDown={(e) => onKey(e, i)}
-                className={`flex items-start gap-3.5 rounded-[var(--radius-md)] px-4 py-4 text-left transition-colors duration-[var(--duration-fast)] active:bg-[var(--color-bg-primary)] ${
+                className={`flex items-start gap-3.5 rounded-[var(--radius-md)] px-4 py-4 text-left duration-[var(--duration-fast)] active:bg-[var(--color-bg-primary)] ${
                   on
                     ? "bg-[var(--color-bg-secondary)] shadow-[inset_0_0_0_1.5px_var(--color-steel)]"
                     : "shadow-[inset_0_0_0_1px_var(--color-border-bright)] hover:bg-[var(--color-bg-hover)] hover:shadow-[inset_0_0_0_1px_var(--color-steel)]"

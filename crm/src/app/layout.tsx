@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { cookies } from "next/headers";
 import "./globals.css";
+import { SCHEME_COOKIE, parseScheme } from "@/lib/theme/theme";
 
 // The site's three faces (web/src/app/layout.tsx): Sora body, Michroma for the wordmark, labels and
 // buttons, Chivo Mono for numbers and utility labels. Self-hosted copies of the Google Fonts files
@@ -15,9 +17,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Dark or light comes from a cookie, so the very first paint is already the right one.
+  const scheme = parseScheme((await cookies()).get(SCHEME_COOKIE)?.value);
   return (
-    <html lang="en" className={`${sora.variable} ${michroma.variable} ${chivoMono.variable}`}>
+    // SchemeSync may correct data-scheme after load on a browser new to this person's saved choice.
+    <html lang="en" data-scheme={scheme} suppressHydrationWarning className={`${sora.variable} ${michroma.variable} ${chivoMono.variable}`}>
       <body
         className="flex min-h-svh flex-col bg-[var(--color-bg-primary)] text-[var(--color-text)]"
       >

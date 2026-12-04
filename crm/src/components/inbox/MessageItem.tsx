@@ -75,7 +75,7 @@ export default function MessageItem({ m, demo, collapsed, onExpand }: { m: Email
                 <a
                   href={demo ? undefined : `/api/inbox/attachment?m=${m.id}&i=${i}`}
                   aria-disabled={demo || undefined}
-                  className="well flex items-center gap-3 px-4 py-2.5 text-[15px] text-[var(--color-text)] transition-shadow hover:shadow-[inset_0_0_0_1px_var(--color-border-bright)]"
+                  className="well flex items-center gap-3 px-4 py-2.5 text-[15px] text-[var(--color-text)] hover:shadow-[inset_0_0_0_1px_var(--color-border-bright)]"
                 >
                   <DownloadIcon />
                   <span className="max-w-[180px] truncate sm:max-w-[260px]">{a.name}</span>

@@ -5,7 +5,7 @@ import { formatTeamTime, teamLocalToUtc } from "@/lib/email/merge";
 import FieldMenu from "./FieldMenu";
 import MergeEditor, { type MergeEditorHandle } from "./MergeEditor";
 import { DAILY_LIMITS, MAX_EXTRA_FOLLOW_UPS, type FollowUpSettings, type FollowUpStep, type SendWhen } from "./types";
-import { Spinner } from "./ui";
+import Spinner from "@/components/ui/Spinner";
 
 export interface FollowUpDraft extends FollowUpSettings {
   enabled: boolean;
@@ -104,7 +104,7 @@ export default function SendStep(p: SendStepProps) {
                 role="radio"
                 aria-checked={p.when.mode === mode}
                 onClick={() => p.onWhen(mode === "now" ? { mode: "now" } : { mode: "schedule", date: tomorrowTeam(), time: "09:00" })}
-                className={`rounded-[var(--radius-sm)] px-4 py-2 text-[15px] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-steel)] ${
+                className={`rounded-[var(--radius-sm)] px-4 py-2 text-[15px] focus-visible:outline-2 focus-visible:outline-[var(--color-steel)] ${
                   p.when.mode === mode ? "bg-[var(--color-bg-card)] font-medium text-[var(--color-text)] shadow-[inset_0_0_0_1px_var(--color-steel)]" : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                 }`}
               >

@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addCampaignSuppressionsAction, removeCampaignSuppressionAction } from "@/app/(admin)/admin/campaigns/actions";
 import type { CampaignSuppression } from "@/lib/store/campaigns";
-import { Spinner } from "./ui";
+import Spinner from "@/components/ui/Spinner";
 
 const KIND: Record<CampaignSuppression["kind"], string> = { email: "Email", domain: "Website", company: "Company" };
 

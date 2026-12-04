@@ -2,6 +2,9 @@ import AdminHeader from "@/components/admin/AdminHeader";
 import CheckMail from "@/components/inbox/CheckMail";
 import Composer from "@/components/inbox/Composer";
 import DraftPane from "@/components/inbox/DraftPane";
+import InboxPanes from "@/components/inbox/InboxPanes";
+import { getLayoutPrefs } from "@/lib/layout/server";
+import { isCollapsed, panelWidth } from "@/lib/layout/prefs";
 import { FolderChips, FolderColumn } from "@/components/inbox/FolderNav";
 import ReadingPane from "@/components/inbox/ReadingPane";
 import SearchBox from "@/components/inbox/SearchBox";
@@ -44,7 +47,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Search
   const draftId = one(sp.draft);
   const compose = one(sp.compose) === "1";
 
-  const [accounts, drafts, listing, conversation] = await Promise.all([
+  const [layout, accounts, drafts, listing, conversation] = await Promise.all([
+    getLayoutPrefs(),
     demo ? DEMO_ACCOUNTS : getEmailAccounts(),
     demo ? DEMO_DRAFTS : getPendingDrafts(),
     folder === "drafts"
@@ -125,17 +129,18 @@ export default async function InboxPage({ searchParams }: { searchParams: Search
   }
 
   return (
-    <>
-      <div className={open ? "hidden lg:block" : undefined}>
-        <AdminHeader title="Inbox" actions={<CheckMail demo={demo} />} />
-      </div>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:h-[calc(100dvh-15rem)] lg:min-h-[560px] lg:grid-cols-[minmax(300px,360px)_minmax(0,1fr)] xl:grid-cols-[188px_minmax(320px,336px)_minmax(0,1fr)]">
-        <aside className="hidden xl:block">
-          <FolderColumn folder={folder} counts={folderCounts} demo={demo} composePrimary={!open} />
-        </aside>
-
-        <section aria-label="Conversations" className={`${open ? "hidden lg:flex" : "flex"} min-h-0 min-w-0 flex-col`}>
-          <div className="mb-4 flex items-center gap-3 xl:hidden">
+    <InboxPanes
+      open={open}
+      initialListWidth={panelWidth(layout, "inboxList")}
+      initialFoldersHidden={isCollapsed(layout, "inboxFolders")}
+      initialFocused={isCollapsed(layout, "inboxList")}
+      header={<AdminHeader title="Inbox" actions={<CheckMail demo={demo} />} />}
+      folders={<FolderColumn folder={folder} counts={folderCounts} demo={demo} composePrimary={!open} />}
+      reading={reading}
+      list={
+        <>
+          {/* Compose and the folder chips stand in for the folder column when it is not showing. */}
+          <div className="mb-4 flex items-center gap-3 xl:group-data-[folders=open]/inbox:hidden">
             <Link href={inboxHref({ folder, compose: true, demo })} scroll={false} className="btn btn-primary btn-sm">
               Compose
             </Link>
@@ -143,7 +148,7 @@ export default async function InboxPage({ searchParams }: { searchParams: Search
               New campaign
             </Link>
           </div>
-          <div className="mb-4 xl:hidden">
+          <div className="mb-4 xl:group-data-[folders=open]/inbox:hidden">
             <FolderChips folder={folder} counts={folderCounts} demo={demo} />
           </div>
           <SearchBox placeholder={folder === "drafts" ? "Search drafts" : "Search mail"} />
@@ -154,12 +159,8 @@ export default async function InboxPage({ searchParams }: { searchParams: Search
               <ThreadRows threads={listing?.threads ?? []} selected={thread} folder={folder} q={q} page={page} demo={demo} hasMore={listing?.hasMore ?? false} />
             )}
           </div>
-        </section>
-
-        <section aria-label="Reading pane" className={`${open ? "block" : "hidden lg:block"} card min-h-0 min-w-0 overflow-y-auto`}>
-          {reading}
-        </section>
-      </div>
-    </>
+        </>
+      }
+    />
   );
 }

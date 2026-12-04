@@ -59,7 +59,7 @@ export default function FieldMenu({ extraFields, onInsert }: FieldMenuProps) {
       {open && (
         <div
           role="menu"
-          className="absolute top-full right-0 z-30 mt-2 max-h-[320px] w-[220px] overflow-y-auto rounded-[var(--radius-md)] bg-[var(--color-bg-secondary)] p-1.5 shadow-[inset_0_0_0_1px_var(--color-border-bright),0_16px_40px_rgba(0,0,0,0.5)]"
+          className="absolute top-full right-0 z-30 mt-2 max-h-[320px] w-[220px] raised overflow-y-auto p-1.5"
         >
           {fields.map((f) => (
             <button
@@ -71,7 +71,7 @@ export default function FieldMenu({ extraFields, onInsert }: FieldMenuProps) {
                 onInsert(tokenFor(f.key));
                 setOpen(false);
               }}
-              className="block w-full rounded-[var(--radius-sm)] px-3 py-2.5 text-left text-[15px] text-[var(--color-text)] transition-colors hover:bg-[var(--color-bg-hover)] focus-visible:bg-[var(--color-bg-hover)] focus-visible:outline-none"
+              className="block w-full rounded-[var(--radius-sm)] px-3 py-2.5 text-left text-[15px] text-[var(--color-text)] hover:bg-[var(--color-bg-hover)] focus-visible:bg-[var(--color-bg-hover)] focus-visible:outline-none"
             >
               {f.label}
             </button>

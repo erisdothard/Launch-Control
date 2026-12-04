@@ -67,9 +67,9 @@ export default function LogContact({ leadId, today, disabled }: { leadId: string
               role="radio"
               aria-checked={kind === k.key}
               onClick={() => setKind(k.key)}
-              className={`h-9 rounded-full px-3.5 text-[14px] transition-colors ${
+              className={`h-9 rounded-full px-3.5 text-[14px] ${
                 kind === k.key
-                  ? "bg-[var(--color-steel)] font-medium text-[var(--color-on-accent)]"
+                  ? "bg-[var(--color-steel)] font-medium text-[var(--color-on-steel)]"
                   : "text-[var(--color-text-muted)] shadow-[inset_0_0_0_1px_var(--color-border-bright)] hover:text-[var(--color-text)]"
               }`}
             >

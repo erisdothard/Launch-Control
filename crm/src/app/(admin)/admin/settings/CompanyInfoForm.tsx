@@ -52,7 +52,7 @@ export default function CompanyInfoForm({ company }: CompanyInfoFormProps) {
         <div className="flex flex-col gap-5 border-b border-[var(--color-border)] bg-[var(--color-bg-primary)] p-5 sm:p-7 md:border-r md:border-b-0">
           <label className="group block cursor-pointer">
             <span className="mb-2 block text-sm text-[var(--color-text-dim)]">Logo</span>
-            <span className="flex h-36 w-full items-center justify-center overflow-hidden rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-bright)] bg-[var(--color-bg-secondary)] transition-colors group-hover:border-[var(--color-steel)]">
+            <span className="flex h-36 w-full items-center justify-center overflow-hidden rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-bright)] bg-[var(--color-bg-secondary)] group-hover:border-[var(--color-steel)]">
               {logoPreview ? (
                 <Image src={logoPreview} alt="Logo preview" width={240} height={120} className="max-h-[70%] w-auto max-w-[70%] object-contain" unoptimized />
               ) : (
@@ -75,7 +75,7 @@ export default function CompanyInfoForm({ company }: CompanyInfoFormProps) {
             <div className="flex h-14 items-center gap-2.5 rounded-[var(--radius-md)] bg-[var(--color-bg-sidebar)] px-4">
               {logoPreview ? (
                 <>
-                  <Image src={logoPreview} alt="" width={28} height={28} className="h-7 w-7 shrink-0 rounded-[2px] object-cover" unoptimized />
+                  <Image src={logoPreview} alt="" width={28} height={28} className="h-7 w-7 shrink-0 rounded-[var(--radius-sm)] object-cover" unoptimized />
                   <span className="truncate font-[family-name:var(--font-display)] text-[11px] tracking-[var(--tracking-signage)] text-[var(--color-steel)] uppercase">
                     {previewName || "Your company"}
                   </span>

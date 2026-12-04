@@ -23,7 +23,11 @@ import { renderRecipient, TEAM_TZ, type MergeValues } from "@/lib/email/merge";
 import { nextSendStart, sendConfirmText, whenWords } from "@/lib/campaigns/review";
 import type { CampaignRecipient } from "@/lib/store/campaigns";
 import { DEFAULT_DAILY_LIMIT } from "./types";
-import { Check, Spinner } from "./ui";
+import { Check } from "./ui";
+import Spinner from "@/components/ui/Spinner";
+import ResizeHandle, { PanelToggle } from "@/components/ui/ResizeHandle";
+import { saveLayout } from "@/lib/layout/client";
+import { PANELS } from "@/lib/layout/prefs";
 import ReminderSelect, { DEFAULT_REMINDER, reminderDays, type ReminderValue } from "./ReminderSelect";
 import { useLeaveGuard, useReviewAutosave, type SaveState } from "./useReviewAutosave";
 
@@ -51,6 +55,10 @@ interface ReviewListProps {
    */
   flags?: Record<string, string[]>;
   demo: boolean;
+  /** How wide the emails run, as this person left it (the layout cookie). */
+  measure: number;
+  /** The page header and settings above the list were folded away. */
+  focused: boolean;
 }
 
 interface Email {
@@ -93,7 +101,7 @@ const plural = (n: number) => `${n} ${n === 1 ? "email" : "emails"}`;
 const POLL_MS = 20_000;
 const LEAVE_QUESTION = "Some changes haven't saved yet. Leave anyway?";
 
-export default function ReviewList({ campaignId, fromAddress, subject, body, dailyLimit, mailboxCap, extras, includeSignature, signature: signatureText, recipients, agentDraft, flags = {}, demo }: ReviewListProps) {
+export default function ReviewList({ measure, focused, campaignId, fromAddress, subject, body, dailyLimit, mailboxCap, extras, includeSignature, signature: signatureText, recipients, agentDraft, flags = {}, demo }: ReviewListProps) {
   const router = useRouter();
   const [signature, setSignature] = useState(includeSignature);
   const shownSignature = signature ? signatureText : "";
@@ -235,10 +243,68 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
   const n = emails.length;
   const allPicked = selectable.length > 0 && picked.length === selectable.length;
 
-  return (
+  // The emails' reading width drags from the right edge; "focus" folds the page's header and
+  // settings away so the list has the whole screen. Both are remembered.
+  const column = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(measure);
+  const [focus, setFocus] = useState(focused);
+  const moveWidth = useCallback((w: number) => column.current?.style.setProperty("--review-w", `${w}px`), []);
+  const commitWidth = useCallback((w: number) => {
+    setWidth(w);
+    saveLayout({ widths: { reviewMeasure: w } });
+  }, []);
+  const resetWidth = useCallback(() => {
+    moveWidth(PANELS.reviewMeasure.def);
+    setWidth(PANELS.reviewMeasure.def);
+    saveLayout({ widths: { reviewMeasure: null } });
+  }, [moveWidth]);
+  const measureWidth = useCallback(() => column.current?.offsetWidth ?? PANELS.reviewMeasure.def, []);
+  function toggleFocus() {
+    setFocus(!focus);
+    saveLayout({ collapsed: { reviewSettings: !focus } });
+  }
+
+  // How the batch goes out: with the signature or not, and how many a day. One set of controls,
+  // shown in the send bar on wide screens and in the page on phones, where the bar holds only Send.
+  const sendOptions = (
     <>
+    <label className="flex cursor-pointer items-center gap-2 text-[15px] text-[var(--color-text-muted)]">
+      <input type="checkbox" checked={signature} onChange={(ev) => setSignature(ev.target.checked)} className="h-[18px] w-[18px] accent-[var(--color-accent)]" />
+      Add my signature
+    </label>
+    <label className="flex items-center gap-2 text-[15px] text-[var(--color-text-muted)]">
+      <span className="hidden sm:inline">Send</span>
+      <select aria-label="How many a day" value={limit} onChange={(ev) => setLimit(Number(ev.target.value))} className="field !w-auto !min-h-[40px] !py-1.5">
+        {options.map((d) => (
+          <option key={d} value={d}>
+            {d} a day{d === DEFAULT_DAILY_LIMIT ? " (safest)" : ""}
+          </option>
+        ))}
+      </select>
+    </label>
+    </>
+  );
+
+  return (
+    <div ref={column} data-review-focus={focus} style={{ "--review-w": `${width}px` } as React.CSSProperties} className="relative max-w-[min(100%,var(--review-w))]">
+      {n > 0 && (
+        // The strip runs the height of the list; the handle rides down it so it is always in reach.
+        <div className="absolute top-0 -right-7 bottom-28 hidden w-5 lg:block">
+        <ResizeHandle
+          label="Width of the emails"
+          value={width}
+          min={PANELS.reviewMeasure.min}
+          max={PANELS.reviewMeasure.max}
+          measure={measureWidth}
+          onMove={moveWidth}
+          onCommit={commitWidth}
+          onReset={resetWidth}
+          className="sticky top-[34vh] h-44"
+        />
+        </div>
+      )}
       {extras.length > 0 && n > 0 && (
-        <p className="mb-4 text-[15px] text-[var(--color-text-muted)]">
+        <p className="mb-4 text-[15px] text-[var(--color-text-muted)] group-has-[[data-review-focus=true]]/review:hidden">
           Also goes out: {extras.join(" · ")}.
         </p>
       )}
@@ -276,7 +342,8 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
             <span className="text-[15px] text-[var(--color-text-dim)]">
               {approved.length} of {n} approved
             </span>
-            <div className="ml-auto flex flex-wrap gap-2">
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              <PanelToggle icon="focus" expanded={!focus} onToggle={toggleFocus} label={focus ? "Show the campaign settings again" : "Focus on the emails"} className="max-lg:hidden" />
               {picked.length > 0 ? (
                 <button type="button" className="btn btn-secondary btn-sm" disabled={busy || !picked.some((e) => !e.approved)} onClick={() => approveMany(false)}>
                   Approve selected
@@ -317,6 +384,8 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
             )}
           </div>
 
+          <div className="card mb-4 flex flex-wrap items-center gap-x-5 gap-y-3 px-5 py-3 sm:hidden">{sendOptions}</div>
+
           <ul className="flex flex-col gap-4 pb-28">
             {emails.map((e) => (
               <EmailCard
@@ -344,8 +413,8 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
       )}
 
       {n > 0 && (
-        <div className="fixed inset-x-0 bottom-[68px] z-40 border-t border-[var(--color-border)] bg-[var(--color-bg-sidebar)] shell:bottom-0 shell:left-60">
-          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-end gap-x-3 gap-y-3 px-4 py-4 sm:px-8">
+        <div className="fixed inset-x-0 bottom-[68px] z-40 border-t border-[var(--color-border)] bg-[var(--color-bg-sidebar)] shadow-[var(--shadow-2)] shell:bottom-0 shell:left-[var(--nav-w)]">
+          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-end gap-x-3 gap-y-2 px-4 py-2.5 sm:gap-y-3 sm:px-8 sm:py-4">
             {error && (
               <p role="alert" className="mr-auto text-[15px] text-[var(--color-hot)]">
                 {error}
@@ -368,23 +437,10 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
               </>
             ) : (
               <>
-                <label className="flex cursor-pointer items-center gap-2 text-[15px] text-[var(--color-text-muted)]">
-                  <input type="checkbox" checked={signature} onChange={(ev) => setSignature(ev.target.checked)} className="h-[18px] w-[18px] accent-[var(--color-accent)]" />
-                  Add my signature
-                </label>
-                <label className="flex items-center gap-2 text-[15px] text-[var(--color-text-muted)]">
-                  <span className="hidden sm:inline">Send</span>
-                  <select aria-label="How many a day" value={limit} onChange={(ev) => setLimit(Number(ev.target.value))} className="field !w-auto !min-h-[40px] !py-1.5">
-                    {options.map((d) => (
-                      <option key={d} value={d}>
-                        {d} a day{d === DEFAULT_DAILY_LIMIT ? " (safest)" : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="hidden items-center gap-3 sm:flex">{sendOptions}</div>
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className="btn btn-primary max-sm:flex-1"
                   disabled={!approved.length}
                   title={approved.length ? undefined : "Approve emails to send them"}
                   onClick={() => {
@@ -401,7 +457,7 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -505,7 +561,7 @@ function EmailCard({ email, flags, signature, campaignId, demo, selected, onSele
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {email.approved && !locked && <span className="rounded-full bg-[var(--color-success)]/[0.14] px-3 py-1 text-[14px] font-semibold text-[var(--color-success)]">Approved</span>}
-          {locked && <span className="rounded-full bg-white/[0.06] px-3 py-1 text-[14px] text-[var(--color-text-muted)]">Being rewritten…</span>}
+          {locked && <span className="rounded-full bg-[var(--color-bg-hover-strong)] px-3 py-1 text-[14px] text-[var(--color-text-muted)]">Being rewritten…</span>}
           {!locked && (
             <>
               {!editing && (

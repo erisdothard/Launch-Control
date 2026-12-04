@@ -32,7 +32,7 @@ interface SidebarGroupsProps {
 const SETUP_OPEN_KEY = "lc:nav-setup-open";
 
 function rowClass(active: boolean, collapsed: boolean): string {
-  return `relative flex min-h-[36px] items-center gap-2.5 rounded-[var(--radius-sm)] py-1.5 text-[15px] leading-[1.25] transition-colors duration-[var(--duration-fast)] active:bg-[var(--color-bg-secondary)] ${
+  return `relative flex min-h-[36px] items-center gap-2.5 rounded-[var(--radius-sm)] py-1.5 text-[15px] leading-[1.25] duration-[var(--duration-fast)] active:bg-[var(--color-bg-secondary)] ${
     collapsed ? "justify-center px-0" : "px-3"
   } ${
     active
@@ -46,11 +46,11 @@ const GROUP_LABEL = "px-3 text-[14px] font-semibold text-[var(--color-text-dim)]
 function Badge({ count, collapsed }: { count: number; collapsed: boolean }) {
   if (count <= 0) return null;
   return collapsed ? (
-    <span aria-hidden="true" className="absolute top-1 right-1.5 min-w-[18px] rounded-full bg-[var(--color-livery-red)] px-1 text-center text-[11px] leading-[18px] font-semibold text-white tabular">
+    <span aria-hidden="true" className="absolute top-1 right-1.5 min-w-[18px] rounded-full bg-[var(--color-danger-strong)] px-1 text-center text-[11px] leading-[18px] font-semibold text-[var(--color-on-danger)] tabular">
       {count > 99 ? "99+" : count}
     </span>
   ) : (
-    <span className="ml-auto rounded-full bg-[var(--color-livery-red)] px-2 text-[13px] leading-5 font-medium text-white tabular">{count}</span>
+    <span className="ml-auto rounded-full bg-[var(--color-danger-strong)] px-2 text-[13px] leading-5 font-medium text-[var(--color-on-danger)] tabular">{count}</span>
   );
 }
 
@@ -103,7 +103,7 @@ function ChecklistLink({ setup, active, collapsed }: { setup: SetupProgress; act
       href={SETUP_CHECKLIST_HREF}
       aria-current={active ? "page" : undefined}
       aria-label={label}
-      className={`group block rounded-[var(--radius-md)] px-3 py-2.5 transition-colors duration-[var(--duration-fast)] active:bg-[var(--color-bg-secondary)] ${
+      className={`group block rounded-[var(--radius-md)] px-3 py-2.5 duration-[var(--duration-fast)] active:bg-[var(--color-bg-secondary)] ${
         active ? "bg-[var(--color-bg-secondary)]" : "bg-[var(--color-bg-card)] hover:bg-[var(--color-bg-secondary)]"
       }`}
     >
@@ -143,7 +143,7 @@ export default function SidebarGroups({ main, collapsed, unread, approvals, show
             onClick={onReorder}
             aria-label="Reorder Main"
             title="Reorder Main"
-            className="grid h-8 w-8 place-items-center rounded-[var(--radius-sm)] text-[var(--color-text-dim)] transition-colors duration-[var(--duration-fast)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)] active:bg-[var(--color-bg-secondary)]"
+            className="grid h-8 w-8 place-items-center rounded-[var(--radius-sm)] text-[var(--color-text-dim)] duration-[var(--duration-fast)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)] active:bg-[var(--color-bg-secondary)]"
           >
             <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M7 4v12M7 4L4 7M7 4l3 3M13 16V4M13 16l-3-3M13 16l3-3" />
@@ -169,7 +169,7 @@ export default function SidebarGroups({ main, collapsed, unread, approvals, show
           aria-controls="nav-setup"
           // While you're on a Setup page the group stays open, so there is nothing to fold.
           disabled={inSetup}
-          className={`mt-4 mb-1 flex min-h-8 w-full items-center justify-between rounded-[var(--radius-sm)] py-1 text-left transition-colors duration-[var(--duration-fast)] enabled:hover:bg-[var(--color-bg-hover)] enabled:hover:text-[var(--color-text)] enabled:active:bg-[var(--color-bg-secondary)] ${GROUP_LABEL}`}
+          className={`mt-4 mb-1 flex min-h-8 w-full items-center justify-between rounded-[var(--radius-sm)] py-1 text-left duration-[var(--duration-fast)] enabled:hover:bg-[var(--color-bg-hover)] enabled:hover:text-[var(--color-text)] enabled:active:bg-[var(--color-bg-secondary)] ${GROUP_LABEL}`}
         >
           Setup
           {!inSetup && (

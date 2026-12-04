@@ -68,7 +68,7 @@ function Meetings({ lead, meetings }: { lead: Lead; meetings: CalendarEvent[] })
               <li key={m.id} className="border-t border-[var(--color-border)] first:border-0">
                 <Link
                   href={`/admin/calendar?m=${dayParam.slice(0, 7)}&day=${dayParam}`}
-                  className="-mx-2 grid grid-cols-[64px_minmax(0,1fr)] gap-3 rounded-[var(--radius-sm)] px-2 py-3 transition-colors hover:bg-[var(--color-bg-hover)]"
+                  className="-mx-2 grid grid-cols-[64px_minmax(0,1fr)] gap-3 rounded-[var(--radius-sm)] px-2 py-3 hover:bg-[var(--color-bg-hover)]"
                 >
                   <span className="font-mono text-sm text-[var(--color-text-muted)]">
                     <LocalDate iso={m.startsAt} options={{ month: "short", day: "numeric" }} />
@@ -379,7 +379,7 @@ export default function LeadDetailClient({ lead, deal, draft, lastFromThem, acti
                       type="button"
                       onClick={handleDelete}
                       disabled={isPending}
-                      className="btn btn-sm bg-[var(--color-danger)] text-white hover:bg-[#c81f17]"
+                      className="btn btn-sm bg-[var(--color-danger-strong)] text-[var(--color-on-danger)]"
                     >
                       Delete
                     </button>

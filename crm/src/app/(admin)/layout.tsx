@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import AdminShell from "@/components/admin/AdminShell";
 import { NAV_COOKIE } from "@/lib/nav/collapse";
 import { getTheme } from "@/lib/store/theme";
+import SchemeSync from "@/components/ui/SchemeSync";
 import { themeCss } from "@/lib/theme/theme";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { roleFromUser } from "@/lib/auth/roles";
@@ -62,6 +63,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <div className="fixed inset-0 z-[100] flex bg-[var(--color-bg-primary)] text-[var(--color-text)]">
       {/* This person's colours. themeCss builds every value from parsed numbers, never raw input. */}
       {theme && <style>{themeCss(theme)}</style>}
+      {theme && <SchemeSync scheme={theme.scheme ?? "dark"} />}
       <AdminShell role={role} userEmail={user?.email ?? ""} companyName={company.name} logoUrl={company.logoUrl} unread={unread} drafts={drafts} approvals={approvals} userId={user?.id ?? ""} navOrder={navOrder} demo={demo} navCollapsed={navCollapsed} navLayout={navLayout} setup={setup} teamAvatars={teamAvatars}>
         {/* Every user sees when outgoing email is stopped, and why; only the owner can turn it back on. */}
         <SendingBanner userEmail={user?.email ?? ""} />

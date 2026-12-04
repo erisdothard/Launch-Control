@@ -10,7 +10,7 @@ import { removeAvatarAction, uploadAvatarAction } from "./profileActions";
 // save. The browser cuts out the square and shrinks it to 256 pixels before anything is uploaded,
 // so a large phone photo is fine; the server checks the result again.
 
-const PREVIEW = 176;
+const PREVIEW = 176; // --avatar-xl in tokens.css, as a number: the crop maths and the canvas need pixels
 /** How far one arrow-key press moves the photo, in preview pixels. */
 const NUDGE = 8;
 const WEBP_QUALITY = 0.9;
@@ -142,7 +142,7 @@ export default function AvatarUploader({ email, saved, disabledNote = null }: Av
             <canvas ref={canvas} aria-hidden="true" className="pointer-events-none h-full w-full" />
           </div>
         ) : (
-          <UserAvatar email={email} src={saved} size={PREVIEW} className="text-[var(--color-steel)]" />
+          <UserAvatar email={email} src={saved} size="xl" className="text-[var(--color-steel)]" />
         )}
       </div>
 

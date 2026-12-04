@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { TodayItem } from "@/lib/store/today";
 import { senderName, signatureOf, type SenderAccount } from "@/components/inbox/sender";
@@ -11,6 +11,8 @@ import { Chip, type RowAct } from "./TodayRow";
 import { Avatar, money, primaryLabel } from "./shared";
 import { canSend } from "./groups";
 import styles from "./board.module.css";
+import ResizeHandle from "@/components/ui/ResizeHandle";
+import { PANELS } from "@/lib/layout/prefs";
 
 interface DraftPanelProps {
   /** Null once the queue is worked through. */
@@ -35,6 +37,13 @@ interface DraftPanelProps {
   onSend: () => void;
   onAct: (act: RowAct) => void;
   busy: boolean;
+  /** The remembered width, and what to do while and after its left edge is dragged (null resets). */
+  width: number;
+  onWidthMove: (width: number) => void;
+  onWidthCommit: (width: number | null) => void;
+  /** The panel has the whole page (the list sits behind it). */
+  wide: boolean;
+  onWide: (wide: boolean) => void;
 }
 
 function Arrow({ d }: { d: string }) {
@@ -52,6 +61,21 @@ const firstWord = (s: string) => s.split(/[\s@]/)[0];
 export default function DraftPanel(p: DraftPanelProps) {
   const { item } = p;
   const nameRef = useRef<HTMLHeadingElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const { onWidthMove, onWidthCommit } = p;
+  const moveWidth = useCallback(
+    (w: number) => {
+      panelRef.current?.style.setProperty("--panel-pref", `${w}px`);
+      onWidthMove(w);
+    },
+    [onWidthMove]
+  );
+  const resetWidth = useCallback(() => {
+    moveWidth(PANELS.todayDraft.def);
+    onWidthCommit(null);
+  }, [moveWidth, onWidthCommit]);
+  // The page can hold the panel narrower than the saved width; a drag starts from what is on screen.
+  const measureWidth = useCallback(() => panelRef.current?.offsetWidth ?? PANELS.todayDraft.def, []);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const sender = p.senders.find((a) => a.id === p.senderId) ?? p.senders[0];
   const sig = p.signed ? signatureOf(sender) : null;
@@ -161,7 +185,7 @@ export default function DraftPanel(p: DraftPanelProps) {
         {p.notice && <p className={styles.warn}>{p.notice}</p>}
         {sendable && sender && sender.status !== "active" && (
           <p className={styles.err}>
-            {sender.address} can&apos;t send right now. <a href="/admin/settings#email-accounts" className="underline underline-offset-2">Check it in Settings</a>
+            {`${sender.address} can’t send right now.`} <a href="/admin/settings#email-accounts" className="underline underline-offset-2">Check it in Settings</a>
           </p>
         )}
       </>
@@ -173,8 +197,32 @@ export default function DraftPanel(p: DraftPanelProps) {
 
   return createPortal(
     <>
-      <div className={styles.scrim} onClick={p.onClose} aria-hidden="true" />
-      <aside className={styles.panel} role="dialog" aria-modal="false" aria-labelledby={item ? "draft-panel-name" : undefined} aria-label={item ? undefined : "All reviewed"}>
+      <div className={`${styles.scrim} ${p.wide ? styles.scrimWide : ""}`} onClick={p.onClose} aria-hidden="true" />
+      <aside
+        ref={panelRef}
+        id="today-draft-panel"
+        className={`${styles.panel} ${p.wide ? styles.panelWide : ""}`}
+        style={{ "--panel-pref": `${p.width}px` } as React.CSSProperties}
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby={item ? "draft-panel-name" : undefined}
+        aria-label={item ? undefined : "All reviewed"}
+      >
+        {!p.wide && (
+          <ResizeHandle
+            label="Width of the draft panel"
+            controls="today-draft-panel"
+            value={p.width}
+            min={PANELS.todayDraft.min}
+            max={PANELS.todayDraft.max}
+            direction={-1}
+            measure={measureWidth}
+            onMove={moveWidth}
+            onCommit={onWidthCommit}
+            onReset={resetWidth}
+            className={styles.grip}
+          />
+        )}
         <div className={styles.pTop}>
           <div className={styles.ctx}>
             {p.queue && <b>{item ? "Reviewing follow-ups · " : "Follow-ups"}</b>}
@@ -187,6 +235,11 @@ export default function DraftPanel(p: DraftPanelProps) {
           <button type="button" className={ghost} style={nav} aria-label="Next" disabled={p.index >= p.total - 1} onClick={() => p.onStep(1)}>
             <span className={styles.navLbl}>Next</span>
             <Arrow d="M6 3.5L10.5 8 6 12.5" />
+          </button>
+          <button type="button" className={`${styles.iconBtn} ${styles.wideBtn}`} aria-pressed={p.wide} aria-label={p.wide ? "Back to the side panel" : "Give this the whole page"} title={p.wide ? "Back to the side panel" : "Give this the whole page"} onClick={() => p.onWide(!p.wide)}>
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {p.wide ? <path d="M15.5 7.5h-5v-5M2.5 10.5h5v5M10.5 7.5l5-5M7.5 10.5l-5 5" /> : <path d="M10.5 2.5h5v5M7.5 15.5h-5v-5M15.5 2.5l-5 5M2.5 15.5l5-5" />}
+            </svg>
           </button>
           <button type="button" className={styles.iconBtn} aria-label="Close (Esc)" onClick={p.onClose}>
             <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">

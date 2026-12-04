@@ -18,7 +18,7 @@ const PREVIEW_ROWS = 8;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 
 const buttonClass =
-  "rounded-[2px] bg-[var(--color-accent)] px-5 py-2.5 font-display text-[11px] uppercase tracking-[var(--tracking-signage)] text-[var(--color-on-accent)] transition-colors hover:bg-[var(--color-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50";
+  "btn btn-primary";
 
 export default function ImportLeadsClient() {
   const [fileName, setFileName] = useState("");
@@ -64,25 +64,25 @@ export default function ImportLeadsClient() {
 
   return (
     <div className="max-w-4xl space-y-6">
-      <section className="rounded-[2px] border border-[var(--color-border)] bg-[var(--color-bg-card)] p-6">
+      <section className="card p-6">
         <p className="text-sm text-[var(--color-text-muted)]">
           Export your sheet as <span className="text-[var(--color-text)]">CSV</span> (Google Sheets: File → Download → .csv). The first
           row should be headers. Columns we pick up: Company, Email, Phone, Website, Contact (or First/Last Name) and Notes. Up to{" "}
           {MAX_IMPORT_ROWS} rows per file.
         </p>
-        <label className="mt-5 inline-flex cursor-pointer items-center gap-3 rounded-[2px] border border-dashed border-[var(--color-border-bright)] px-5 py-4 text-sm text-[var(--color-text)] transition-colors hover:border-[var(--color-accent)]">
+        <label className="mt-5 inline-flex cursor-pointer items-center gap-3 rounded-[var(--radius-md)] border border-dashed border-[var(--color-border-bright)] px-5 py-4 text-[15px] text-[var(--color-text)] hover:border-[var(--color-accent)]">
           <span className="font-medium">{fileName || "Choose a CSV file"}</span>
           <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => handleFile(e.target.files?.[0])} disabled={pending} />
         </label>
         {error && (
-          <p role="alert" className="mt-4 text-sm text-red-400">
+          <p role="alert" className="mt-4 text-[15px] text-[var(--color-hot)]">
             {error}
           </p>
         )}
       </section>
 
       {parsed && (
-        <section className="rounded-[2px] border border-[var(--color-border)] bg-[var(--color-bg-card)]">
+        <section className="card overflow-hidden">
           <div className="flex flex-col gap-3 border-b border-[var(--color-border)] px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="font-medium text-[var(--color-text)]">{parsed.rows.length} rows ready</p>
@@ -126,7 +126,7 @@ export default function ImportLeadsClient() {
       )}
 
       {result && (
-        <section role="status" className="rounded-[2px] border border-[var(--color-accent)]/30 bg-[var(--color-bg-card)] p-6">
+        <section role="status" className="card p-6">
           <p className="font-medium text-[var(--color-text)]">
             Added {result.added} lead{result.added === 1 ? "" : "s"}.
             {result.duplicates.length > 0 && ` Skipped ${result.duplicates.length} already in the CRM.`}

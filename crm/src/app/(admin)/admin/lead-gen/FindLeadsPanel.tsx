@@ -18,10 +18,10 @@ const POLL_MS = 8000;
 
 // Chosen options read as filled steel, not yellow: yellow is kept for the one button that starts the search.
 const chipBase =
-  "min-h-10 rounded-[var(--radius-sm)] px-3.5 py-2 text-sm transition-colors duration-[var(--duration-fast)] disabled:cursor-not-allowed disabled:opacity-50";
+  "min-h-10 rounded-[var(--radius-sm)] px-3.5 py-2 text-sm duration-[var(--duration-fast)] disabled:cursor-not-allowed disabled:opacity-50";
 const chipOff =
   "bg-[var(--color-bg-secondary)] text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)] hover:shadow-[inset_0_0_0_1px_var(--color-border-bright)]";
-const chipOn = "bg-[var(--color-steel)] font-medium text-[var(--color-on-accent)]";
+const chipOn = "bg-[var(--color-steel)] font-medium text-[var(--color-on-steel)]";
 const legendClass = "mb-2.5 text-sm text-[var(--color-text-dim)]";
 
 function toggle(list: string[], value: string): string[] {
@@ -238,7 +238,7 @@ export default function FindLeadsPanel({ active, startOpen, lastBrief = null }: 
   return (
     <section aria-labelledby="find-leads-heading" className="card relative mb-8 overflow-hidden">
       <div aria-hidden="true" className="absolute top-0 bottom-0 left-0 flex w-[5px] flex-col">
-        <span className="flex-[5] bg-[var(--color-accent)]" />
+        <span className="flex-[5] bg-[var(--color-accent-fill)]" />
         <span className="flex-[3] bg-[var(--color-livery-orange)]" />
         <span className="flex-[2] bg-[var(--color-livery-red)]" />
       </div>

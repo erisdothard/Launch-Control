@@ -41,7 +41,7 @@ function UnreadDot({ on }: { on: boolean }) {
 }
 
 function rowClass(selected: boolean) {
-  return `group relative flex gap-2.5 rounded-[var(--radius-md)] py-4 pr-3 pl-2 transition-colors ${
+  return `group relative flex gap-2.5 rounded-[var(--radius-md)] py-4 pr-3 pl-2 ${
     selected ? "bg-[var(--color-bg-card)]" : "hover:bg-[var(--color-bg-hover)]"
   }`;
 }
@@ -92,7 +92,7 @@ function SelectBar({ total, count, onAll, actions, pending, error }: { total: nu
                 disabled={pending}
                 onClick={a.run}
                 aria-label={a.label === "Read" || a.label === "Unread" ? `Mark ${a.label.toLowerCase()}` : undefined}
-                className={`h-8 rounded-[var(--radius-sm)] px-2.5 text-[14px] transition-colors disabled:opacity-50 ${
+                className={`h-8 rounded-[var(--radius-sm)] px-2.5 text-[14px] disabled:opacity-50 ${
                   a.danger
                     ? "text-[var(--color-hot)] hover:bg-[var(--color-hot)]/[0.1]"
                     : "text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]"
@@ -191,7 +191,7 @@ export function ThreadRows({ threads, selected, folder, q, page, demo, hasMore }
                     {t.lastDirection === "out" && !t.snippet.startsWith("You:") ? "You: " : ""}
                     {t.snippet}
                   </p>
-                  <div className="mt-2 flex items-center gap-3 text-[14px]">
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[14px]">
                     {t.leadId ? (
                       <span className="inline-flex items-center gap-1.5 text-[var(--color-text-muted)]">
                         <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[var(--color-success)]" />

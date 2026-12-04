@@ -21,7 +21,7 @@ interface StageMenuProps {
 export function StageMenu({ row, disabled, onMove, className = "" }: StageMenuProps) {
   return (
     <label
-      className={`relative inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-sm)] px-3 text-sm text-[var(--color-text-muted)] shadow-[inset_0_0_0_1px_var(--color-border-bright)] transition-[box-shadow,color] focus-within:shadow-[inset_0_0_0_1px_var(--color-accent)] hover:text-[var(--color-text)] hover:shadow-[inset_0_0_0_1px_var(--color-steel)] ${
+      className={`relative inline-flex h-9 items-center gap-1.5 rounded-[var(--radius-sm)] px-3 text-sm text-[var(--color-text-muted)] shadow-[inset_0_0_0_1px_var(--color-border-bright)] focus-within:shadow-[inset_0_0_0_1px_var(--color-accent)] hover:text-[var(--color-text)] hover:shadow-[inset_0_0_0_1px_var(--color-steel)] ${
         disabled ? "opacity-50" : ""
       } ${className}`}
     >
@@ -88,7 +88,7 @@ export default function DealCard({ row, nowMs, busy, dragging, readOnly, onMove,
         onDragStart(deal.id);
       }}
       onDragEnd={onDragEnd}
-      className={`group card p-4 transition-[opacity,transform,box-shadow] duration-150 hover:shadow-[inset_0_0_0_1px_var(--color-border-bright)] ${
+      className={`group card p-4 transition-[opacity,transform] duration-150 hover:shadow-[inset_0_0_0_1px_var(--color-border-bright)] ${
         readOnly ? "" : "cursor-grab active:cursor-grabbing"
       } ${dragging ? "scale-[0.98] opacity-40" : ""} ${deal.stage === "lost" ? "opacity-70" : ""}`}
     >
@@ -115,7 +115,7 @@ export default function DealCard({ row, nowMs, busy, dragging, readOnly, onMove,
             <button
               type="button"
               onClick={() => onDelete(deal.id, deal.businessName)}
-              className="grid h-9 w-9 place-items-center rounded-[var(--radius-sm)] text-[var(--color-text-dim)] transition-[opacity,color] hover:text-[var(--color-hot)] focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+              className="grid h-9 w-9 place-items-center rounded-[var(--radius-sm)] text-[var(--color-text-dim)] transition-opacity hover:text-[var(--color-hot)] focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
               aria-label={`Delete ${deal.businessName}`}
             >
               <TrashIcon />

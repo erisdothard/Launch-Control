@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { controlCampaignAction } from "@/app/(admin)/admin/campaigns/actions";
-import { Spinner } from "./ui";
+import Spinner from "@/components/ui/Spinner";
 
 interface CampaignControlsProps {
   id: string;
@@ -42,12 +42,14 @@ export default function CampaignControls({ id, status, hasFollowUp, demo }: Camp
   }
 
   return (
-    <div className="flex flex-col items-start gap-2 sm:items-end">
+    <div className="flex flex-col items-stretch gap-2 sm:items-end">
       <div className="flex flex-wrap gap-3">
         {status === "draft" && (
           <>
-            <Link href={`/admin/campaigns/new?from=${id}${q}`} className="btn-quiet px-3 text-[15px]">
-              Add people or follow-ups
+            <Link href={`/admin/campaigns/new?from=${id}${q}`} className="btn btn-secondary max-sm:flex-1" aria-label="Add people or follow-ups">
+              {/* Phones get the short label, so this and Delete share one row. */}
+              <span className="sm:hidden">Add people</span>
+              <span className="hidden sm:inline">Add people or follow-ups</span>
             </Link>
             <button type="button" className="btn btn-secondary" disabled={pending} onClick={() => run("delete_draft", "Delete all of these emails? This can't be undone.")}>
               Delete

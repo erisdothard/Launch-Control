@@ -45,18 +45,18 @@ export default function TrainingClient({ items, approved }: Props) {
   const bySection = (s: TrainingSection) => items.filter((i) => i.section === s);
   return (
     <div className="max-w-4xl space-y-8">
-      <nav aria-label="Training sections" className="well px-5 py-4 sm:px-6">
-        <ul className="flex flex-wrap gap-x-5 gap-y-2 text-[15px]">
+      <nav aria-label="Training sections">
+        <ul className="flex flex-wrap gap-2">
           {TRAINING_SECTIONS.map((s) => (
             <li key={s}>
-              <a href={`#${s}`} className="text-[var(--color-text-muted)] underline-offset-4 hover:text-[var(--color-text)] hover:underline">
-                {SECTION_INFO[s].title} <span className="tabular text-[var(--color-text-dim)]">· {bySection(s).length}</span>
+              <a href={`#${s}`} className="inline-flex h-10 items-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-bg-card)] px-4 text-[15px] text-[var(--color-text)] shadow-[inset_0_0_0_1px_var(--color-border-bright),var(--shadow-1)] hover:shadow-[inset_0_0_0_1px_var(--color-steel),var(--shadow-1)]">
+                {SECTION_INFO[s].title} <span className="tabular text-[14px] font-semibold text-[var(--color-text-dim)]">{bySection(s).length}</span>
               </a>
             </li>
           ))}
           <li>
-            <a href="#approved" className="text-[var(--color-text-muted)] underline-offset-4 hover:text-[var(--color-text)] hover:underline">
-              Previously approved emails <span className="tabular text-[var(--color-text-dim)]">· {approved.length}</span>
+            <a href="#approved" className="inline-flex h-10 items-center gap-2 rounded-[var(--radius-pill)] bg-[var(--color-bg-card)] px-4 text-[15px] text-[var(--color-text)] shadow-[inset_0_0_0_1px_var(--color-border-bright),var(--shadow-1)] hover:shadow-[inset_0_0_0_1px_var(--color-steel),var(--shadow-1)]">
+              Previously approved emails <span className="tabular text-[14px] font-semibold text-[var(--color-text-dim)]">{approved.length}</span>
             </a>
           </li>
         </ul>
@@ -172,11 +172,11 @@ function Entry({ item }: { item: TrainingItem }) {
     <li className="py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <p className="min-w-0 text-[16px] font-medium text-[var(--color-text)]">{item.title || (info.titleLabel ? "Untitled" : "")}</p>
-        <div className="flex shrink-0 gap-3">
-          <button type="button" className="btn-quiet text-[15px]" onClick={() => setEditing(true)}>
+        <div className="flex shrink-0 gap-2">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}>
             Edit
           </button>
-          <button type="button" className="btn-quiet text-[15px]" disabled={pending} onClick={() => remove(item.title ? `“${item.title}”` : "this entry")}>
+          <button type="button" className="btn btn-secondary btn-sm text-[var(--color-hot)]" disabled={pending} onClick={() => remove(item.title ? `“${item.title}”` : "this entry")}>
             Delete
           </button>
         </div>

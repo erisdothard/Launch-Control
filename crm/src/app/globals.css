@@ -14,6 +14,9 @@ html {
   background: var(--color-bg-primary);
   color-scheme: dark;
 }
+html[data-scheme="light"] {
+  color-scheme: light;
+}
 
 body {
   background: var(--color-bg-primary);
@@ -31,52 +34,110 @@ body {
     color: var(--color-steel);
     letter-spacing: -0.015em;
   }
+
+  /* Anything you can press gives a little under the finger. It uses `transform`, which composes
+     with Tailwind's translate/scale/rotate utilities instead of replacing them. Wide things (a row,
+     a tab) only sink; the scale is for .btn, where it reads as a press and not a wobble. */
+  :where(button, [role="button"], [role="tab"], summary, a.btn):where(:not(:disabled, [aria-disabled="true"])) {
+    transition: transform var(--duration-fast) var(--ease-out-expo);
+  }
+  :where(button, [role="button"], [role="tab"], summary, a.btn):where(:not(:disabled, [aria-disabled="true"])):active {
+    transform: translateY(var(--press-shift));
+  }
 }
 
 @layer components {
-  /* Buttons: Michroma caps. .btn-primary is the one yellow action on a screen. */
+  /* Buttons: Michroma caps. .btn-primary is the one yellow action on a screen.
+     Depth without animating paint: the face never transitions. Hover is a veil (::before, under
+     the label) and the held-down shade is an inner shadow (::after); both only fade their opacity. */
   .btn {
+    position: relative;
+    isolation: isolate;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
     height: 44px;
     padding: 0 20px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
     font-family: var(--font-display);
     font-size: 11px;
     letter-spacing: var(--tracking-signage);
     text-transform: uppercase;
     white-space: nowrap;
     cursor: pointer;
-    transition:
-      background-color var(--duration-fast),
-      box-shadow var(--duration-fast),
-      color var(--duration-fast);
+    transition: transform var(--duration-fast) var(--ease-out-expo);
   }
+  .btn::before,
+  .btn::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--duration-fast) linear;
+  }
+  .btn::before {
+    z-index: -1;
+  }
+  .btn::after {
+    box-shadow: var(--shadow-pressed);
+  }
+  .btn:hover:not(:disabled)::before,
+  .btn[aria-expanded="true"]::before {
+    opacity: 1;
+  }
+  .btn:active:not(:disabled) {
+    transform: translateY(var(--press-shift)) scale(var(--press-scale));
+  }
+  .btn:active:not(:disabled)::after {
+    opacity: 1;
+  }
+  /* Still readable when it can't be pressed: dimmed, flat, no lift. */
   .btn:disabled {
-    opacity: 0.45;
+    opacity: 0.6;
     cursor: not-allowed;
   }
-  .btn-primary {
-    background: var(--color-accent);
-    color: var(--color-on-accent);
-  }
-  .btn-primary:hover:not(:disabled) {
-    background: var(--color-accent-hover);
-  }
-  .btn-secondary {
-    background: transparent;
-    color: var(--color-text);
+  .btn-secondary:disabled {
+    background-image: none;
     box-shadow: inset 0 0 0 1px var(--color-border-bright);
   }
-  .btn-secondary:hover:not(:disabled) {
+  .btn-primary {
+    background-color: var(--color-accent-fill);
+    background-image: var(--surface-sheen);
+    color: var(--color-on-accent-fill);
+    box-shadow: var(--shadow-accent);
+  }
+  .btn-primary::before {
+    background: var(--hover-veil);
+  }
+  .btn-secondary {
+    background-image: var(--surface-sheen-quiet);
+    color: var(--color-text);
+    box-shadow:
+      inset 0 0 0 1px var(--color-border-bright),
+      var(--shadow-1);
+  }
+  .btn-secondary::before {
+    background: var(--color-bg-hover);
     box-shadow: inset 0 0 0 1px var(--color-steel);
+  }
+  /* The chosen one of a set of options. Steel, not yellow: yellow is only ever the screen's one action. */
+  .btn-selected {
+    background-color: var(--color-steel);
+    background-image: var(--surface-sheen);
+    color: var(--color-on-steel);
+    box-shadow: var(--shadow-1);
+  }
+  .btn-selected::before {
+    background: var(--hover-veil);
   }
   .btn-sm {
     height: 36px;
     padding: 0 14px;
     font-size: 10px;
+    border-radius: calc(var(--radius-md) - 2px);
   }
   .btn-quiet {
     font-size: 15px;
@@ -89,34 +150,290 @@ body {
     border-bottom-color: var(--color-border-bright);
   }
 
-  /* Surfaces */
+  /* A small round control that sits on a surface: collapse a panel, expand a section. */
+  .btn-icon {
+    position: relative;
+    isolation: isolate;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    border-radius: var(--radius-pill);
+    background-color: var(--color-bg-raised);
+    background-image: var(--surface-sheen-quiet);
+    color: var(--color-text-muted);
+    box-shadow:
+      inset 0 0 0 1px var(--color-border-bright),
+      var(--shadow-1);
+    cursor: pointer;
+  }
+  .btn-icon::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--color-bg-hover);
+    box-shadow: inset 0 0 0 1px var(--color-steel);
+    opacity: 0;
+    transition: opacity var(--duration-fast) linear;
+  }
+  .btn-icon:hover,
+  .btn-icon[aria-pressed="true"] {
+    color: var(--color-text);
+  }
+  .btn-icon:hover::before,
+  .btn-icon[aria-pressed="true"]::before {
+    opacity: 1;
+  }
+
+  /* Surfaces. A card is separated from the page by tone, with a lit top edge and a shaded bottom
+     edge so it reads as a slab and not a flat fill. Real shadows are for things that float:
+     .raised (menus, popovers, bars) and .overlay (dialogs, slide-overs). */
   .card {
-    background: var(--color-bg-card);
+    background: var(--color-bg-card) var(--surface-sheen-card);
     border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
   }
   .well {
     background: var(--color-bg-secondary);
     border-radius: var(--radius-md);
+    box-shadow: var(--shadow-well);
+  }
+  .raised {
+    background: var(--color-bg-raised);
+    border-radius: var(--radius-md);
+    box-shadow:
+      inset 0 0 0 1px var(--color-border-bright),
+      var(--shadow-2);
+  }
+  .overlay {
+    background: var(--color-bg-card);
+    border-radius: var(--radius-xl);
+    box-shadow:
+      inset 0 0 0 1px var(--color-border-bright),
+      var(--shadow-3);
+  }
+  /* A card you can click: it rises a hair, and its shadow fades in on a layer of its own. */
+  .lift {
+    position: relative;
+    transition: transform var(--duration-normal) var(--ease-out-expo);
+  }
+  .lift::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow: var(--shadow-2);
+    opacity: 0;
+    transition: opacity var(--duration-normal) linear;
+  }
+  .lift:hover,
+  .lift:focus-visible {
+    transform: translateY(-2px);
+  }
+  .lift:hover::after,
+  .lift:focus-visible::after {
+    opacity: 1;
+  }
+  .lift:active {
+    transform: translateY(0);
   }
 
-  /* Form fields */
+  /* Form fields: pressed into the surface, with a soft ring when you are in one. */
   .field {
     width: 100%;
     min-height: 44px;
     padding: 10px 14px;
     background: var(--color-bg-secondary);
     border: 1px solid var(--color-border);
-    border-radius: var(--radius-sm);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-well);
     color: var(--color-text);
     font-size: 15px;
   }
   .field::placeholder {
     color: var(--color-text-dim);
   }
+  .field:hover:not(:focus, :disabled) {
+    border-color: var(--color-border-bright);
+  }
   .field:focus {
     outline: none;
     border-color: var(--color-steel);
+    box-shadow:
+      var(--shadow-well),
+      0 0 0 3px var(--focus-halo);
   }
+
+  /* Loading placeholder: a still block with a sheen that slides across it (transform only). */
+  .skeleton {
+    position: relative;
+    overflow: hidden;
+    background: var(--skeleton-base);
+    border-radius: var(--radius-sm);
+  }
+  .skeleton::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent 0%, var(--skeleton-shine) 50%, transparent 100%);
+    transform: translateX(-100%);
+    animation: skeleton-sheen var(--duration-shimmer) ease-in-out infinite;
+  }
+
+  /* A page or a tab arriving: it fades in. Opacity only, so nothing fixed inside it moves. */
+  .enter,
+  .enter-each > * {
+    animation: enter-fade var(--duration-normal) var(--ease-out-expo) backwards;
+  }
+
+  /* A row of tabs or chips wider than its space (components/ui/ScrollStrip): it scrolls, with no
+     scrollbar, and fades out at whichever end has more to show. */
+  .scroll-strip {
+    overflow-x: auto;
+    scrollbar-width: none;
+    --fade-start: 0px;
+    --fade-end: 0px;
+    mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%);
+  }
+  .scroll-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .scroll-strip[data-more-start="true"] {
+    --fade-start: 84px;
+  }
+  .scroll-strip[data-more-end="true"] {
+    --fade-end: 84px;
+  }
+
+  /* Draggable divider between two panels. The grab area is wide; the line you see is thin. */
+  .resize-handle {
+    position: relative;
+    display: none;
+    flex: none;
+    align-self: stretch;
+    width: var(--resizer-size);
+    cursor: col-resize;
+    touch-action: none;
+    user-select: none;
+  }
+  .resize-handle::before,
+  .resize-handle::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    border-radius: var(--radius-pill);
+    pointer-events: none;
+    transition: opacity var(--duration-fast) linear;
+  }
+  /* the full-height line: only while you are on it */
+  .resize-handle::before {
+    top: 4px;
+    bottom: 4px;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--color-resizer-active);
+    opacity: 0;
+  }
+  /* the grip: always there, so the divider can be found */
+  .resize-handle::after {
+    top: 50%;
+    width: 4px;
+    height: 40px;
+    margin: -20px 0 0 -2px;
+    background: var(--color-resizer);
+  }
+  .resize-handle:hover::before,
+  .resize-handle:focus-visible::before,
+  .resize-handle[data-dragging="true"]::before {
+    opacity: 1;
+  }
+  .resize-handle:hover::after,
+  .resize-handle:focus-visible::after,
+  .resize-handle[data-dragging="true"]::after {
+    opacity: 0;
+  }
+  .resize-handle:focus-visible {
+    outline: none;
+  }
+  /* Column dividers in a list header: the same handle and the same grip as between panels, laid
+     over the gap before a column. On hover, focus or while dragging, its line runs down through
+     the whole list (the list's card clips it), so it is plain which edge is about to move. */
+  .col-handle {
+    position: absolute;
+    top: -10px;
+    bottom: -10px;
+    left: calc(var(--col-gap, 16px) * -1);
+    width: var(--col-gap, 16px);
+  }
+  /* A faint rule between the columns, always there, so the grip sits on something. */
+  .col-handle::before {
+    top: -4px;
+    bottom: auto;
+    height: 200vh;
+    width: 1px;
+    margin-left: -0.5px;
+    background: var(--color-border);
+    opacity: 1;
+  }
+  .col-handle:hover::before,
+  .col-handle:focus-visible::before,
+  .col-handle[data-dragging="true"]::before {
+    width: 2px;
+    margin-left: -1px;
+    background: var(--color-resizer-active);
+  }
+  /* The grip stays put on a column rule (on a panel divider it gives way to the line). */
+  .col-handle:hover::after,
+  .col-handle:focus-visible::after,
+  .col-handle[data-dragging="true"]::after {
+    opacity: 1;
+    background: var(--color-resizer-active);
+  }
+  .col-handle::after {
+    width: 5px;
+    height: 20px;
+    margin: -10px 0 0 -2.5px;
+    background: var(--color-text-dim);
+  }
+  /* The strip a panel divider and its round button sit in: a hairline, so the button reads as
+     part of a divider and not as something floating between two panes. */
+  .pane-rail::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    margin-left: -0.5px;
+    background: var(--color-border-bright);
+  }
+  @media (width >= 64rem), (width >= 48rem) and (orientation: landscape) {
+    .resize-handle {
+      display: block;
+    }
+  }
+}
+
+@keyframes skeleton-sheen {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes enter-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* While a divider is being dragged nothing else should react or select. */
+html[data-resizing="true"],
+html[data-resizing="true"] * {
+  cursor: col-resize !important;
+  user-select: none !important;
 }
 
 /* The site's utility label: mono, uppercase, wide tracking. Times, IDs, small counts only. */
@@ -134,8 +451,8 @@ body {
 }
 
 ::selection {
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+  background: var(--color-accent-fill);
+  color: var(--color-on-accent-fill);
 }
 
 :focus-visible {
@@ -143,11 +460,14 @@ body {
   outline-offset: 2px;
 }
 
-/* Native date pickers and selects follow the dark ground. */
+/* Native date pickers and selects follow the ground they sit on. */
 input,
 select,
 textarea {
   color-scheme: dark;
+}
+html[data-scheme="light"] :is(input, select, textarea) {
+  color-scheme: light;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -156,5 +476,15 @@ textarea {
   *::after {
     transition-duration: 0ms !important;
     animation-duration: 0ms !important;
+  }
+  /* Nothing sinks, lifts or slides: the state still changes, it just doesn't travel. */
+  :where(button, [role="button"], [role="tab"], summary, a.btn):active,
+  .btn:active:not(:disabled),
+  .lift:hover,
+  .lift:focus-visible {
+    transform: none;
+  }
+  .skeleton::after {
+    animation: none;
   }
 }

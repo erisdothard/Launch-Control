@@ -41,7 +41,7 @@ export default async function WorkspacePage() {
           <ul className="card">
             {people.map((p) => (
               <li key={p.email} className="flex items-center gap-4 border-t border-[var(--color-border)] px-5 py-4 first:border-t-0 sm:px-7">
-                <UserAvatar email={p.email} size={40} />
+                <UserAvatar email={p.email} size="md" />
                 <div className="min-w-0 flex-1">
                   <p className="text-[16px] font-medium break-all text-[var(--color-text)]">
                     {p.email}
@@ -81,7 +81,7 @@ export default async function WorkspacePage() {
           <ul className="card grid grid-cols-1 overflow-hidden md:grid-cols-2">
             {LINKS.map((l) => (
               <li key={l.href} className="border-t border-[var(--color-border)] first:border-t-0 md:[&:nth-child(2)]:border-t-0 md:odd:border-r">
-                <Link href={l.href} className="block h-full px-5 py-4 transition-colors duration-[var(--duration-fast)] hover:bg-[var(--color-bg-hover)] focus-visible:-outline-offset-2 active:bg-[var(--color-bg-secondary)] sm:px-7">
+                <Link href={l.href} className="block h-full px-5 py-4 duration-[var(--duration-fast)] hover:bg-[var(--color-bg-hover)] focus-visible:-outline-offset-2 active:bg-[var(--color-bg-secondary)] sm:px-7">
                   <span className="block text-[16px] font-medium text-[var(--color-text)]">{l.label}</span>
                   <span className="mt-0.5 block text-[15px] text-[var(--color-text-muted)]">{l.about}</span>
                 </Link>

@@ -172,7 +172,7 @@ function AddOne() {
                 type="button"
                 aria-pressed={kind === k}
                 onClick={() => setKind(k)}
-                className={`btn btn-sm ${kind === k ? "btn-primary" : "btn-secondary"}`}
+                className={`btn btn-sm ${kind === k ? "btn-selected" : "btn-secondary"}`}
               >
                 {KIND_LABELS[k]}
               </button>
@@ -307,7 +307,7 @@ function Upload() {
         Save the sheet as a CSV file (in Google Sheets: File, Download, CSV). The first row should name the columns. The CRM reads columns called
         Company, Website and Email, and Note if there is one. Each row can add the company, its website and the email address.
       </p>
-      <label className="well mt-4 flex cursor-pointer items-center justify-center px-5 py-5 text-[15px] text-[var(--color-text)] transition-colors duration-150 hover:bg-[var(--color-bg-card)] focus-within:ring-2 focus-within:ring-[var(--color-accent)]">
+      <label className="well mt-4 flex cursor-pointer items-center justify-center px-5 py-5 text-[15px] text-[var(--color-text)] duration-150 hover:bg-[var(--color-bg-card)] focus-within:ring-2 focus-within:ring-[var(--color-accent)]">
         <span className="font-medium">{fileName || "Choose a CSV file"}</span>
         <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => handleFile(e.target.files?.[0])} disabled={pending} />
       </label>
@@ -453,7 +453,7 @@ function EntryList({ page, category, search }: Omit<Props, "automatic">) {
               key={c.label}
               href={href({ category: c.key })}
               aria-current={category === c.key ? "page" : undefined}
-              className={`btn btn-sm ${category === c.key ? "btn-primary" : "btn-secondary"}`}
+              className={`btn btn-sm ${category === c.key ? "btn-selected" : "btn-secondary"}`}
             >
               {c.label} <span className="tabular opacity-70">{c.n.toLocaleString("en-US")}</span>
             </Link>
@@ -531,7 +531,7 @@ function EntryList({ page, category, search }: Omit<Props, "automatic">) {
                   onClick={() => remove(e)}
                   disabled={removing === e.id}
                   aria-label={`Remove ${e.label}`}
-                  className="order-2 flex h-9 w-9 items-center justify-center self-start rounded-[var(--radius-sm)] text-[var(--color-text-dim)] transition-colors duration-150 hover:bg-[var(--color-bg-secondary)] hover:text-[var(--color-hot)] disabled:opacity-50 md:order-none md:self-center"
+                  className="order-2 flex h-9 w-9 items-center justify-center self-start rounded-[var(--radius-sm)] text-[var(--color-text-dim)] duration-150 hover:bg-[var(--color-bg-secondary)] hover:text-[var(--color-hot)] disabled:opacity-50 md:order-none md:self-center"
                 >
                   <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
                     <path d="M4 4l8 8M12 4l-8 8" />

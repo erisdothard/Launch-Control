@@ -5,6 +5,8 @@ import CampaignControls, { AutoRefresh } from "@/components/compose/CampaignCont
 import RecipientTable from "@/components/compose/RecipientTable";
 import ReminderChange from "@/components/compose/ReminderChange";
 import ReviewList from "@/components/compose/ReviewList";
+import { getLayoutPrefs } from "@/lib/layout/server";
+import { isCollapsed, panelWidth } from "@/lib/layout/prefs";
 import CampaignSettings, { type CampaignSettingsValue } from "@/components/compose/CampaignSettings";
 import { campaignActivity, followUpCount, pauseReasonWords } from "@/lib/campaigns/review";
 import CampaignLeaveOut from "@/components/compose/CampaignLeaveOut";
@@ -90,7 +92,7 @@ function Template({ text }: { text: string }) {
     <p className="text-[16px] leading-relaxed whitespace-pre-wrap text-[var(--color-text)]">
       {parts.map((p, i) =>
         p.startsWith("{{") ? (
-          <span key={i} className="rounded-[4px] bg-[var(--color-steel)]/[0.12] px-1 font-mono text-[14px] text-[var(--color-steel)]">
+          <span key={i} className="rounded-[var(--radius-sm)] bg-[var(--color-steel)]/[0.12] px-1 font-mono text-[14px] text-[var(--color-steel)]">
             {p}
           </span>
         ) : (
@@ -154,12 +156,15 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
       ...(c.attachments.length ? [`attached: ${c.attachments.map((a) => a.name).join(", ")}`] : []),
       "an unsubscribe link on each",
     ];
+    const layout = await getLayoutPrefs();
     return (
-      <>
+      <div className="group/review">
         <Link href={`/admin/campaigns${q}`} className="btn-quiet mb-4 inline-flex items-center gap-1.5 text-[15px]">
           <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M9 3L5 7l4 4" /></svg>
           All campaigns
         </Link>
+        {/* "Focus on the emails" in the list folds this header and the settings away (lg and up). */}
+        <div className="lg:group-has-[[data-review-focus=true]]/review:hidden">
         <AdminHeader
           title={`${ready} ${ready === 1 ? "email" : "emails"} ready`}
           subtitle={c.fromAddress ? `From ${c.fromAddress}. Nothing goes out until you send.` : "Nothing goes out until you send."}
@@ -183,9 +188,10 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
             <CampaignLeaveOut id={c.id} entries={leftOut} editable demo={demo} />
           </div>
         )}
+        </div>
         {/* Changing the shared words above re-reads the list, so every email shows as it now goes out. */}
-        <ReviewList key={`${c.subject}\u0000${c.bodyText}`} campaignId={c.id} fromAddress={c.fromAddress} subject={c.subject} body={c.bodyText} dailyLimit={c.dailyLimit} mailboxCap={mailboxCap} extras={alsoGoes} flags={flags} includeSignature={c.includeSignature} signature={signature} recipients={c.recipients} agentDraft={(c.createdBy ?? "").startsWith("agent:")} demo={demo} />
-      </>
+        <ReviewList key={`${c.subject}\u0000${c.bodyText}`} campaignId={c.id} fromAddress={c.fromAddress} subject={c.subject} body={c.bodyText} dailyLimit={c.dailyLimit} mailboxCap={mailboxCap} extras={alsoGoes} flags={flags} includeSignature={c.includeSignature} signature={signature} recipients={c.recipients} agentDraft={(c.createdBy ?? "").startsWith("agent:")} demo={demo} measure={panelWidth(layout, "reviewMeasure")} focused={isCollapsed(layout, "reviewSettings")} />
+      </div>
     );
   }
 
@@ -255,7 +261,7 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
       {/* Hero: where it stands */}
       <div className="card relative overflow-hidden">
         <span aria-hidden="true" className="absolute top-0 bottom-0 left-0 flex w-[5px] flex-col">
-          <i className="flex-[5] bg-[var(--color-accent)]" />
+          <i className="flex-[5] bg-[var(--color-accent-fill)]" />
           <i className="flex-[3] bg-[var(--color-livery-orange)]" />
           <i className="flex-[2] bg-[var(--color-livery-red)]" />
         </span>
@@ -275,7 +281,7 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
             {c.status === "sending" && <p className="mt-1 text-[15px] text-[var(--color-text-dim)]">To change anything, pause it first.</p>}
             {(
               <>
-                <div className="mt-5 h-2 w-full overflow-hidden rounded-full bg-white/[0.06]" role="progressbar" aria-valuemin={0} aria-valuemax={audience} aria-valuenow={n.sent + n.failed} aria-label="Sent so far">
+                <div className="mt-5 h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-hover-strong)]" role="progressbar" aria-valuemin={0} aria-valuemax={audience} aria-valuenow={n.sent + n.failed} aria-label="Sent so far">
                   <div className="flex h-full">
                     <i className="block bg-[var(--color-steel)]" style={{ width: `${(n.sent / audience) * 100}%` }} />
                     <i className="block bg-[var(--color-hot)]" style={{ width: `${(n.failed / audience) * 100}%` }} />

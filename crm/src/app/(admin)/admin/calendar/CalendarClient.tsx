@@ -284,7 +284,7 @@ export default function CalendarClient({ year, month, events: allEvents, dated: 
   if (!mounted) return <div aria-busy="true" className="card min-h-[36rem]" />;
 
   const navClass =
-    "flex h-11 min-w-11 items-center justify-center rounded-[var(--radius-sm)] px-3 text-base text-[var(--color-text-muted)] transition-colors duration-150 hover:bg-[var(--color-bg-secondary)] hover:text-[var(--color-text)]";
+    "flex h-11 min-w-11 items-center justify-center rounded-[var(--radius-sm)] px-3 text-base text-[var(--color-text-muted)] duration-150 hover:bg-[var(--color-bg-secondary)] hover:text-[var(--color-text)]";
 
   const hiddenOnDay =
     allEvents.filter((e) => !show.has(kindOf(e)) && eventDays(e).includes(selected)).length +
@@ -306,7 +306,7 @@ export default function CalendarClient({ year, month, events: allEvents, dated: 
             type="button"
             aria-pressed={on}
             onClick={() => toggleKind(k.key)}
-            className={`flex h-11 items-center gap-2.5 rounded-full px-4 text-[15px] transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-steel)] ${
+            className={`flex h-11 items-center gap-2.5 rounded-full px-4 text-[15px] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-steel)] ${
               on
                 ? "bg-[var(--color-bg-card)] text-[var(--color-text)] shadow-[inset_0_0_0_1px_var(--color-border-bright)]"
                 : "text-[var(--color-text-dim)] shadow-[inset_0_0_0_1px_var(--color-border)] hover:text-[var(--color-text)]"
@@ -363,13 +363,13 @@ export default function CalendarClient({ year, month, events: allEvents, dated: 
                 }}
                 aria-pressed={isSelected}
                 aria-label={`${cell}${count ? `, ${count} items` : ""}`}
-                className={`relative flex min-h-16 flex-col items-stretch gap-1.5 border-r border-b border-[var(--color-border)] p-1.5 text-left transition-colors duration-150 [&:nth-child(7n)]:border-r-0 [&:nth-last-child(-n+7)]:border-b-0 sm:min-h-[7.5rem] sm:p-2 ${
+                className={`relative flex min-h-16 flex-col items-stretch gap-1.5 border-r border-b border-[var(--color-border)] p-1.5 text-left duration-150 [&:nth-child(7n)]:border-r-0 [&:nth-last-child(-n+7)]:border-b-0 sm:min-h-[7.5rem] sm:p-2 ${
                   isSelected ? "bg-[var(--color-bg-secondary)] shadow-[inset_0_0_0_1px_var(--color-border-bright)]" : "hover:bg-[var(--color-bg-hover)]"
                 } ${inMonth(cell) ? "" : "opacity-40"}`}
               >
                 <span
                   className={`flex h-7 w-7 items-center justify-center self-start rounded-full text-sm tabular ${
-                    isToday ? "bg-[var(--color-steel)] font-semibold text-[var(--color-on-accent)]" : isSelected ? "text-[var(--color-text)]" : "text-[var(--color-text-muted)]"
+                    isToday ? "bg-[var(--color-steel)] font-semibold text-[var(--color-on-steel)]" : isSelected ? "text-[var(--color-text)]" : "text-[var(--color-text-muted)]"
                   }`}
                 >
                   {Number(cell.slice(8))}
@@ -447,7 +447,7 @@ export default function CalendarClient({ year, month, events: allEvents, dated: 
                   <span aria-hidden="true" className={`w-[3px] self-stretch rounded-full ${KIND_BAR[kindOf(e)]}`} />
                   <span className={`pt-px text-sm text-[var(--color-text-dim)] tabular ${e.allDay ? "" : "font-mono"}`}>{when}</span>
                   <span className="min-w-0">
-                    <span className="block text-base font-medium text-[var(--color-text)] group-hover:text-white">{e.title}</span>
+                    <span className="block text-base font-medium text-[var(--color-text)] group-hover:text-[var(--color-text-strong)]">{e.title}</span>
                     <span className="mt-0.5 block text-sm text-[var(--color-text-muted)]">
                       {e.allDay ? (kindOf(e) === "meeting" ? "Meeting" : "Event") : `Until ${timeLabel(e.endsAt)}`}
                       {e.leadId && leadName.get(e.leadId) ? ` · ${leadName.get(e.leadId)}` : ""}
@@ -460,7 +460,7 @@ export default function CalendarClient({ year, month, events: allEvents, dated: 
                 </>
               );
               const rowClass =
-                "group grid w-full grid-cols-[3px_4.75rem_minmax(0,1fr)] gap-x-3 border-b border-[var(--color-border)] py-3.5 text-left transition-colors duration-150 hover:bg-[var(--color-bg-hover)]";
+                "group grid w-full grid-cols-[3px_4.75rem_minmax(0,1fr)] gap-x-3 border-b border-[var(--color-border)] py-3.5 text-left duration-150 hover:bg-[var(--color-bg-hover)]";
               return (
                 <li key={e.id}>
                   {e.outlookLink ? (
@@ -479,12 +479,12 @@ export default function CalendarClient({ year, month, events: allEvents, dated: 
               <li key={d.key}>
                 <Link
                   href={d.href}
-                  className="group grid grid-cols-[3px_4.75rem_minmax(0,1fr)] gap-x-3 border-b border-[var(--color-border)] py-3.5 transition-colors duration-150 hover:bg-[var(--color-bg-hover)]"
+                  className="group grid grid-cols-[3px_4.75rem_minmax(0,1fr)] gap-x-3 border-b border-[var(--color-border)] py-3.5 duration-150 hover:bg-[var(--color-bg-hover)]"
                 >
                   <span aria-hidden="true" className={`w-[3px] self-stretch rounded-full ${KIND_BAR[d.kind]}`} />
                   <span className="pt-px text-sm text-[var(--color-text-dim)]">{KIND_LABEL[d.kind]}</span>
                   <span className="min-w-0">
-                    <span className="block text-base font-medium text-[var(--color-text)] group-hover:text-white">{d.title}</span>
+                    <span className="block text-base font-medium text-[var(--color-text)] group-hover:text-[var(--color-text-strong)]">{d.title}</span>
                     <span className="mt-0.5 block text-sm text-[var(--color-text-muted)]">{d.detail}</span>
                   </span>
                 </Link>

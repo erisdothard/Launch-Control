@@ -11,6 +11,8 @@ import type { DueFilterKey } from "@/lib/leads/dueFilter";
 import LocalDate from "@/components/admin/LocalDate";
 import { followUpState } from "@/lib/leads/followUp";
 import { Avatar, Check } from "@/components/compose/ui";
+import ColumnHandle, { useColumnWidths } from "@/components/ui/ColumnHandle";
+import ScrollStrip from "@/components/ui/ScrollStrip";
 import { HANDOFF_KEY, URL_LEAD_LIMIT } from "@/components/compose/types";
 import { TemperatureBadge } from "@/components/records/Temperature";
 import { TEMPERATURES, TEMPERATURE_LABEL, type Temperature } from "@/lib/leads/temperature";
@@ -69,14 +71,19 @@ interface LeadsTableClientProps {
   due: DueFilterKey | null;
   dueCounts: Record<DueFilterKey, number>;
   temperature: Temperature | null;
+  /** Status, Last contact and Next step column widths as this person left them. */
+  columns: number[];
 }
 
 // The leads list. Tick people (or everyone in the view) to email them together.
-export default function LeadsTableClient({ leads, view, counts, searchQuery, today, due, dueCounts, temperature }: LeadsTableClientProps) {
+export default function LeadsTableClient({ leads, view, counts, searchQuery, today, due, dueCounts, temperature, columns }: LeadsTableClientProps) {
   const router = useRouter();
+  const cols = useColumnWidths("leads", columns);
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [search, setSearch] = useState(searchQuery);
+  // Phones: temperature and the "has" chips fold away behind Filters, so the list starts sooner.
+  const [filtersOpen, setFiltersOpen] = useState(false);
   // Kept across views, so a list can be built from more than one view.
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
@@ -130,7 +137,7 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
   return (
     <div className={selected.size ? "pb-28" : ""}>
       {/* Views: kept current by the database, so a lead shows up here the moment something happens */}
-      <nav aria-label="Lead views" className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b border-[var(--color-border)] px-1">
+      <ScrollStrip as="nav" aria-label="Lead views" className="mb-5 flex gap-1 border-b border-[var(--color-border)]">
         {LEAD_VIEWS.map((v) => {
           const active = v.key === view;
           const n = counts[v.key];
@@ -142,7 +149,7 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
               aria-current={active ? "page" : undefined}
               title={v.hint}
               onClick={() => pushParams({ view: v.key })}
-              className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-[15px] transition-colors ${
+              className={`-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-3 text-[15px] ${
                 active
                   ? "border-[var(--color-steel)] font-medium text-[var(--color-text)]"
                   : "border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
@@ -153,7 +160,7 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
             </button>
           );
         })}
-      </nav>
+      </ScrollStrip>
 
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <form
@@ -175,13 +182,16 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
             className="field"
           />
         </form>
-        <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className="btn btn-secondary btn-sm self-start sm:hidden" aria-expanded={filtersOpen} aria-controls="lead-filters" onClick={() => setFiltersOpen((o) => !o)}>
+          {filtersOpen ? "Hide filters" : temperature ? "Filters (1 on)" : "Filters"}
+        </button>
+        <div id="lead-filters" className={`flex-wrap items-center gap-3 sm:flex ${filtersOpen ? "flex" : "hidden"}`}>
           <label className="relative">
             <span className="sr-only">Temperature</span>
             <select
               value={temperature ?? ""}
               onChange={(e) => pushParams({ temp: e.target.value })}
-              className={`h-10 cursor-pointer appearance-none rounded-full bg-transparent pr-9 pl-4 text-[15px] shadow-[inset_0_0_0_1px_var(--color-border-bright)] transition-colors hover:text-[var(--color-text)] ${
+              className={`h-10 cursor-pointer appearance-none rounded-full bg-transparent pr-9 pl-4 text-[15px] shadow-[inset_0_0_0_1px_var(--color-border-bright)] hover:text-[var(--color-text)] ${
                 temperature ? "font-medium text-[var(--color-text)] shadow-[inset_0_0_0_1px_var(--color-steel)]" : "text-[var(--color-text-muted)]"
               }`}
             >
@@ -206,9 +216,9 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
 
       {/* Columns follow the card's own width, not the screen's: beside the sidebar on a narrow
           or sideways screen the card is far narrower than the window. Under 56rem it stacks. */}
-      <div className="card @container overflow-hidden">
+      <div {...cols.wrapper} className="card @container overflow-hidden">
         {/* Column heads double as the select-all control */}
-        <div className="flex items-center gap-4 border-b border-[var(--color-border)] px-4 py-3 sm:px-5 @4xl:grid @4xl:grid-cols-[22px_36px_minmax(0,1fr)_230px_140px_200px]">
+        <div className="flex items-center gap-4 border-b border-[var(--color-border)] px-4 py-3 sm:px-5 @4xl:grid @4xl:grid-cols-[22px_36px_minmax(180px,1fr)_minmax(110px,var(--col-1))_minmax(100px,var(--col-2))_minmax(110px,var(--col-3))]">
           <Check
             checked={allInView}
             indeterminate={inViewSelected > 0}
@@ -219,9 +229,12 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
           <span className="text-[14px] text-[var(--color-text-dim)] @4xl:col-span-2">
             {inViewSelected > 0 ? `${inViewSelected} of ${leads.length} in this view selected` : `Select all ${leads.length} in this view`}
           </span>
-          <span className="hidden text-[14px] text-[var(--color-text-dim)] @4xl:block">Status</span>
-          <span className="hidden text-[14px] text-[var(--color-text-dim)] @4xl:block">Last contact</span>
-          <span className="hidden text-[14px] text-[var(--color-text-dim)] @4xl:block">Next step</span>
+          {["Status", "Last contact", "Next step"].map((heading, i) => (
+            <span key={heading} className="relative hidden text-[14px] text-[var(--color-text-dim)] @4xl:block">
+              <ColumnHandle columns={cols} index={i} name={heading} />
+              {heading}
+            </span>
+          ))}
         </div>
 
         <ul>
@@ -232,7 +245,7 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
               <li
                 key={lead.id}
                 onClick={() => router.push(`/admin/leads/${lead.id}`)}
-                className={`group grid cursor-pointer grid-cols-[22px_36px_minmax(0,1fr)] items-start gap-x-4 gap-y-2 border-b border-[var(--color-border)] px-4 py-4 transition-colors last:border-0 hover:bg-[var(--color-bg-hover)] sm:px-5 @4xl:grid-cols-[22px_36px_minmax(0,1fr)_230px_140px_200px] ${
+                className={`group grid cursor-pointer grid-cols-[22px_36px_minmax(0,1fr)] items-start gap-x-4 gap-y-2 border-b border-[var(--color-border)] px-4 py-4 last:border-0 hover:bg-[var(--color-bg-hover)] sm:px-5 @4xl:grid-cols-[22px_36px_minmax(180px,1fr)_minmax(110px,var(--col-1))_minmax(100px,var(--col-2))_minmax(110px,var(--col-3))] ${
                   on ? "bg-[var(--color-accent)]/[0.04]" : ""
                 }`}
               >
@@ -244,7 +257,7 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
                   <Link
                     href={`/admin/leads/${lead.id}`}
                     onClick={(e) => e.stopPropagation()}
-                    className="block truncate text-[16px] font-semibold text-[var(--color-text)] group-hover:text-white"
+                    className="block truncate text-[16px] font-semibold text-[var(--color-text)] group-hover:text-[var(--color-text-strong)]"
                   >
                     {name.primary}
                     {name.secondary && <span className="font-normal text-[var(--color-text-dim)]"> · {name.secondary}</span>}
@@ -300,7 +313,7 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
         <div
           role="region"
           aria-label="Selected leads"
-          className="fixed inset-x-4 bottom-[84px] z-40 mx-auto flex max-w-2xl items-center gap-3 rounded-[var(--radius-lg)] bg-[var(--color-bg-secondary)] px-4 py-3 shadow-[inset_0_0_0_1px_var(--color-border-bright),0_16px_48px_rgba(0,0,0,0.55)] sm:px-5 shell:bottom-6 shell:left-[calc(var(--nav-w)+2rem)]"
+          className="fixed inset-x-4 bottom-[84px] z-40 mx-auto flex max-w-2xl items-center gap-3 raised rounded-[var(--radius-lg)] px-4 py-3 sm:px-5 shell:bottom-6 shell:left-[calc(var(--nav-w)+2rem)]"
         >
           <div className="min-w-0 flex-1">
             <div className="text-[16px] font-semibold text-[var(--color-text)]">{selected.size} selected</div>

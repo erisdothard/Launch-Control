@@ -13,8 +13,8 @@ import { isReplyCategory, REPLY_CATEGORIES, REPLY_LABELS, type ReplyCategory, ty
 
 const TONE: Record<ReplyTone, { pill: string; dot: string }> = {
   steel: { pill: "bg-[var(--color-steel)]/[0.12] text-[var(--color-text)]", dot: "bg-[var(--color-steel)]" },
-  neutral: { pill: "bg-white/[0.06] text-[var(--color-text-muted)]", dot: "bg-[var(--color-text-dim)]" },
-  closed: { pill: "bg-white/[0.04] text-[var(--color-text-dim)]", dot: "bg-white/25" },
+  neutral: { pill: "bg-[var(--color-bg-hover-strong)] text-[var(--color-text-muted)]", dot: "bg-[var(--color-text-dim)]" },
+  closed: { pill: "bg-[var(--color-bg-hover)] text-[var(--color-text-dim)]", dot: "bg-[var(--color-text-dim)]" },
 };
 
 /** The label alone, read-only: the Inbox thread list. */
