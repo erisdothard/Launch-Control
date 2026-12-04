@@ -78,7 +78,7 @@ function Funnel({ rows }: { rows: FunnelRow[] }) {
 
 function Money({ rows }: { rows: MoneyRow[] }) {
   return (
-    <section aria-labelledby="analytics-money">
+    <section aria-labelledby="analytics-money" className="card px-6 py-7 sm:px-7">
       <h2 id="analytics-money" className="mb-1 text-[20px] font-semibold text-[var(--color-text)]">
         {PAGE.moneyHeading}
       </h2>
@@ -274,7 +274,7 @@ export default function AnalyticsClient({ report, initialBy }: AnalyticsClientPr
     <>
       <div className="grid grid-cols-1 gap-x-11 gap-y-10 min-[1100px]:grid-cols-[minmax(0,1fr)_340px]">
         <Funnel rows={report.funnel} />
-        <aside className="min-w-0 min-[1100px]:pt-6">
+        <aside className="min-w-0">
           <Money rows={report.money} />
         </aside>
       </div>

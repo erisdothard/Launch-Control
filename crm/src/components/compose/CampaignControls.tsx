@@ -42,14 +42,16 @@ export default function CampaignControls({ id, status, hasFollowUp, demo }: Camp
   }
 
   return (
-    <div className="flex flex-col items-start gap-2 sm:items-end">
+    <div className="flex flex-col items-stretch gap-2 sm:items-end">
       <div className="flex flex-wrap gap-3">
         {status === "draft" && (
           <>
-            <Link href={`/admin/campaigns/new?from=${id}${q}`} className="btn btn-secondary max-sm:h-10 max-sm:px-3.5 max-sm:text-[10px]">
-              Add people or follow-ups
+            <Link href={`/admin/campaigns/new?from=${id}${q}`} className="btn btn-secondary max-sm:flex-1" aria-label="Add people or follow-ups">
+              {/* Phones get the short label, so this and Delete share one row. */}
+              <span className="sm:hidden">Add people</span>
+              <span className="hidden sm:inline">Add people or follow-ups</span>
             </Link>
-            <button type="button" className="btn btn-secondary max-sm:h-10 max-sm:px-3.5 max-sm:text-[10px]" disabled={pending} onClick={() => run("delete_draft", "Delete all of these emails? This can't be undone.")}>
+            <button type="button" className="btn btn-secondary" disabled={pending} onClick={() => run("delete_draft", "Delete all of these emails? This can't be undone.")}>
               Delete
             </button>
           </>
