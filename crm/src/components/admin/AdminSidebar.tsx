@@ -9,6 +9,10 @@ import { useState } from "react";
 import { NAV_KEYS, type NavKey } from "@/lib/nav/order";
 import { useNavOrder } from "./useNavOrder";
 import NavReorder from "./NavReorder";
+import SidebarGroups, { type SetupProgress } from "./SidebarGroups";
+import UserAvatar from "./UserAvatar";
+import { MAIN_ENTRIES, MAIN_KEYS, isMainKey, mainOrder, reorderableMain, withMainOrder } from "@/lib/nav/groups";
+import type { NavLayout } from "@/lib/prefs/uiPrefs";
 
 const crmItems = [
   {
@@ -186,12 +190,17 @@ interface AdminSidebarProps {
   /** Icons only, to give the page more room. */
   collapsed: boolean;
   onToggle: () => void;
+  /** "setup" is the Main / Setup menu, for people who turned it on; everyone else keeps the classic one. */
+  layout?: NavLayout;
+  /** Where the setup checklist stands (Main / Setup menu only). */
+  setup?: SetupProgress | null;
 }
 
 // The real CRM links to the demo deployment so Max can open it in front of a client. The demo itself has no such link.
 const demoUrl = process.env.NEXT_PUBLIC_DEMO_MODE === "1" ? null : (process.env.NEXT_PUBLIC_DEMO_URL ?? null);
 
-export default function AdminSidebar({ userEmail, companyName, logoUrl, unread, approvals = 0, userId, navOrder, collapsed, onToggle }: AdminSidebarProps) {
+export default function AdminSidebar({ userEmail, companyName, logoUrl, unread, approvals = 0, userId, navOrder, collapsed, onToggle, layout = "classic", setup = null }: AdminSidebarProps) {
+  const grouped = layout === "setup";
   const { order, save } = useNavOrder(userId, navOrder);
   // Reorder mode holds a working copy; Done saves it.
   const [reorder, setDraft] = useState<NavKey[] | null>(null);
@@ -199,6 +208,8 @@ export default function AdminSidebar({ userEmail, companyName, logoUrl, unread, 
   const draft = collapsed ? null : reorder;
   const byKey = new Map(crmItems.map((i) => [i.key, i]));
   const ordered = order.map((k) => byKey.get(k)!);
+  // Main / Setup menu: Main follows the same saved order, and only Main can be rearranged.
+  const main = mainOrder(order);
   const pathname = usePathname();
   const search = useSearchParams();
   // The Inbox badge is incoming mail nobody has opened. Drafts are a folder inside the Inbox.
@@ -266,14 +277,16 @@ export default function AdminSidebar({ userEmail, companyName, logoUrl, unread, 
       <nav className="flex-1 overflow-y-auto" aria-label="CRM">
         {draft ? (
           <NavReorder
-            items={draft.map((k) => ({ ...byKey.get(k)!, note: k === "inbox" ? "+ Drafts" : undefined }))}
+            items={draft.map((k) => ({ ...byKey.get(k)!, label: grouped && isMainKey(k) ? (MAIN_ENTRIES[k].shortLabel ?? MAIN_ENTRIES[k].label) : byKey.get(k)!.label, note: !grouped && k === "inbox" ? "+ Drafts" : undefined }))}
             onChange={setDraft}
             onDone={() => {
-              save(draft);
+              save(grouped ? withMainOrder(order, draft) : draft);
               setDraft(null);
             }}
-            onReset={() => setDraft([...NAV_KEYS])}
+            onReset={() => setDraft(grouped ? reorderableMain(MAIN_KEYS) : [...NAV_KEYS])}
           />
+        ) : grouped ? (
+          <SidebarGroups main={main} collapsed={collapsed} unread={unread} approvals={approvals} showOps={isOwner(userEmail)} setup={setup} onReorder={() => setDraft(reorderableMain(main))} />
         ) : (
         <ul className="space-y-0.5">
           {ordered.map((item) => {
@@ -306,6 +319,8 @@ export default function AdminSidebar({ userEmail, companyName, logoUrl, unread, 
         </ul>
         )}
 
+        {/* The Main / Setup menu has its own foot: Settings is spread across Setup there. */}
+        {!grouped && (
         <ul className="mt-6 space-y-0.5">
           {(isOwner(userEmail) ? [opsItem, ...footItems] : footItems).map((item) => (
             <li key={item.href}>
@@ -316,10 +331,12 @@ export default function AdminSidebar({ userEmail, companyName, logoUrl, unread, 
             </li>
           ))}
         </ul>
+        )}
       </nav>
 
       {/* Signed in as, change password, sign out */}
-      {!draft && !collapsed && (
+      {/* The Main / Setup menu keeps this button beside its "Main" heading, where it applies. */}
+      {!draft && !collapsed && !grouped && (
         <button
           type="button"
           onClick={() => setDraft(order)}
@@ -332,12 +349,23 @@ export default function AdminSidebar({ userEmail, companyName, logoUrl, unread, 
         </button>
       )}
       <div className="mt-3 border-t border-[var(--color-border)] px-1 pt-3">
-        <div className={`mb-1 flex items-center gap-2.5 ${collapsed ? "justify-center" : "px-2"}`} title={collapsed ? userEmail || undefined : undefined}>
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--color-bg-secondary)] text-[13px] font-semibold text-[var(--color-steel)] uppercase">
-            {userEmail ? userEmail[0] : "?"}
+        {grouped ? (
+          // Main / Setup menu: Settings has no menu item of its own, so your name is the way to your own settings.
+          <Link
+            href="/admin/settings?tab=profile"
+            aria-label={`Your profile and preferences, ${userEmail || "signed in"}`}
+            title={collapsed ? userEmail || undefined : undefined}
+            className={`mb-1 flex items-center gap-2.5 rounded-[var(--radius-sm)] py-1.5 transition-colors hover:bg-[var(--color-bg-hover)] active:bg-[var(--color-bg-secondary)] ${collapsed ? "justify-center" : "px-2"}`}
+          >
+            <UserAvatar email={userEmail} />
+            {!collapsed && <span className="min-w-0 truncate text-[13px] text-[var(--color-text-muted)]">{userEmail || "Signed in"}</span>}
+          </Link>
+        ) : (
+          <div className={`mb-1 flex items-center gap-2.5 ${collapsed ? "justify-center" : "px-2"}`} title={collapsed ? userEmail || undefined : undefined}>
+            <UserAvatar email={userEmail} />
+            {!collapsed && <p className="min-w-0 truncate text-[13px] text-[var(--color-text-muted)]">{userEmail || "Signed in"}</p>}
           </div>
-          {!collapsed && <p className="min-w-0 truncate text-[13px] text-[var(--color-text-muted)]">{userEmail || "Signed in"}</p>}
-        </div>
+        )}
         {demoUrl && !collapsed && (
           <a href={demoUrl} target="_blank" rel="noopener noreferrer" className="mb-1 flex items-center gap-2 rounded-[var(--radius-sm)] px-2 py-2 text-[13px] text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]">
             <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--color-accent)]" />
