@@ -11,6 +11,7 @@ import {
   MONEY,
   NOTES,
   PAGE,
+  POSITIVE_RATE_EVERYONE,
   ROLES,
   type Dimension,
   type FunnelKey,
@@ -38,6 +39,13 @@ export interface OutreachFact {
   positiveReplies: number;
   laterReplies: number;
   unlabelledReplies: number;
+  /**
+   * Our first email to them came before anything they sent us, and they did not arrive through the
+   * website's inquiry form: this lead was reached by outreach. False for someone who wrote to us
+   * first and was answered. null or absent when the view cannot say yet (before migration
+   * 20261205000041), in which case rates are counted over everyone emailed and labelled so.
+   */
+  weWroteFirst?: boolean | null;
 }
 
 export interface DealFact {
@@ -211,6 +219,20 @@ function resultsByLead(facts: Facts): Map<string, LeadResult> {
 const emailed = (r: LeadResult): boolean => (r.outreach?.emailsSent ?? 0) > 0;
 const active = (r: LeadResult): boolean => emailed(r) || r.meetings > 0 || r.deals > 0 || r.customers > 0;
 
+/** Whether every emailed lead says who wrote first (the view has the column). Nobody emailed: yes. */
+export function outreachKnown(outreach: OutreachFact[]): boolean {
+  return outreach.every((o) => typeof o.weWroteFirst === "boolean");
+}
+
+/**
+ * Whether a lead counts as reached by outreach: we emailed them, and we wrote first. Answering
+ * someone who wrote to us first is not outreach, and counting them made every rate read lower than
+ * the outreach earned. When the database cannot say who wrote first, everyone emailed counts.
+ */
+function reachedBy(known: boolean): (o: OutreachFact | null) => boolean {
+  return (o) => Boolean(o && o.emailsSent > 0 && (!known || o.weWroteFirst === true));
+}
+
 /** Best results first: customers, won value, meetings, positive replies, replies; fewest emails breaks a tie. */
 export function rankGroups(rows: GroupRow[]): GroupRow[] {
   return [...rows].sort(
@@ -225,16 +247,18 @@ export function rankGroups(rows: GroupRow[]): GroupRow[] {
   );
 }
 
-function groupBy(results: LeadResult[], keyOf: (r: LeadResult) => { key: string; label: string; sub: string | null }): GroupRow[] {
+function groupRows(results: LeadResult[], reached: (o: OutreachFact | null) => boolean, keyOf: (r: LeadResult) => { key: string; label: string; sub: string | null }): GroupRow[] {
   const groups = new Map<string, GroupRow>();
   for (const r of results) {
     const k = keyOf(r);
     const g = groups.get(k.key) ?? { ...k, emailed: 0, replied: 0, positive: 0, meetings: 0, deals: 0, customers: 0, wonValue: 0 };
+    // Emailed, Replied and Positive count outreach only, so Positive is a share of the same people.
+    const counts = reached(r.outreach);
     groups.set(k.key, {
       ...g,
-      emailed: g.emailed + (emailed(r) ? 1 : 0),
-      replied: g.replied + ((r.outreach?.replies ?? 0) > 0 ? 1 : 0),
-      positive: g.positive + ((r.outreach?.positiveReplies ?? 0) > 0 ? 1 : 0),
+      emailed: g.emailed + (counts ? 1 : 0),
+      replied: g.replied + (counts && (r.outreach?.replies ?? 0) > 0 ? 1 : 0),
+      positive: g.positive + (counts && (r.outreach?.positiveReplies ?? 0) > 0 ? 1 : 0),
       meetings: g.meetings + r.meetings,
       deals: g.deals + r.deals,
       customers: g.customers + r.customers,
@@ -252,6 +276,8 @@ function buildTables(facts: Facts): GroupTable[] {
   const all = [...resultsByLead(facts).values()];
   const reached = all.filter(emailed);
   const withResults = all.filter(active);
+  const byOutreach = reachedBy(outreachKnown(facts.outreach));
+  const groupBy = (results: LeadResult[], keyOf: (r: LeadResult) => { key: string; label: string; sub: string | null }) => groupRows(results, byOutreach, keyOf);
   const campaignName = new Map(facts.campaigns.map((c) => [c.id, c.name.trim() || GROUP_LABELS.deletedCampaign]));
   const campaignOf = (r: LeadResult) => {
     const id = r.outreach?.firstCampaignId ?? null;
@@ -317,13 +343,26 @@ export function buildReport(facts: Facts): Report {
   const open = facts.deals.filter((d) => d.stage !== "won" && d.stage !== "lost");
   const won = facts.deals.filter((d) => d.stage === "won");
 
+  // The rate's own people: those reached by outreach (we wrote first), not everyone ever emailed.
+  const known = outreachKnown(facts.outreach);
+  const reached = reachedBy(known);
+  const peopleReached = facts.outreach.filter(reached).length;
+  const interestedReached = facts.outreach.filter((o) => reached(o) && o.positiveReplies > 0).length;
+  // Meetings are counted per calendar event; say how many leads that is and how many were never emailed.
+  const emailedIds = new Set(facts.outreach.filter((o) => o.emailsSent > 0).map((o) => o.leadId));
+  const meetingLeads = new Set(facts.meetingLeadIds);
+  const meetingLeadsNeverEmailed = [...meetingLeads].filter((id) => !emailedIds.has(id)).length;
+
   const values: Record<FunnelKey, { value: number | null; note: string | null }> = {
     qualified: { value: qualified, note: null },
     emails: { value: emailsSent, note: NOTES.emails(peopleEmailed, emailsFailed) },
     interested: { value: interested, note: NOTES.interested(unlabelled) },
-    meetings: { value: facts.meetingLeadIds.length, note: null },
+    meetings: { value: facts.meetingLeadIds.length, note: NOTES.meetings(facts.meetingLeadIds.length, meetingLeads.size, meetingLeadsNeverEmailed) },
     opportunities: { value: facts.deals.length, note: null },
-    proposals: { value: facts.proposals, note: facts.proposals === null ? NOTES.proposalsNotRecorded : null },
+    proposals: {
+      value: facts.proposals,
+      note: facts.proposals === null ? NOTES.proposalsNotRecorded : customers > facts.proposals ? NOTES.proposalsBelowCustomers : null,
+    },
     customers: { value: customers, note: null },
   };
   const order: FunnelKey[] = ["qualified", "emails", "interested", "meetings", "opportunities", "proposals", "customers"];
@@ -332,9 +371,18 @@ export function buildReport(facts: Facts): Report {
     return { key, ...FUNNEL[key], value, text: value === null ? PAGE.notRecorded : count(value), note };
   });
 
-  const rate = formatShare(interested, peopleEmailed);
+  const rate = formatShare(interestedReached, peopleReached);
+  const rateNote = [NOTES.interested(unlabelled), known ? NOTES.wroteToUsFirst(peopleEmailed - peopleReached) : null].filter(Boolean).join(" ") || null;
   const money: MoneyRow[] = [
-    { key: "positiveRate", ...MONEY.positiveRate, text: rate ?? NOTES.noOneEmailed, known: rate !== null, note: rate === null ? null : NOTES.interested(unlabelled) },
+    {
+      key: "positiveRate",
+      ...MONEY.positiveRate,
+      // Before the database can say who wrote first, the rate covers everyone emailed, and says so.
+      definition: known ? MONEY.positiveRate.definition : POSITIVE_RATE_EVERYONE,
+      text: rate ?? NOTES.noOneEmailed,
+      known: rate !== null,
+      note: rate === null ? (known ? NOTES.wroteToUsFirst(peopleEmailed - peopleReached) : null) : rateNote,
+    },
     { key: "later", ...MONEY.later, text: peopleEmailed > 0 ? count(later) : NOTES.noOneEmailed, known: peopleEmailed > 0, note: null },
     valueRow("pipelineValue", open, "open"),
     valueRow("wonValue", won, "won"),

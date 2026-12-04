@@ -23,7 +23,8 @@ export const PAGE = {
   funnelLede: "Counted across everything in the CRM. Automatic replies never count as replies.",
   moneyHeading: "Rates, value and cost",
   resultsHeading: "What is producing results",
-  resultsLede: "Ranked by customers and meetings, not by how many emails went out.",
+  resultsLede:
+    "Ranked by customers and meetings, not by how many emails went out. Emailed, Replied and Positive count the people we wrote to first; someone who wrote to us first and got an answer is left out of those three.",
   empty: "No emails have gone out yet, so there is nothing to measure. The numbers fill in as leads are found and emailed.",
   needsSetup: "Analytics needs a database update that has not been applied yet. Nothing is wrong with your data; the numbers appear once the update is in.",
   failed: "The numbers couldn't be read just now. Reload the page to try again.",
@@ -43,36 +44,47 @@ export const FUNNEL: Record<FunnelKey, { label: string; definition: string }> = 
   },
   emails: {
     label: "Emails sent, not bounced",
-    definition: "Emails that left the mailbox and have not come back as failed. Mail servers send no delivery receipt, so this is not proof an email reached an inbox.",
+    definition:
+      "Every email to a lead that left the mailbox and has not come back as failed: campaign emails, follow-ups and replies written by hand alike. Mail servers send no delivery receipt, so this is not proof an email reached an inbox.",
   },
   interested: {
     label: "Interested prospects",
-    definition: "People whose reply was labelled interested, asked about pricing, or wanted more information.",
+    definition: "People whose reply was labelled interested, asked about pricing, or wanted more information, whether we wrote to them first or they wrote to us.",
   },
   meetings: {
     label: "Meetings booked",
-    definition: "Calendar events linked to a lead.",
+    definition:
+      "Calendar events linked to a lead, counted one per meeting: two meetings with the same lead count as two. A lead who was never emailed (a referral, a phone call) counts as well.",
   },
   opportunities: {
     label: "Opportunities created",
     definition: "Deals opened in the pipeline, by hand or from an interested reply.",
   },
   proposals: {
-    label: "Proposals sent",
+    label: "Proposals sent (since recording began)",
     definition: "Deals that have been in the Proposal stage. Recorded from when this page was switched on; a deal that had already moved past Proposal by then is not counted.",
   },
   customers: {
-    label: "Customers acquired",
-    definition: "Records on the Customers page.",
+    label: "Customers acquired (all, including before proposals were recorded)",
+    definition:
+      "Every record on the Customers page. A customer whose deal was won before proposals were recorded, or who was added by hand, has no proposal counted above, so this number can be higher than Proposals sent.",
   },
 };
+
+/**
+ * The positive reply rate's definition while the database cannot yet say who wrote first (before
+ * migration 20261205000041): the rate then covers everyone emailed, and must say so.
+ */
+export const POSITIVE_RATE_EVERYONE =
+  "Of everyone emailed, the share whose reply was labelled interested, pricing or more information. This still includes people who wrote to us first and got an answer, so it reads lower than the outreach alone would.";
 
 export type MoneyKey = "positiveRate" | "later" | "pipelineValue" | "wonValue" | "costPerQualified" | "costPerCustomer";
 
 export const MONEY: Record<MoneyKey, { label: string; definition: string }> = {
   positiveRate: {
     label: "Positive reply rate",
-    definition: "Of the people emailed, the share whose reply was labelled interested, pricing or more information.",
+    definition:
+      "Of the people we wrote to first (a campaign, or a first email written by hand), the share whose reply was labelled interested, pricing or more information. Someone who wrote to us first, by email or through the website form, is left out: answering them is not outreach.",
   },
   later: {
     label: "Said “later”",
@@ -162,7 +174,19 @@ export const NOTES = {
   },
   interested: (unlabelled: number): string | null =>
     unlabelled > 0 ? `${plural(unlabelled, "reply has", "replies have")} no label yet, so this may be low` : null,
+  /** Meetings are events: say how many leads they were with, and how many of those were never emailed. */
+  meetings: (events: number, leads: number, neverEmailed: number): string | null => {
+    const parts = [
+      leads > 0 && events !== leads ? `with ${plural(leads, "lead", "leads")}` : null,
+      neverEmailed > 0 ? `${plural(neverEmailed, "lead here was", "leads here were")} never emailed` : null,
+    ];
+    return parts.filter(Boolean).join(" · ") || null;
+  },
+  /** People emailed who are not in the positive reply rate. */
+  wroteToUsFirst: (people: number): string | null =>
+    people > 0 ? `${plural(people, "person who wrote to us first is", "people who wrote to us first are")} not counted here.` : null,
   proposalsNotRecorded: "The database is not recording deal stages yet.",
+  proposalsBelowCustomers: "Lower than Customers acquired because customers won before proposals were recorded have no proposal on record.",
   pipelineNone: "No open deals",
   wonNone: "No deals won yet",
   valuesMissing: "No values entered",

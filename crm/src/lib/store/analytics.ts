@@ -34,6 +34,8 @@ interface OutreachRow {
   positive_replies: number;
   later_replies: number;
   unlabelled_replies: number;
+  /** From migration 20261205000041; absent until it is applied. */
+  we_wrote_first?: boolean | null;
 }
 interface CandidateRow {
   id: string;
@@ -106,6 +108,8 @@ function toOutreach(r: OutreachRow): OutreachFact {
     positiveReplies: r.positive_replies,
     laterReplies: r.later_replies,
     unlabelledReplies: r.unlabelled_replies,
+    // Who wrote first decides whether this lead counts as outreach (lib/analytics/report.ts).
+    weWroteFirst: typeof r.we_wrote_first === "boolean" ? r.we_wrote_first : null,
   };
 }
 

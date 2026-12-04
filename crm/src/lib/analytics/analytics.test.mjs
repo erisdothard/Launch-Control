@@ -16,8 +16,8 @@ register(
       }`
     )
 );
-const { buildReport, formatShare, formatMoney, share, roleOf, normalizeSubject, rankGroups } = await import("./report.ts");
-const { POSITIVE_REPLY_CATEGORIES, LATER_REPLY_CATEGORY, FUNNEL, MONEY, DIMENSIONS, DIMENSION_ORDER, PAGE, NOTES, ROLES, GROUP_LABELS, COLUMNS, MAX_GROUP_ROWS } =
+const { buildReport, formatShare, formatMoney, share, roleOf, normalizeSubject, rankGroups, outreachKnown } = await import("./report.ts");
+const { POSITIVE_RATE_EVERYONE, POSITIVE_REPLY_CATEGORIES, LATER_REPLY_CATEGORY, FUNNEL, MONEY, DIMENSIONS, DIMENSION_ORDER, PAGE, NOTES, ROLES, GROUP_LABELS, COLUMNS, MAX_GROUP_ROWS } =
   await import("./definitions.ts");
 
 const NOTHING = { leads: [], qualifiedUnlinked: 0, outreach: [], meetingLeadIds: [], deals: [], customerLeadIds: [], proposals: 0, costs: null, campaigns: [] };
@@ -173,6 +173,72 @@ test("the funnel counts people for replies and emails for sends", () => {
   assert.match(row(report, "pipelineValue").note, /1 of 2 open deals has no value typed in/);
   assert.equal(row(report, "wonValue").text, "$18,000");
   assert.equal(row(report, "wonValue").note, null);
+});
+
+// Review fix, 2026-12-04: the rate divided by everyone emailed, replies by hand to people who wrote
+// to us first included, which made the outreach look worse than it was.
+test("the positive reply rate counts only people we wrote to first", () => {
+  const facts = {
+    ...NOTHING,
+    leads: [lead("cold1"), lead("cold2"), lead("cold3"), lead("inquiry1"), lead("inquiry2")],
+    outreach: [
+      reach("cold1", { weWroteFirst: true, firstCampaignId: "c1", replies: 1, positiveReplies: 1 }),
+      reach("cold2", { weWroteFirst: true, firstCampaignId: "c1" }),
+      reach("cold3", { weWroteFirst: true }),
+      // They wrote to us; we answered by hand. One of them is keen. Neither is outreach.
+      reach("inquiry1", { weWroteFirst: false, replies: 1, positiveReplies: 1 }),
+      reach("inquiry2", { weWroteFirst: false }),
+    ],
+    campaigns: [{ id: "c1", name: "Karting tracks" }],
+  };
+  const report = buildReport(facts);
+  assert.equal(row(report, "positiveRate").text, "1 of 3"); // was "2 of 5"
+  assert.equal(row(report, "positiveRate").definition, MONEY.positiveRate.definition);
+  assert.match(row(report, "positiveRate").note, /2 people who wrote to us first are not counted here/);
+  // The counts of people and emails are still everyone: only the rate is narrowed.
+  assert.equal(row(report, "emails").value, 5);
+  assert.equal(row(report, "interested").value, 2);
+  // Tables: Emailed, Replied and Positive are the same people as the rate.
+  const oneAtATime = table(report, "campaign").rows.find((r) => r.label === GROUP_LABELS.noCampaign);
+  assert.deepEqual([oneAtATime.emailed, oneAtATime.replied, oneAtATime.positive], [1, 0, 0]);
+  assert.equal(outreachKnown(facts.outreach), true);
+});
+
+test("until the database says who wrote first, the rate covers everyone and says so", () => {
+  const report = buildReport({ ...NOTHING, outreach: [reach("a", { replies: 1, positiveReplies: 1 }), reach("b")] });
+  assert.equal(row(report, "positiveRate").text, "1 of 2");
+  assert.equal(row(report, "positiveRate").definition, POSITIVE_RATE_EVERYONE);
+  assert.match(POSITIVE_RATE_EVERYONE, /includes people who wrote to us first/);
+  assert.match(MONEY.positiveRate.definition, /people we wrote to first/);
+});
+
+test("the view's rule for who wrote first matches the website lead source", () => {
+  const sql = readFileSync(new URL("../../../supabase/migrations/20261205000041_analytics_outreach_only.sql", import.meta.url), "utf8");
+  const types = readFileSync(new URL("../store/types.ts", import.meta.url), "utf8");
+  const source = types.match(/WEBSITE_LEAD_SOURCE = "([^"]+)"/)?.[1];
+  assert.ok(source);
+  assert.ok(sql.includes(`coalesce(l.source, '') <> '${source}') as we_wrote_first`));
+  // The positive labels are still the page's own list.
+  const inSql = sql.match(/reply_category in \(([^)]*)\)\) as positive_replies/)[1].split(",").map((s) => s.trim().replace(/'/g, ""));
+  assert.deepEqual(inSql.sort(), [...POSITIVE_REPLY_CATEGORIES].sort());
+});
+
+test("meetings say they are events, with how many leads and how many were never emailed", () => {
+  const report = buildReport({ ...NOTHING, outreach: [reach("a")], meetingLeadIds: ["a", "a", "walk-in"] });
+  assert.equal(row(report, "meetings").value, 3);
+  assert.equal(row(report, "meetings").note, "with 2 leads · 1 lead here was never emailed");
+  assert.match(FUNNEL.meetings.definition, /two meetings with the same lead count as two/);
+  assert.match(FUNNEL.meetings.definition, /never emailed/);
+  assert.equal(row(buildReport({ ...NOTHING, outreach: [reach("a")], meetingLeadIds: ["a"] }), "meetings").note, null);
+});
+
+test("customers above proposals is explained, not left looking like a mistake", () => {
+  const report = buildReport({ ...NOTHING, customerLeadIds: ["a", "b", null], proposals: 1 });
+  assert.equal(row(report, "customers").value, 3);
+  assert.equal(row(report, "proposals").note, NOTES.proposalsBelowCustomers);
+  assert.match(FUNNEL.customers.label, /before proposals were recorded/);
+  assert.match(FUNNEL.customers.definition, /can be higher than Proposals sent/);
+  assert.equal(row(buildReport({ ...NOTHING, customerLeadIds: ["a"], proposals: 2 }), "proposals").note, null);
 });
 
 test("someone who said later and then yes is positive, not later", () => {
