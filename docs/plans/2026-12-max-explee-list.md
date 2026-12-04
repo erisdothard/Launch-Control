@@ -36,6 +36,43 @@ the parts Max asked for. This plan finishes them in the order that unblocks Max 
 - Lead Gen page as a stage pipeline with rejection reasons.
 - Sidebar Main / Setup split (Max wants to talk first), resizable panels.
 
+## Phase 0: close the send-path gaps (sections 2, 3, 5, 8, 9; migrations 20261205000010 to 14)
+
+Built on a branch, not applied. What changed, by where it lives:
+
+- **The database gate** (`send_block_reason`, now with the campaign as a fourth argument): a cold
+  email is also stopped by mail already exchanged with the address or its company domain in the
+  connected mailbox and not on a lead (they wrote: existing relationship; only we wrote: contacted
+  before), and by the campaign's own leave-out list (`campaign_suppressions`).
+  `lead_gen_prior_contact` sees the same mailbox history.
+- **The sender** (`api/automation/send-campaigns`), independent of whatever wrote the email: an
+  email on an AI batch needs a person's approval stamp; one address never has two unanswered emails
+  waiting across campaigns and Inbox drafts (`lib/campaigns/queueConflict.ts`); an email that names
+  another company or greets another person on the same list is not sent
+  (`lib/email/recipientCheck.ts`); a campaign pauses on its bounce rate and holds at its own
+  maximum number of people (`lib/campaigns/sendChecks.ts`). Every skip stores a plain sentence.
+- **Limits as settings**: each address's daily limit and optional gradual increase
+  (`email_accounts.daily_cap`, `ramp_*`; `lib/email/mailboxCap.ts`), the sending hours and the
+  mailbox sync lookback (`automation_settings`). Defaults are the old hard-coded values (40 a day,
+  8 to 5 Eastern on weekdays, 30 days). `CAMPAIGN_MAILBOX_DAILY_CAP` is no longer read.
+- **Visible to everyone**: a banner on every page when outgoing email is stopped or the domain's
+  SPF, DKIM or DMARC fail (`components/admin/SendingBanner.tsx`); the detail, bounce and
+  unsubscribe counts and the note that Microsoft 365 reports no complaints are in Settings,
+  Autopilot. Clearing a stop stays with the owner in Ops.
+- **Review flags, not blocks**: a number or claim that is not in our research on the lead, a
+  greeting that doesn't match the contact, an email with nothing specific to them. Shown on the
+  review page; a person decides.
+- **Campaigns**: maximum number of people, instructions for the AI on a batch it wrote, the
+  leave-out list, and the expected send time of each queued email (an estimate from the sender's
+  own arithmetic; the page says what moves it).
+- **Referrals**: a reply labelled "referral" adds the person it names as a lead linked to the
+  original (`create_referral_lead`), from the worker's classifier or, when a person picks the label,
+  from the one other address in the reply.
+- **New Campaign page**: everything on it, per-recipient edits included, is kept in the browser as it
+  is written and brought back after a reload (`lib/campaigns/wizardDraft.ts`).
+- Still off, waiting on Max: the visible unsubscribe footer (its wording is now the single constant
+  `UNSUBSCRIBE_FOOTER_WORDING`) and the postal-address halt.
+
 ## Phase 3: "Further down the road"
 
 Analytics funnel (qualified leads to revenue, cost per lead), referral and affiliate programs, ads.
