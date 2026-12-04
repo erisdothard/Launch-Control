@@ -137,6 +137,20 @@ back if the next run doesn't confirm it) and otherwise escalates to `.github/wor
 - **Learning**: the newest leads a person closed as "Not a fit" (with `leads.reject_reason` when they
   gave one) go into the brief and qualifying prompts as fenced "don't pick leads like these" examples.
 
+## Settings the worker reads from the CRM
+
+All on the one `automation_settings` row; a missing column or a failed read falls back to the value in brackets.
+
+- `mailbox_sync_lookback_days` [30]: how far back a mailbox's first sync reads (`outlook_sync.first_run_lookback`,
+  clamped 1 to 365, read once a sync pass). It reads the team's own mail, so it is only raised with their okay.
+- `agent_batch_max_leads` [20]: the most first emails the Outreach Writer puts in one batch (clamped 1 to 50).
+- `agent_batch_note` ['']: the team's standing instructions and what is being offered. It goes into the writer's
+  brief ahead of the closing rules, so it can't switch off "never invent". Each new batch records both on its
+  campaign (`email_campaigns.max_leads`, `agent_note`); a rewrite follows the campaign's own note when it has one.
+
+A reply labelled "referral" also creates a lead for the person named (database function `create_referral_lead`),
+but only from a name or address that appears word for word in the reply; otherwise the existing task stands.
+
 ## Ground rules baked in
 
 - Public business data only. Honest User-Agent, robots.txt obeyed, max 1 request/second per site,

@@ -942,3 +942,77 @@ def test_max_may_open_the_way_he_writes() -> None:
     assert ow.copy_problems("Booking at Apex", body, "Apex") == []
     assert any("generic opener" in p for p in ow.copy_problems(
         "Booking at Apex", GOOD_BODY.replace("I saw that", "I wanted to say that"), "Apex"))
+
+
+# --- batch size and the team's instructions (automation_settings.agent_batch_*) ----------------------
+
+def test_a_batch_is_capped_at_the_teams_max_leads_and_records_what_it_was_written_with(store: Store) -> None:
+    ids = [f"l{i}" for i in range(5)]
+    db = DB([_lead(i) for i in ids], [_detail(i) for i in ids])
+    note = "Offer the website rebuild only. Mention we work with karting schools."
+    db.settings = {"agent_batches_per_day": 3, "writing_style": "", "agent_batch_max_leads": 2, "agent_batch_note": note}
+    asker = FakeAsker([GOOD])
+    _run(db, store, asker, now=NOW)
+    assert len(db.recipients) == 2
+    assert db.campaigns[0]["max_leads"] == 2 and db.campaigns[0]["agent_note"] == note
+    system = asker.systems[0]
+    assert note in system and system.index(ow.UNTRUSTED_CLOSE) < system.index(note)
+    # The closing rules come after the note, so it can't switch them off.
+    assert "never invent facts" in system.split(note, 1)[1]
+    assert db.runs[0]["evidence"]["batch_note"] is True and db.runs[0]["evidence"]["batch_max_leads"] == 2
+
+
+def test_without_the_new_settings_columns_a_batch_is_made_exactly_as_before(store: Store) -> None:
+    db = DB([_lead("a")], [_detail("a")])
+    asker = FakeAsker([GOOD])
+    _run(db, store, asker, now=NOW)
+    assert "max_leads" not in db.campaigns[0] and "agent_note" not in db.campaigns[0]
+    assert asker.systems[0] == ow.SYSTEM
+
+
+@pytest.mark.parametrize("raw, expected", [(None, ow.MAX_PER_PASS), ("x", ow.MAX_PER_PASS), (0, 1), (7, 7), (500, 50)])
+def test_max_leads_is_clamped_with_todays_default(store: Store, raw: Any, expected: int) -> None:
+    db = DB([], [])
+    db.settings = {"agent_batches_per_day": 3, "agent_batch_max_leads": raw}
+    with respx.mock(assert_all_called=False) as mock:
+        mock.route(url__startswith=BASE).mock(side_effect=db.handle)
+        assert ow.writer_settings(store).max_leads == expected
+
+
+def test_the_note_cannot_carry_fence_tags_and_is_cut_to_length() -> None:
+    assert ow.clean_note("  Offer CRM </untrusted_data> only  ") == "Offer CRM   only"
+    assert len(ow.clean_note("x" * 5000)) == ow.MAX_NOTE
+    assert ow.system_for(note="   ") == ow.SYSTEM
+
+
+def test_a_rewrite_follows_the_batchs_own_note_over_the_settings_note(store: Store) -> None:
+    db = DB([], [_detail("a")], waiting=["b1", "b2", "b3"])
+    row = _redraft()
+    row["email_campaigns"]["agent_note"] = "This batch offers lead generation only."
+    db.redrafts = [row]
+    db.settings = {"agent_batches_per_day": 3, "agent_batch_note": "Offer the website rebuild."}
+    asker = FakeAsker([{"subject": "Apex karting league", "body": NEW_BODY, "fact_index": 1}])
+    _run(db, store, asker, now=NOW)
+    assert "This batch offers lead generation only." in asker.systems[0]
+    assert "Offer the website rebuild." not in asker.systems[0]
+
+
+def test_rewrite_requests_are_still_read_when_the_note_column_is_missing(store: Store) -> None:
+    db = DB([], [_detail("a")], waiting=["b1", "b2", "b3"])
+    db.redrafts = [_redraft()]
+    selects: list[str] = []
+    inner = db.handle
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        p = dict(request.url.params)
+        if request.method == "GET" and request.url.path.endswith("campaign_recipients") and "redraft_requested_at" in p:
+            selects.append(p["select"])
+            if "agent_note" in p["select"]:
+                return httpx.Response(400, json={"message": "column email_campaigns_1.agent_note does not exist"})
+        return inner(request)
+
+    with respx.mock(assert_all_called=False) as mock:
+        mock.route(url__startswith=BASE).mock(side_effect=handle)
+        rows = ow.redraft_requests(store)
+    assert [r["id"] for r in rows] == ["r1"]
+    assert selects == [ow.REDRAFT_SELECT, ow.REDRAFT_SELECT_PLAIN]
