@@ -5,7 +5,7 @@ import { formatTeamTime, teamLocalToUtc } from "@/lib/email/merge";
 import FieldMenu from "./FieldMenu";
 import MergeEditor, { type MergeEditorHandle } from "./MergeEditor";
 import { DAILY_LIMITS, MAX_EXTRA_FOLLOW_UPS, type FollowUpSettings, type FollowUpStep, type SendWhen } from "./types";
-import { Spinner } from "./ui";
+import Spinner from "@/components/ui/Spinner";
 
 export interface FollowUpDraft extends FollowUpSettings {
   enabled: boolean;

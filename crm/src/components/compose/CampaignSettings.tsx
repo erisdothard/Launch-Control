@@ -6,7 +6,7 @@ import { updateCampaignSettingsAction } from "@/app/(admin)/admin/campaigns/acti
 import MergeEditor from "./MergeEditor";
 import { FollowUpFields, type FollowUpDraft } from "./SendStep";
 import { DEFAULT_DAILY_LIMIT, MAX_EXTRA_FOLLOW_UPS, MAX_PER_MINUTE, type FollowUpStep } from "./types";
-import { Spinner } from "./ui";
+import Spinner from "@/components/ui/Spinner";
 import { useLeaveGuard } from "./useReviewAutosave";
 
 export interface CampaignSettingsValue {

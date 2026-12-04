@@ -267,7 +267,8 @@ body {
   }
 
   /* A page or a tab arriving: it fades in. Opacity only, so nothing fixed inside it moves. */
-  .enter {
+  .enter,
+  .enter-each > * {
     animation: enter-fade var(--duration-normal) var(--ease-out-expo) backwards;
   }
 

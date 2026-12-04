@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { controlCampaignAction } from "@/app/(admin)/admin/campaigns/actions";
-import { Spinner } from "./ui";
+import Spinner from "@/components/ui/Spinner";
 
 interface CampaignControlsProps {
   id: string;

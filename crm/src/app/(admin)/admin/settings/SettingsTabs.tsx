@@ -90,9 +90,9 @@ export default function SettingsTabs({
               tabIndex={on ? 0 : -1}
               onClick={() => pick(tab.id)}
               onKeyDown={(e) => onKey(e, i)}
-              className={`group relative flex min-h-[64px] flex-col items-start gap-1 overflow-hidden rounded-[var(--radius-lg)] px-3 py-3 text-left transition-colors duration-150 sm:flex-row sm:items-center sm:gap-4 sm:px-5 sm:py-4 ${
+              className={`group relative flex min-h-[64px] flex-col items-start gap-1 overflow-hidden rounded-[var(--radius-lg)] px-3 py-3 text-left sm:flex-row sm:items-center sm:gap-4 sm:px-5 sm:py-4 ${
                 on
-                  ? "bg-[var(--color-bg-card)] text-[var(--color-text)] shadow-[inset_0_0_0_1px_var(--color-border-bright)]"
+                  ? "bg-[var(--color-bg-card)] bg-[image:var(--surface-sheen-quiet)] text-[var(--color-text)] shadow-[inset_0_0_0_1px_var(--color-border-bright),var(--shadow-1)]"
                   : "text-[var(--color-text-muted)] shadow-[inset_0_0_0_1px_var(--color-border)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)] hover:shadow-[inset_0_0_0_1px_var(--color-border-bright)]"
               }`}
             >
@@ -119,7 +119,7 @@ export default function SettingsTabs({
       </div>
 
       {tabs.map((tab) => (
-        <div key={tab.id} id={`panel-${tab.id}`} role="tabpanel" aria-labelledby={`tab-${tab.id}`} hidden={tab.id !== active} className="mt-6 sm:mt-8">
+        <div key={tab.id} id={`panel-${tab.id}`} role="tabpanel" aria-labelledby={`tab-${tab.id}`} hidden={tab.id !== active} className="enter mt-6 sm:mt-8">
           {panels[tab.id]}
         </div>
       ))}

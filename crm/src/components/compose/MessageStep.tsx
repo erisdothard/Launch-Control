@@ -6,7 +6,7 @@ import type { Recipient } from "./audience";
 import FieldMenu from "./FieldMenu";
 import MergeEditor, { type MergeEditorHandle } from "./MergeEditor";
 import type { ComposerTemplate, EmailAttachment, RecipientEdit } from "./types";
-import { Spinner } from "./ui";
+import Spinner from "@/components/ui/Spinner";
 
 interface MessageStepProps {
   subject: string;

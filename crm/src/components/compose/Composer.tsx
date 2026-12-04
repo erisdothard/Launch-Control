@@ -32,7 +32,7 @@ import {
   type RecipientEdit,
   type SendWhen,
 } from "./types";
-import { Spinner } from "./ui";
+import Spinner from "@/components/ui/Spinner";
 
 interface ComposerProps {
   leads: AudienceLead[];

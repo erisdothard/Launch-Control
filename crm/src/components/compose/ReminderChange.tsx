@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { changeCampaignReminderAction } from "@/app/(admin)/admin/campaigns/actions";
 import ReminderSelect, { reminderDays, type ReminderValue } from "./ReminderSelect";
 import { REMINDER_CHOICES } from "./types";
-import { Spinner } from "./ui";
+import Spinner from "@/components/ui/Spinner";
 
 const asValue = (days: number | null): ReminderValue => (days === null ? "none" : String(days));
 

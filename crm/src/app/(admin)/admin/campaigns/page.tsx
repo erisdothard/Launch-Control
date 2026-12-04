@@ -39,7 +39,7 @@ function Progress({ c }: { c: CampaignSummary }) {
   return (
     <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.06]" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label="Sent so far">
       <div className="flex h-full">
-        <i className="block bg-[var(--color-steel)] transition-[width] duration-300" style={{ width: `${(c.counts.sent / total) * 100}%` }} />
+        <i className="block bg-[var(--color-steel)]" style={{ width: `${(c.counts.sent / total) * 100}%` }} />
         <i className="block bg-[var(--color-hot)]" style={{ width: `${(c.counts.failed / total) * 100}%` }} />
       </div>
     </div>
