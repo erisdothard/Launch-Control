@@ -37,7 +37,7 @@ function Progress({ c }: { c: CampaignSummary }) {
   const total = Math.max(1, c.counts.total - c.counts.skipped);
   const done = c.counts.sent + c.counts.failed;
   return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-white/[0.06]" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label="Sent so far">
+    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-hover-strong)]" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label="Sent so far">
       <div className="flex h-full">
         <i className="block bg-[var(--color-steel)]" style={{ width: `${(c.counts.sent / total) * 100}%` }} />
         <i className="block bg-[var(--color-hot)]" style={{ width: `${(c.counts.failed / total) * 100}%` }} />
@@ -73,7 +73,7 @@ export default async function CampaignsPage({ searchParams }: CampaignsPageProps
       {campaigns.length === 0 && (
         <div className="card relative overflow-hidden px-6 py-10 sm:px-9">
           <span aria-hidden="true" className="absolute top-0 bottom-0 left-0 flex w-[5px] flex-col">
-            <i className="flex-[5] bg-[var(--color-accent)]" />
+            <i className="flex-[5] bg-[var(--color-accent-fill)]" />
             <i className="flex-[3] bg-[var(--color-livery-orange)]" />
             <i className="flex-[2] bg-[var(--color-livery-red)]" />
           </span>
@@ -89,10 +89,10 @@ export default async function CampaignsPage({ searchParams }: CampaignsPageProps
       {hero && (
         <Link
           href={`/admin/campaigns/${hero.id}${q}`}
-          className="card group relative block overflow-hidden hover:bg-[#13171b]"
+          className="card group relative block overflow-hidden hover:bg-[var(--color-bg-secondary)]"
         >
           <span aria-hidden="true" className="absolute top-0 bottom-0 left-0 flex w-[5px] flex-col">
-            <i className="flex-[5] bg-[var(--color-accent)]" />
+            <i className="flex-[5] bg-[var(--color-accent-fill)]" />
             <i className="flex-[3] bg-[var(--color-livery-orange)]" />
             <i className="flex-[2] bg-[var(--color-livery-red)]" />
           </span>
@@ -104,7 +104,7 @@ export default async function CampaignsPage({ searchParams }: CampaignsPageProps
             </div>
             <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-end">
               <div className="min-w-0 flex-1">
-                <div className="font-display text-[19px] leading-snug tracking-[0.03em] text-[var(--color-text)] group-hover:text-white">
+                <div className="font-display text-[19px] leading-snug tracking-[0.03em] text-[var(--color-text)] group-hover:text-[var(--color-text-strong)]">
                   {(hero.name || hero.subject).toUpperCase()}
                 </div>
                 <div className="mt-1 truncate text-[15px] text-[var(--color-text-muted)]">{hero.subject}</div>
@@ -141,7 +141,7 @@ export default async function CampaignsPage({ searchParams }: CampaignsPageProps
               return (
                 <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-[var(--color-border)] py-[18px]">
                   <Link href={`/admin/campaigns/${c.id}${q}`} className="group min-w-0 flex-1">
-                    <div className="truncate text-[16px] font-semibold text-[var(--color-text)] group-hover:text-white">{c.name || c.subject}</div>
+                    <div className="truncate text-[16px] font-semibold text-[var(--color-text)] group-hover:text-[var(--color-text-strong)]">{c.name || c.subject}</div>
                     <div className="mt-0.5 text-[14.5px] text-[var(--color-text-muted)]">
                       {n} {n === 1 ? "email" : "emails"}
                       {c.fromAddress && <span className="text-[var(--color-text-dim)]"> · from {c.fromAddress}</span>}
@@ -179,7 +179,7 @@ function CampaignRows({ title, list, q }: { title?: string; list: CampaignSummar
               className="group grid grid-cols-[minmax(0,1fr)] gap-y-1 py-[18px] md:grid-cols-[minmax(0,1fr)_200px_160px_20px] md:items-center md:gap-x-4"
             >
               <div className="min-w-0">
-                <div className="truncate text-[16px] font-semibold text-[var(--color-text)] group-hover:text-white">{c.name || c.subject}</div>
+                <div className="truncate text-[16px] font-semibold text-[var(--color-text)] group-hover:text-[var(--color-text-strong)]">{c.name || c.subject}</div>
                 <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[14.5px] text-[var(--color-text-muted)]">
                   <StatusPill label={CAMPAIGN_STATUS_LABEL[c.status]} tone={campaignTone(c.status)} />
                   <span className="truncate">{whenLine(c)}</span>

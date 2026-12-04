@@ -109,7 +109,7 @@ export default function SettingsTabs({
                 aria-hidden="true"
                 className={`absolute inset-x-0 bottom-0 flex h-[3px] origin-left transition-transform duration-300 ease-[var(--ease-out-expo)] ${on ? "scale-x-100" : "scale-x-0"}`}
               >
-                <span className="flex-[5] bg-[var(--color-accent)]" />
+                <span className="flex-[5] bg-[var(--color-accent-fill)]" />
                 <span className="flex-[3] bg-[var(--color-livery-orange)]" />
                 <span className="flex-[2] bg-[var(--color-livery-red)]" />
               </span>

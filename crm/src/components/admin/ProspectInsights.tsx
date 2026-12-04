@@ -54,7 +54,7 @@ export function SignalChips({ lead }: { lead: Lead }) {
         <span
           key={`${chip.label}-${chip.value}`}
           className={`rounded-full px-2.5 py-1 text-xs ${
-            chip.tone === "warn" ? "bg-amber-400/10 text-amber-300" : "bg-[var(--color-bg-secondary)] text-[var(--color-text-muted)]"
+            chip.tone === "warn" ? "bg-[var(--color-warm-soft)] text-[var(--color-warm)]" : "bg-[var(--color-bg-secondary)] text-[var(--color-text-muted)]"
           }`}
         >
           <span className="font-medium">{chip.label}</span> {chip.value}

@@ -5,7 +5,7 @@ export default function Loading() {
   return (
     <SkeletonPage className="max-w-[1160px]">
       <div aria-hidden="true" className="mb-3 flex h-[3px] w-24">
-        <span className="flex-[5] bg-[var(--color-accent)]" />
+        <span className="flex-[5] bg-[var(--color-accent-fill)]" />
         <span className="flex-[3] bg-[var(--color-livery-orange)]" />
         <span className="flex-[2] bg-[var(--color-livery-red)]" />
       </div>

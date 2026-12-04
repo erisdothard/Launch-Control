@@ -55,7 +55,7 @@ export function FolderColumn({ folder, counts, demo, composePrimary }: FolderNav
             {n > 0 && (
               <span
                 className={`tabular text-[14px] ${
-                  item.folder === "needs" ? "rounded-full bg-[var(--color-livery-red)] px-2 font-medium text-white" : "text-[var(--color-text-dim)]"
+                  item.folder === "needs" ? "rounded-full bg-[var(--color-danger-strong)] px-2 font-medium text-[var(--color-on-danger)]" : "text-[var(--color-text-dim)]"
                 }`}
               >
                 {n}
@@ -84,7 +84,7 @@ export function FolderChips({ folder, counts, demo }: Omit<FolderNavProps, "comp
                 aria-current={on ? "page" : undefined}
                 className={`flex h-10 items-center gap-2 rounded-full px-4 text-[15px] whitespace-nowrap ${
                   on
-                    ? "bg-[var(--color-steel)] text-[var(--color-on-accent)]"
+                    ? "bg-[var(--color-steel)] text-[var(--color-on-steel)]"
                     : "text-[var(--color-text-muted)] shadow-[inset_0_0_0_1px_var(--color-border-bright)] hover:text-[var(--color-text)]"
                 }`}
               >

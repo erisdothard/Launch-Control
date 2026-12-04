@@ -93,7 +93,7 @@ export default function UpdatePasswordPage() {
       <BrandLockup className="mb-8 justify-center" />
       <div className="card relative overflow-hidden px-6 py-8 sm:px-10 sm:py-10">
         <div aria-hidden="true" className="absolute top-0 bottom-0 left-0 flex w-[5px] flex-col">
-          <span className="flex-[5] bg-[var(--color-accent)]" />
+          <span className="flex-[5] bg-[var(--color-accent-fill)]" />
           <span className="flex-[3] bg-[var(--color-livery-orange)]" />
           <span className="flex-[2] bg-[var(--color-livery-red)]" />
         </div>

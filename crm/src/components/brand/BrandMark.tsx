@@ -10,7 +10,7 @@ export function BrandMark({ className = "" }: { className?: string }) {
       <rect x="36" y="40" width="14" height="40" fill="var(--color-steel)" />
       <polygon fill="var(--color-livery-red)" points="36,66 77,66 68,80 36,80" />
       <polygon fill="var(--color-livery-orange)" points="80,66 105,66 96,80 71,80" />
-      <polygon fill="var(--color-accent)" points="108,66 124,66 115,80 99,80" />
+      <polygon fill="var(--color-accent-fill)" points="108,66 124,66 115,80 99,80" />
       <polygon fill="var(--color-livery-green)" points="127,66 133,66 124,80 118,80" />
     </svg>
   );
@@ -32,7 +32,7 @@ export function BrandLockup({ className = "" }: { className?: string }) {
 export function LiveryStripe({ className = "" }: { className?: string }) {
   return (
     <div aria-hidden="true" className={`flex h-[3px] w-24 ${className}`}>
-      <span className="flex-[5] bg-[var(--color-accent)]" />
+      <span className="flex-[5] bg-[var(--color-accent-fill)]" />
       <span className="flex-[3] bg-[var(--color-livery-orange)]" />
       <span className="flex-[2] bg-[var(--color-livery-red)]" />
     </div>

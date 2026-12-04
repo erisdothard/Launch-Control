@@ -55,7 +55,7 @@ export default function LeadHero({ lead, deal, draft, lastFromThem, today, onEdi
   return (
     <article className="card relative overflow-hidden">
       <div aria-hidden="true" className="absolute inset-y-0 left-0 flex w-[5px] flex-col">
-        <i className="flex-[5] bg-[var(--color-accent)]" />
+        <i className="flex-[5] bg-[var(--color-accent-fill)]" />
         <i className="flex-[3] bg-[var(--color-livery-orange)]" />
         <i className="flex-[2] bg-[var(--color-livery-red)]" />
       </div>

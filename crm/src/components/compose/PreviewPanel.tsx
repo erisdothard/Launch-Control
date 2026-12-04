@@ -150,7 +150,7 @@ export default function PreviewPanel({ recipients, index, onIndex, account, incl
               No {rendered.missing.map(fieldLabel).map((l) => l.toLowerCase()).join(" or ")} for {first}
             </p>
           )}
-          <div ref={box} className="mt-3 overflow-hidden rounded-[var(--radius-md)] bg-white" style={{ height: Math.ceil(docHeight * scale) }}>
+          <div ref={box} className="mt-3 overflow-hidden rounded-[var(--radius-md)] bg-white shadow-[0_0_0_1px_var(--color-border)]" style={{ height: Math.ceil(docHeight * scale) }}>
             <iframe
               key={frameWidth}
               ref={frame}

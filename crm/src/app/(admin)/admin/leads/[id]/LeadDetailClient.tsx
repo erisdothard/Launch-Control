@@ -379,7 +379,7 @@ export default function LeadDetailClient({ lead, deal, draft, lastFromThem, acti
                       type="button"
                       onClick={handleDelete}
                       disabled={isPending}
-                      className="btn btn-sm bg-[var(--color-danger)] text-white hover:bg-[#c81f17]"
+                      className="btn btn-sm bg-[var(--color-danger-strong)] text-[var(--color-on-danger)]"
                     >
                       Delete
                     </button>

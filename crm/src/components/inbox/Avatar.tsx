@@ -2,12 +2,12 @@ import { initials } from "./url";
 
 // Tinted initials, the mock's .av: a quiet colour per person so a list scans by face, not by text.
 const TINTS = [
-  ["rgba(240,125,26,0.16)", "#ffb36b"],
-  ["rgba(143,220,154,0.13)", "#8fdc9a"],
-  ["rgba(140,170,255,0.14)", "#b4c6ff"],
-  ["rgba(255,138,122,0.14)", "#ff8a7a"],
-  ["rgba(198,204,211,0.12)", "#c6ccd3"],
-  ["rgba(240,196,25,0.13)", "#f0c419"],
+  ["var(--avatar-1-bg)", "var(--avatar-1-fg)"],
+  ["var(--avatar-3-bg)", "var(--avatar-3-fg)"],
+  ["var(--avatar-2-bg)", "var(--avatar-2-fg)"],
+  ["var(--avatar-6-bg)", "var(--avatar-6-fg)"],
+  ["var(--avatar-5-bg)", "var(--avatar-5-fg)"],
+  ["var(--avatar-4-bg)", "var(--avatar-4-fg)"],
 ];
 
 function tint(seed: string) {

@@ -80,7 +80,7 @@ function AccountStatus({ account, appOnly, receives }: { account: EmailAccount; 
   const lastError = appOnly && account.provider === "outlook" && account.lastError && SIGN_IN_ERROR.test(account.lastError) ? null : account.lastError;
   if (account.status === "active") {
     return (
-      <span className="inline-flex items-center gap-2 rounded-full bg-[rgba(143,220,154,0.1)] px-3 py-1 text-sm text-[var(--color-success)]">
+      <span className="inline-flex items-center gap-2 rounded-full bg-[var(--color-success-soft)] px-3 py-1 text-sm text-[var(--color-success)]">
         <span className="h-2 w-2 rounded-full bg-[var(--color-success)]" aria-hidden="true" />
         {receives ? "Sending · replies come into the CRM" : "Sending"}
         {lastError && account.lastErrorAt && (

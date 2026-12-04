@@ -165,7 +165,7 @@ function ProspectRow({ lead, onNotAFit, onBlock, pending }: { lead: Lead; onNotA
           aria-expanded={open}
           className="group min-w-0 flex-1 text-left"
         >
-          <p className="truncate text-base font-semibold text-[var(--color-text)] group-hover:text-white">{lead.businessName}</p>
+          <p className="truncate text-base font-semibold text-[var(--color-text)] group-hover:text-[var(--color-text-strong)]">{lead.businessName}</p>
           <p className="mt-0.5 truncate text-sm text-[var(--color-text-dim)]">
             {[p?.segment, location].filter(Boolean).join(" · ") || "Unclassified"}
           </p>
@@ -281,7 +281,7 @@ function ProspectRow({ lead, onNotAFit, onBlock, pending }: { lead: Lead; onNotA
                     type="button"
                     aria-pressed={reason === r}
                     onClick={() => setReason(r)}
-                    className={`min-h-9 rounded-[var(--radius-sm)] px-3 py-1.5 text-sm ${reason === r ? "bg-[var(--color-steel)] font-medium text-[var(--color-on-accent)]" : "bg-[var(--color-bg-card)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]"}`}
+                    className={`min-h-9 rounded-[var(--radius-sm)] px-3 py-1.5 text-sm ${reason === r ? "bg-[var(--color-steel)] font-medium text-[var(--color-on-steel)]" : "bg-[var(--color-bg-card)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]"}`}
                   >
                     {r}
                   </button>
@@ -414,7 +414,7 @@ export default function LeadGenClient({ prospects, runs, facets, filters, lastBr
                   aria-pressed={active}
                   onClick={() => pushParam("min", opt.value ? String(opt.value) : undefined)}
                   className={`h-full flex-1 rounded-[5px] px-3 text-sm tabular duration-150 ${
-                    active ? "bg-[var(--color-steel)] font-medium text-[var(--color-on-accent)]" : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                    active ? "bg-[var(--color-steel)] font-medium text-[var(--color-on-steel)]" : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                   }`}
                 >
                   {opt.label}

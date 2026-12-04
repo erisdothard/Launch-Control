@@ -136,7 +136,7 @@ export default function PipelineClient({ rows, view, nowMs, demo }: PipelineClie
                       setOverStage(null);
                     }}
                     className={`rounded-[14px] sm:min-h-[240px] p-2 duration-150 ${
-                      over ? "bg-white/[0.035] shadow-[inset_0_0_0_1px_var(--color-steel)]" : "bg-white/[0.015]"
+                      over ? "bg-[var(--color-bg-hover-strong)] shadow-[inset_0_0_0_1px_var(--color-steel)]" : "bg-[var(--color-bg-hover)]"
                     }`}
                   >
                     <header className="px-2 pt-2 pb-4">

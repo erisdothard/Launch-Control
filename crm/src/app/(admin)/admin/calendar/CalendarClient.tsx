@@ -369,7 +369,7 @@ export default function CalendarClient({ year, month, events: allEvents, dated: 
               >
                 <span
                   className={`flex h-7 w-7 items-center justify-center self-start rounded-full text-sm tabular ${
-                    isToday ? "bg-[var(--color-steel)] font-semibold text-[var(--color-on-accent)]" : isSelected ? "text-[var(--color-text)]" : "text-[var(--color-text-muted)]"
+                    isToday ? "bg-[var(--color-steel)] font-semibold text-[var(--color-on-steel)]" : isSelected ? "text-[var(--color-text)]" : "text-[var(--color-text-muted)]"
                   }`}
                 >
                   {Number(cell.slice(8))}
@@ -447,7 +447,7 @@ export default function CalendarClient({ year, month, events: allEvents, dated: 
                   <span aria-hidden="true" className={`w-[3px] self-stretch rounded-full ${KIND_BAR[kindOf(e)]}`} />
                   <span className={`pt-px text-sm text-[var(--color-text-dim)] tabular ${e.allDay ? "" : "font-mono"}`}>{when}</span>
                   <span className="min-w-0">
-                    <span className="block text-base font-medium text-[var(--color-text)] group-hover:text-white">{e.title}</span>
+                    <span className="block text-base font-medium text-[var(--color-text)] group-hover:text-[var(--color-text-strong)]">{e.title}</span>
                     <span className="mt-0.5 block text-sm text-[var(--color-text-muted)]">
                       {e.allDay ? (kindOf(e) === "meeting" ? "Meeting" : "Event") : `Until ${timeLabel(e.endsAt)}`}
                       {e.leadId && leadName.get(e.leadId) ? ` · ${leadName.get(e.leadId)}` : ""}
@@ -484,7 +484,7 @@ export default function CalendarClient({ year, month, events: allEvents, dated: 
                   <span aria-hidden="true" className={`w-[3px] self-stretch rounded-full ${KIND_BAR[d.kind]}`} />
                   <span className="pt-px text-sm text-[var(--color-text-dim)]">{KIND_LABEL[d.kind]}</span>
                   <span className="min-w-0">
-                    <span className="block text-base font-medium text-[var(--color-text)] group-hover:text-white">{d.title}</span>
+                    <span className="block text-base font-medium text-[var(--color-text)] group-hover:text-[var(--color-text-strong)]">{d.title}</span>
                     <span className="mt-0.5 block text-sm text-[var(--color-text-muted)]">{d.detail}</span>
                   </span>
                 </Link>

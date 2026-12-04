@@ -343,7 +343,7 @@ export default function TodayBoard({ title, items, stats, demo, accounts, approv
           {gentle.slice(0, 8).map((g, i) => (
             <span key={g.leadId}>
               {i > 0 && ", "}
-              <Link href={`/admin/leads/${g.leadId}`} className="underline decoration-white/15 underline-offset-2 hover:text-[var(--color-text-muted)]">
+              <Link href={`/admin/leads/${g.leadId}`} className="underline decoration-[var(--color-border-bright)] underline-offset-2 hover:text-[var(--color-text-muted)]">
                 {g.name}
               </Link>
             </span>

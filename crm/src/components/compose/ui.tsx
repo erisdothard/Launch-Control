@@ -2,11 +2,11 @@
 import { initials } from "./audience";
 
 const AVATAR_TINTS: [string, string][] = [
-  ["#2a1d14", "#ffb36b"],
-  ["#1b2230", "#a9c0e3"],
-  ["#1d2420", "#a9dcb3"],
-  ["#262019", "#e0cda8"],
-  ["#22262c", "#c6ccd3"],
+  ["var(--avatar-1-bg)", "var(--avatar-1-fg)"],
+  ["var(--avatar-2-bg)", "var(--avatar-2-fg)"],
+  ["var(--avatar-3-bg)", "var(--avatar-3-fg)"],
+  ["var(--avatar-4-bg)", "var(--avatar-4-fg)"],
+  ["var(--avatar-5-bg)", "var(--avatar-5-fg)"],
 ];
 
 function tintFor(seed: string): [string, string] {
@@ -61,12 +61,12 @@ export function Check({
 /** Pill for a campaign or recipient status. Colour only where it means something. */
 export function StatusPill({ label, tone = "neutral" }: { label: string; tone?: "neutral" | "live" | "good" | "bad" | "warn" | "dim" }) {
   const tones = {
-    neutral: "bg-white/[0.06] text-[var(--color-text-muted)]",
+    neutral: "bg-[var(--color-bg-hover-strong)] text-[var(--color-text-muted)]",
     live: "bg-[var(--color-accent)]/[0.14] text-[var(--color-accent)]",
     good: "bg-[var(--color-success)]/[0.12] text-[var(--color-success)]",
     bad: "bg-[var(--color-hot)]/[0.12] text-[var(--color-hot)]",
     warn: "bg-[var(--color-warm)]/[0.12] text-[var(--color-warm)]",
-    dim: "bg-white/[0.04] text-[var(--color-text-dim)]",
+    dim: "bg-[var(--color-bg-hover)] text-[var(--color-text-dim)]",
   } as const;
   const dots = {
     neutral: "bg-[var(--color-text-dim)]",

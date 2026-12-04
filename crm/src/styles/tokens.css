@@ -25,10 +25,12 @@
   --color-scrim: rgba(0, 0, 0, 0.45); /* behind a slide-over or dialog */
 
   /* Ink */
+  --color-text-strong: #ffffff; /* a name under the pointer: one notch past --color-text */
   --color-text: #f1f3f5;
   --color-text-muted: #c3c9cf; /* secondary copy: still readable for a 50+ reader */
-  --color-text-dim: #9aa2ab; /* labels, meta. 7:1 on bg-primary */
+  --color-text-dim: #9aa2ab; /* labels, meta. Measured 2026-12-04: 7.59:1 on the page, 6.06:1 on bg-raised (its worst) */
   --color-steel: #c6ccd3; /* display headings, big figures */
+  --color-on-steel: #0a0b0c; /* text on a steel chip (the selected filter) */
 
   /* Lines */
   --color-border: rgba(255, 255, 255, 0.07);
@@ -38,6 +40,10 @@
   --color-accent: #f0c419; /* Jordan yellow: one primary action per screen */
   --color-accent-hover: #f4f6f8;
   --color-on-accent: #0a0b0c;
+  /* The face of the main button and the livery stripe. The same as the accent on dark; on light the
+     accent is deepened so it reads as text, and these keep the bright pick. */
+  --color-accent-fill: var(--color-accent);
+  --color-on-accent-fill: var(--color-on-accent);
   --color-accent-border: rgba(240, 196, 25, 0.35);
   --color-livery-orange: #f07d1a; /* marks only, never a surface */
   --color-livery-red: #e3261d; /* marks only, never a surface */
@@ -48,6 +54,8 @@
   --color-warm: #ffb36b; /* due today */
   --color-success: #8fdc9a;
   --color-danger: #e3261d;
+  --color-danger-strong: #c81f17; /* a destructive button under the pointer */
+  --color-on-danger: #ffffff;
   /* The same meanings as a tint behind a chip or a badge, and as a hairline round one. They are
      mixed from the colours above, so a theme or a scheme only has to move the solid colour. */
   --color-hot-soft: color-mix(in srgb, var(--color-hot) 12%, transparent);
@@ -97,6 +105,24 @@
   --avatar-sm: 28px;
   --avatar-md: 36px;
   --avatar-lg: 48px;
+  /* Six quiet pairs (ground, ink); a person keeps theirs everywhere. */
+  --avatar-1-bg: #2a1d14;
+  --avatar-1-fg: #ffb36b;
+  --avatar-2-bg: #1b2230;
+  --avatar-2-fg: #a9c0e3;
+  --avatar-3-bg: #1d2420;
+  --avatar-3-fg: #a9dcb3;
+  --avatar-4-bg: #262019;
+  --avatar-4-fg: #e0cda8;
+  --avatar-5-bg: #22262c;
+  --avatar-5-fg: #c6ccd3;
+  --avatar-6-bg: #241c24;
+  --avatar-6-fg: #d9b3d6;
+  /* Pipeline stage swatches, faintest to strongest */
+  --stage-1: #454c54;
+  --stage-2: #7b838c;
+  --stage-3: #c6ccd3;
+  --stage-off: rgba(255, 255, 255, 0.18);
 
   /* Typography scale */
   --text-heading: clamp(1.75rem, 1.2rem + 2vw, 2.75rem);
@@ -109,4 +135,85 @@
   --duration-fast: 120ms;
   --duration-normal: 220ms;
   --duration-shimmer: 1600ms; /* one pass of the loading sheen */
+}
+
+/*
+ * Light scheme (2026-12-04). <html data-scheme="light"> comes from the lc-scheme cookie, so the
+ * first paint is already light. Same names, same ladder, mirrored: the page is pale, cards are the
+ * lightest thing on it, wells sit a step darker than the page, and ink is dark. The surface and
+ * accent values here are the Graphite + Yellow defaults; a saved theme overrides them from
+ * src/lib/theme/theme.ts (lightVars), which also proves the contrast below for every preset.
+ * Measured 2026-12-04 on these defaults, each on its worst surface, the sidebar #e8eaec
+ * (theme.test.mjs reads this file and asserts AA for every preset and any pick):
+ *   text 14.78:1, muted 7.70:1, dim 5.14:1, steel 11.68:1
+ *   hot 5.43:1, warm 5.69:1, success 5.46:1, accent ink #7c6508 4.68:1 (5.50:1 on a card)
+ *   button text on the yellow face 11.83:1; lowest of all 25 preset pairs: 4.61:1 (Ice ink, Carbon sidebar)
+ */
+:root[data-scheme="light"] {
+  --color-bg-sidebar: #e8eaec;
+  --color-bg-primary: #f2f3f4;
+  --color-bg-card: #fcfcfd;
+  --color-bg-secondary: #eceeef;
+  --color-bg-raised: #fefefe;
+  --color-bg-hover: rgba(16, 24, 40, 0.045);
+  --color-bg-hover-strong: rgba(16, 24, 40, 0.08);
+  --color-scrim: rgba(16, 24, 40, 0.32);
+
+  --color-text-strong: #000000;
+  --color-text: #14181d;
+  --color-text-muted: #3f4852;
+  --color-text-dim: #59626c;
+  --color-steel: #262c33;
+  --color-on-steel: #ffffff;
+
+  --color-border: rgba(16, 24, 40, 0.1);
+  --color-border-bright: rgba(16, 24, 40, 0.18);
+
+  --color-accent: #7c6508; /* the highlight as ink and marks */
+  --color-accent-hover: #14181d;
+  --color-on-accent: #ffffff;
+  --color-accent-fill: #f0c419; /* the highlight as the face of the main button */
+  --color-on-accent-fill: #0a0b0c;
+  --color-accent-border: rgba(124, 101, 8, 0.35);
+
+  --color-hot: #b3261a;
+  --color-warm: #8a4a00;
+  --color-success: #1b6b2f;
+
+  --edge-highlight: rgba(255, 255, 255, 0.9);
+  --edge-highlight-strong: rgba(255, 255, 255, 0.55);
+  --edge-shade: rgba(16, 24, 40, 0.1);
+  --shadow-card: 0 0 0 1px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.06), 0 10px 24px -16px rgba(16, 24, 40, 0.22);
+  --surface-sheen-card: none;
+  --shadow-1: inset 0 1px 0 var(--edge-highlight), 0 1px 2px rgba(16, 24, 40, 0.1), 0 2px 6px -2px rgba(16, 24, 40, 0.1);
+  --shadow-2: 0 2px 6px rgba(16, 24, 40, 0.08), 0 16px 36px -12px rgba(16, 24, 40, 0.22);
+  --shadow-3: 0 4px 12px rgba(16, 24, 40, 0.1), 0 36px 80px -18px rgba(16, 24, 40, 0.32);
+  --shadow-well: inset 0 1px 2px rgba(16, 24, 40, 0.08), 0 1px 0 rgba(255, 255, 255, 0.8);
+  --shadow-pressed: inset 0 2px 4px rgba(16, 24, 40, 0.22);
+  --shadow-accent: inset 0 1px 0 var(--edge-highlight-strong), inset 0 -1px 0 rgba(0, 0, 0, 0.14), 0 0 0 1px rgba(16, 24, 40, 0.12), 0 1px 2px rgba(16, 24, 40, 0.16), 0 6px 14px -6px rgba(16, 24, 40, 0.3);
+  --surface-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.06) 48%, rgba(0, 0, 0, 0.05) 100%);
+  --surface-sheen-quiet: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.4) 100%);
+  --hover-veil: rgba(255, 255, 255, 0.3);
+  --focus-halo: rgba(16, 24, 40, 0.12);
+
+  --color-resizer: rgba(16, 24, 40, 0.24);
+  --skeleton-base: rgba(16, 24, 40, 0.07);
+  --skeleton-shine: rgba(255, 255, 255, 0.75);
+
+  --avatar-1-bg: #fbe6d3;
+  --avatar-1-fg: #8a4a00;
+  --avatar-2-bg: #dfe8f7;
+  --avatar-2-fg: #2c4a7c;
+  --avatar-3-bg: #dcefe0;
+  --avatar-3-fg: #1f5c2e;
+  --avatar-4-bg: #f1e8d2;
+  --avatar-4-fg: #6b5516;
+  --avatar-5-bg: #e4e7eb;
+  --avatar-5-fg: #3f4852;
+  --avatar-6-bg: #f1e0ef;
+  --avatar-6-fg: #6f3a6b;
+  --stage-1: #c3c9d0;
+  --stage-2: #8a929b;
+  --stage-3: #3f4852;
+  --stage-off: rgba(16, 24, 40, 0.16);
 }

@@ -84,7 +84,7 @@ export default function RecipientTable({ recipients, draft = false }: { recipien
               <div className="min-w-0">
                 <div className="truncate text-[16px] font-semibold text-[var(--color-text)]">
                   {r.leadId ? (
-                    <Link href={`/admin/leads/${r.leadId}`} className="hover:text-white">
+                    <Link href={`/admin/leads/${r.leadId}`} className="hover:text-[var(--color-text-strong)]">
                       {name}
                     </Link>
                   ) : (
@@ -107,7 +107,7 @@ export default function RecipientTable({ recipients, draft = false }: { recipien
                   </button>
                 )}
                 {open[r.id] && (
-                  <div className="mt-2 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-white/[0.02] p-4 text-[15px] leading-[1.55]">
+                  <div className="mt-2 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-hover)] p-4 text-[15px] leading-[1.55]">
                     {r.subjectOverride && <div className="mb-2 font-semibold text-[var(--color-text)]">{r.subjectOverride}</div>}
                     <div className="whitespace-pre-wrap break-words text-[var(--color-text-muted)]">{r.bodyOverride}</div>
                   </div>

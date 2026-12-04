@@ -186,7 +186,7 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
       {/* Hero: where it stands */}
       <div className="card relative overflow-hidden">
         <span aria-hidden="true" className="absolute top-0 bottom-0 left-0 flex w-[5px] flex-col">
-          <i className="flex-[5] bg-[var(--color-accent)]" />
+          <i className="flex-[5] bg-[var(--color-accent-fill)]" />
           <i className="flex-[3] bg-[var(--color-livery-orange)]" />
           <i className="flex-[2] bg-[var(--color-livery-red)]" />
         </span>
@@ -201,7 +201,7 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
             {c.status === "sending" && <p className="mt-1 text-[15px] text-[var(--color-text-dim)]">To change anything, pause it first.</p>}
             {(
               <>
-                <div className="mt-5 h-2 w-full overflow-hidden rounded-full bg-white/[0.06]" role="progressbar" aria-valuemin={0} aria-valuemax={audience} aria-valuenow={n.sent + n.failed} aria-label="Sent so far">
+                <div className="mt-5 h-2 w-full overflow-hidden rounded-full bg-[var(--color-bg-hover-strong)]" role="progressbar" aria-valuemin={0} aria-valuemax={audience} aria-valuenow={n.sent + n.failed} aria-label="Sent so far">
                   <div className="flex h-full">
                     <i className="block bg-[var(--color-steel)]" style={{ width: `${(n.sent / audience) * 100}%` }} />
                     <i className="block bg-[var(--color-hot)]" style={{ width: `${(n.failed / audience) * 100}%` }} />

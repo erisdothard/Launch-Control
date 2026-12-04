@@ -26,7 +26,7 @@ export function SkeletonHeader({ lede = false, actions = 0 }: { lede?: boolean; 
     <div className="mb-6 flex flex-col gap-4 sm:mb-8 sm:flex-row sm:items-center sm:justify-between">
       <div>
         <div aria-hidden="true" className="mb-4 flex h-[3px] w-24">
-          <span className="flex-[5] bg-[var(--color-accent)]" />
+          <span className="flex-[5] bg-[var(--color-accent-fill)]" />
           <span className="flex-[3] bg-[var(--color-livery-orange)]" />
           <span className="flex-[2] bg-[var(--color-livery-red)]" />
         </div>

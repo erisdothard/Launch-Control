@@ -251,7 +251,7 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
                   <Link
                     href={`/admin/leads/${lead.id}`}
                     onClick={(e) => e.stopPropagation()}
-                    className="block truncate text-[16px] font-semibold text-[var(--color-text)] group-hover:text-white"
+                    className="block truncate text-[16px] font-semibold text-[var(--color-text)] group-hover:text-[var(--color-text-strong)]"
                   >
                     {name.primary}
                     {name.secondary && <span className="font-normal text-[var(--color-text-dim)]"> · {name.secondary}</span>}

@@ -544,7 +544,7 @@ function EmailCard({ email, signature, campaignId, demo, selected, onSelect, sav
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {email.approved && !locked && <span className="rounded-full bg-[var(--color-success)]/[0.14] px-3 py-1 text-[14px] font-semibold text-[var(--color-success)]">Approved</span>}
-          {locked && <span className="rounded-full bg-white/[0.06] px-3 py-1 text-[14px] text-[var(--color-text-muted)]">Being rewritten…</span>}
+          {locked && <span className="rounded-full bg-[var(--color-bg-hover-strong)] px-3 py-1 text-[14px] text-[var(--color-text-muted)]">Being rewritten…</span>}
           {!locked && (
             <>
               {!editing && (

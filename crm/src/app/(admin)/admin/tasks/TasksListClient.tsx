@@ -106,7 +106,7 @@ function TaskRow({
         <span
           className={`flex h-6 w-6 items-center justify-center rounded-full duration-150 ${
             task.done
-              ? "bg-[var(--color-steel)] text-[var(--color-on-accent)]"
+              ? "bg-[var(--color-steel)] text-[var(--color-on-steel)]"
               : "text-transparent shadow-[inset_0_0_0_1.5px_var(--color-border-bright)] hover:text-[var(--color-text-dim)] hover:shadow-[inset_0_0_0_1.5px_var(--color-steel)]"
           }`}
         >

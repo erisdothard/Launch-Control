@@ -60,10 +60,10 @@ function SwitchCard({
 }) {
   return (
     <div
-      className={`card flex flex-col gap-5 p-5 duration-200 sm:p-6 ${checked ? "shadow-[inset_0_0_0_1px_rgba(143,220,154,0.35)]" : ""}`}
+      className={`card flex flex-col gap-5 p-5 duration-200 sm:p-6 ${checked ? "shadow-[inset_0_0_0_1px_var(--color-success)]" : ""}`}
     >
       <div className="flex items-start justify-between gap-4">
-        <span className={`flex h-11 w-11 items-center justify-center rounded-full ${checked ? "bg-[rgba(143,220,154,0.12)] text-[var(--color-success)]" : "bg-[var(--color-bg-secondary)] text-[var(--color-text-dim)]"}`}>
+        <span className={`flex h-11 w-11 items-center justify-center rounded-full ${checked ? "bg-[var(--color-success-soft)] text-[var(--color-success)]" : "bg-[var(--color-bg-secondary)] text-[var(--color-text-dim)]"}`}>
           {icon}
         </span>
         <Switch checked={checked} onChange={onChange} label={title} disabled={disabled} />
@@ -152,7 +152,7 @@ function FollowUpTrack({ count, wait, outcome, pulse }: { count: number; wait: n
           <span
             className={`relative z-10 flex h-10 w-10 shrink-0 items-center justify-center rounded-full font-[family-name:var(--font-display)] text-[11px] ${
               s.kind === "start"
-                ? "bg-[var(--color-steel)] text-[var(--color-on-accent)]"
+                ? "bg-[var(--color-steel)] text-[var(--color-on-steel)]"
                 : s.kind === "end"
                   ? "bg-[var(--color-bg-secondary)] text-[var(--color-livery-orange)] shadow-[inset_0_0_0_2px_var(--color-livery-orange)]"
                   : "bg-[var(--color-bg-secondary)] text-[var(--color-steel)] shadow-[inset_0_0_0_2px_var(--color-steel)]"

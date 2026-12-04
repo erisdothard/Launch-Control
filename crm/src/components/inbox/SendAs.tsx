@@ -135,7 +135,7 @@ export function SignaturePreview({ account, label }: { account: SenderAccount | 
   return (
     <div ref={wrap} role="img" aria-label={label ?? `Signature for ${sig.name}`}>
       {/* A white card the size of the signature, like the bottom of the email it lands in. */}
-      <div className="w-fit max-w-full rounded-[var(--radius-md)] bg-white px-5 py-4">
+      <div className="w-fit max-w-full rounded-[var(--radius-md)] bg-white px-5 py-4 shadow-[inset_0_0_0_1px_var(--color-border)]">
         <div className="overflow-hidden" style={{ width: fit.width || undefined, height: fit.height || undefined }}>
           {/* signatureHtml escapes every field; this is the same markup that goes out. */}
           <div

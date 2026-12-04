@@ -12,7 +12,7 @@ import { setTemperatureAction } from "@/app/(admin)/admin/leads/actions";
 const TONE: Record<Temperature, { pill: string; dot: string }> = {
   hot: { pill: "bg-[var(--color-hot)]/[0.12] text-[var(--color-hot)]", dot: "bg-[var(--color-hot)]" },
   warm: { pill: "bg-[var(--color-warm)]/[0.12] text-[var(--color-warm)]", dot: "bg-[var(--color-warm)]" },
-  cold: { pill: "bg-white/[0.06] text-[var(--color-text-muted)]", dot: "bg-[var(--color-text-dim)]" },
+  cold: { pill: "bg-[var(--color-bg-hover-strong)] text-[var(--color-text-muted)]", dot: "bg-[var(--color-text-dim)]" },
 };
 
 type TemperatureLead = Pick<Lead, "status" | "awaiting" | "lastReplyAt" | "temperature">;

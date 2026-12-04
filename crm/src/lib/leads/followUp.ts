@@ -30,5 +30,5 @@ export function followUpState(date: string | null, today: string = todayISO()): 
   if (date === today) return { label: "Due today", className: "bg-[var(--color-accent)]/15 text-[var(--color-accent)]", dueNow: true };
   const [y, m, d] = date.split("-").map(Number);
   const label = new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  return { label, className: "bg-white/[0.06] text-[var(--color-text-muted)]", dueNow: false };
+  return { label, className: "bg-[var(--color-bg-hover-strong)] text-[var(--color-text-muted)]", dueNow: false };
 }

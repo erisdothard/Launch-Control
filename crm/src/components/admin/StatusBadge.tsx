@@ -38,12 +38,12 @@ const DEAL: Record<string, BadgeMeta> = {
 };
 
 const TONE: Record<Tone, { pill: string; dot: string }> = {
-  neutral: { pill: "bg-white/[0.06] text-[var(--color-text-muted)]", dot: "bg-[var(--color-text-dim)]" },
+  neutral: { pill: "bg-[var(--color-bg-hover-strong)] text-[var(--color-text-muted)]", dot: "bg-[var(--color-text-dim)]" },
   steel: { pill: "bg-[var(--color-steel)]/[0.12] text-[var(--color-text)]", dot: "bg-[var(--color-steel)]" },
   hot: { pill: "bg-[var(--color-hot)]/[0.12] text-[var(--color-hot)]", dot: "bg-[var(--color-hot)]" },
   warm: { pill: "bg-[var(--color-warm)]/[0.12] text-[var(--color-warm)]", dot: "bg-[var(--color-warm)]" },
   success: { pill: "bg-[var(--color-success)]/[0.12] text-[var(--color-success)]", dot: "bg-[var(--color-success)]" },
-  closed: { pill: "bg-white/[0.04] text-[var(--color-text-dim)]", dot: "bg-white/25" },
+  closed: { pill: "bg-[var(--color-bg-hover)] text-[var(--color-text-dim)]", dot: "bg-[var(--color-text-dim)]" },
 };
 
 /** The plain-English label for a status, for places that need the words without the pill. */

@@ -16,12 +16,12 @@ export function formatMoneyShort(value: number): string {
 // Muted, dark-ground avatar pairs from the mock (background, ink). Picked by name so a record
 // keeps its colour everywhere it appears.
 const AVATAR_PAIRS: [string, string][] = [
-  ["#2a1d14", "#ffb36b"],
-  ["#1b2230", "#a9c0e3"],
-  ["#1d2420", "#a9dcb3"],
-  ["#262019", "#e0cda8"],
-  ["#22262c", "#c6ccd3"],
-  ["#241c24", "#d9b3d6"],
+  ["var(--avatar-1-bg)", "var(--avatar-1-fg)"],
+  ["var(--avatar-2-bg)", "var(--avatar-2-fg)"],
+  ["var(--avatar-3-bg)", "var(--avatar-3-fg)"],
+  ["var(--avatar-4-bg)", "var(--avatar-4-fg)"],
+  ["var(--avatar-5-bg)", "var(--avatar-5-fg)"],
+  ["var(--avatar-6-bg)", "var(--avatar-6-fg)"],
 ];
 
 export function initialsOf(name: string): string {

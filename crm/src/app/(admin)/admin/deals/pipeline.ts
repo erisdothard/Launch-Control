@@ -12,11 +12,11 @@ export interface PipelineRow {
 }
 
 export const STAGE_COPY: Record<DealStage, { label: string; swatch: string }> = {
-  inquiry: { label: "Inquiry", swatch: "#454c54" },
-  proposal: { label: "Proposal out", swatch: "#7b838c" },
-  negotiation: { label: "Negotiating", swatch: "#c6ccd3" },
+  inquiry: { label: "Inquiry", swatch: "var(--stage-1)" },
+  proposal: { label: "Proposal out", swatch: "var(--stage-2)" },
+  negotiation: { label: "Negotiating", swatch: "var(--stage-3)" },
   won: { label: "Won", swatch: "var(--color-success)" },
-  lost: { label: "Lost", swatch: "rgba(255,255,255,0.18)" },
+  lost: { label: "Lost", swatch: "var(--stage-off)" },
 };
 
 export function toPipelineRow(deal: Deal, lead: Lead | undefined): PipelineRow {
