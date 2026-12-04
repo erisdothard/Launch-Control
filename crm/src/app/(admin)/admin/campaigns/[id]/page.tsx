@@ -9,12 +9,20 @@ import { getLayoutPrefs } from "@/lib/layout/server";
 import { isCollapsed, panelWidth } from "@/lib/layout/prefs";
 import CampaignSettings, { type CampaignSettingsValue } from "@/components/compose/CampaignSettings";
 import { campaignActivity, followUpCount, pauseReasonWords } from "@/lib/campaigns/review";
-import { mailboxDailyCap } from "@/lib/email/mailboxCap";
+import CampaignLeaveOut from "@/components/compose/CampaignLeaveOut";
+import { expectedSendTimes, expectedWords } from "@/lib/campaigns/schedule";
+import { isAgentCampaign } from "@/lib/campaigns/sendChecks";
+import { capToday, getMailboxLimits, getSendSettings, DEFAULT_SEND_SETTINGS } from "@/lib/store/sendSettings";
+import { campaignPeers, factsFromMerge, getResearch } from "@/lib/store/sendGuards";
+import { recipientMixUp, reviewFlags } from "@/lib/email/recipientCheck";
+import { renderRecipient } from "@/lib/email/merge";
+import { hourWords } from "@/lib/email/sendWindow";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { DEMO_ACCOUNTS, DEMO_CAMPAIGNS } from "@/components/compose/demo";
 import { CAMPAIGN_STATUS_LABEL } from "@/components/compose/types";
 import { campaignTone, StatusPill } from "@/components/compose/ui";
 import { formatTeamTime, sendDays, TEAM_TZ } from "@/lib/email/merge";
-import { getCampaign, getSendingAccounts, sentToday, type CampaignDetail } from "@/lib/store/campaigns";
+import { getCampaign, getCampaignExtras, getCampaignSuppressions, getSendingAccounts, sentToday, type CampaignDetail, type CampaignExtras } from "@/lib/store/campaigns";
 import { signatureText } from "@/lib/email/signature";
 
 interface CampaignPageProps {
@@ -48,8 +56,11 @@ function lede(c: CampaignDetail): string {
   }
 }
 
-function settingsOf(c: CampaignDetail): CampaignSettingsValue {
+function settingsOf(c: CampaignDetail, extras: CampaignExtras): CampaignSettingsValue {
   return {
+    // Only when the CRM can store them; the AI's instructions only on a batch it wrote.
+    ...(extras.available ? { maxLeads: extras.maxLeads } : {}),
+    ...(extras.available && isAgentCampaign(c.createdBy) ? { agentNote: extras.agentNote } : {}),
     accountId: c.accountId ?? "",
     dailyLimit: c.dailyLimit,
     perMinute: c.perMinute,
@@ -98,6 +109,11 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
   const audience = Math.max(1, n.total - n.skipped - n.cancelled);
   const rate = n.sent ? Math.round((n.replied / n.sent) * 100) : null;
   const q = demo ? "?demo=1" : "";
+  // The address's own limit today (Settings), the team's sending hours, and this campaign's extras.
+  const [limits, sendSettings, extras, leftOut] = demo
+    ? [new Map(), DEFAULT_SEND_SETTINGS, { maxLeads: null, agentNote: "", available: false } as CampaignExtras, null]
+    : await Promise.all([getMailboxLimits(), getSendSettings(), getCampaignExtras(c.id), getCampaignSuppressions(c.id)]);
+  const mailboxCap = capToday(limits, c.accountId);
 
   // A draft is a list of emails to read, edit and send, all on this page (2026-11-16).
   if (c.status === "draft") {
@@ -110,7 +126,28 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
       : "";
     // Everything else these emails carry, so approving the list approves all of it.
     const followUps = c.followUpBody && c.followUpAfterDays ? 1 + c.followUpMore.length : 0;
-    const extras = [
+    // What a person should look at before approving, from the saved words (no AI involved).
+    const flags: Record<string, string[]> = {};
+    if (!demo) {
+      const pendingRows = c.recipients.filter((r) => r.status === "pending");
+      const supabase = await createServerSupabaseClient();
+      const [research, peers] = await Promise.all([
+        getResearch(supabase, pendingRows.flatMap((r) => (r.leadId ? [r.leadId] : []))),
+        campaignPeers(supabase, c.id).catch(() => []),
+      ]);
+      const shared = `${c.subject}\n${c.bodyText}`;
+      for (const r of pendingRows) {
+        const shown = renderRecipient(r, c.subject, c.bodyText);
+        const me = factsFromMerge(r.merge);
+        const mixUp = recipientMixUp(shown.subject, shown.body, me, peers.filter((p) => p.id !== r.id), shared);
+        const found = [
+          ...(mixUp ? [`This looks written for someone else: ${mixUp}. It will not be sent as it is.`] : []),
+          ...reviewFlags(shown.subject, shown.body, me, r.leadId ? (research.get(r.leadId) ?? null) : null, shared),
+        ];
+        if (found.length) flags[r.id] = found;
+      }
+    }
+    const alsoGoes = [
       ...(followUps ? [`${followUps === 1 ? "a follow-up" : `${followUps} follow-ups`} to anyone who doesn’t reply (first after ${c.followUpAfterDays} days)`] : []),
       ...(c.attachments.length ? [`attached: ${c.attachments.map((a) => a.name).join(", ")}`] : []),
       "an unsubscribe link on each",
@@ -133,18 +170,23 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
           <CampaignSettings
             id={c.id}
             status={c.status}
-            value={settingsOf(c)}
+            value={settingsOf(c, extras)}
             accounts={accounts.filter((a) => a.status === "active").map((a) => ({ id: a.id, address: a.address }))}
-            mailboxCap={mailboxDailyCap()}
+            mailboxCap={mailboxCap}
             sharedUsers={c.recipients.filter((r) => r.status === "pending" && (r.subjectOverride === null || r.bodyOverride === null)).length}
             extraFields={[...new Set(c.recipients.flatMap((r) => Object.keys(r.merge)))]}
             draft
             demo={demo}
           />
         </div>
+        {leftOut && (
+          <div className="mb-5">
+            <CampaignLeaveOut id={c.id} entries={leftOut} editable demo={demo} />
+          </div>
+        )}
         </div>
         {/* Changing the shared words above re-reads the list, so every email shows as it now goes out. */}
-        <ReviewList key={`${c.subject}\u0000${c.bodyText}`} campaignId={c.id} fromAddress={c.fromAddress} subject={c.subject} body={c.bodyText} dailyLimit={c.dailyLimit} mailboxCap={mailboxDailyCap()} extras={extras} includeSignature={c.includeSignature} signature={signature} recipients={c.recipients} agentDraft={(c.createdBy ?? "").startsWith("agent:")} demo={demo} measure={panelWidth(layout, "reviewMeasure")} focused={isCollapsed(layout, "reviewSettings")} />
+        <ReviewList key={`${c.subject}\u0000${c.bodyText}`} campaignId={c.id} fromAddress={c.fromAddress} subject={c.subject} body={c.bodyText} dailyLimit={c.dailyLimit} mailboxCap={mailboxCap} extras={alsoGoes} flags={flags} includeSignature={c.includeSignature} signature={signature} recipients={c.recipients} agentDraft={(c.createdBy ?? "").startsWith("agent:")} demo={demo} measure={panelWidth(layout, "reviewMeasure")} focused={isCollapsed(layout, "reviewSettings")} />
       </div>
     );
   }
@@ -152,16 +194,42 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
   const live = c.status === "sending" || c.status === "scheduled" || c.status === "paused";
   const steps = followUpCount({ followUpAfterDays: c.followUpAfterDays, followUpBody: c.followUpBody, moreCount: c.followUpMore.length });
   const followUpsWaiting = c.recipients.filter((r) => r.status === "sent" && !r.repliedAt && r.step <= steps).length;
+  const now = new Date();
+  const sentSoFarToday = live && !demo ? await sentToday(c.id) : 0;
   const doing = campaignActivity({
     status: c.status,
     pending: n.pending,
-    sentToday: live && !demo ? await sentToday(c.id) : 0,
+    sentToday: sentSoFarToday,
     dailyLimit: c.dailyLimit,
     scheduledAt: c.scheduledAt,
     followUpsWaiting,
-    now: new Date(),
+    now,
     tz: TEAM_TZ,
+    window: sendSettings.window,
+    maxLeads: extras.maxLeads,
+    firstEmailsSent: n.sent,
   });
+  // When each queued email is expected to go: the sender's own arithmetic, repeated for the page.
+  const expected: Record<string, string> = {};
+  if (c.status === "sending" || c.status === "scheduled") {
+    const queuedRows = c.recipients.filter((r) => r.status === "pending" && !r.sentAt);
+    const times = expectedSendTimes({
+      now,
+      tz: TEAM_TZ,
+      window: sendSettings.window,
+      dailyLimit: Math.min(c.dailyLimit, mailboxCap),
+      sentToday: sentSoFarToday,
+      queued: queuedRows.length,
+      notBefore: c.scheduledAt ? new Date(c.scheduledAt) : null,
+      maxLeads: extras.maxLeads,
+      firstEmailsSent: n.sent,
+    });
+    queuedRows.forEach((r, i) => {
+      const at = times[i];
+      expected[r.id] = at ? `Expected ${expectedWords(at, now, TEAM_TZ)}` : `Held: the campaign has reached its maximum of ${extras.maxLeads} people`;
+    });
+  }
+  const expectedNote = `Expected times follow this campaign's pace of ${c.dailyLimit} a weekday between ${hourWords(sendSettings.window.startHour)} and ${hourWords(sendSettings.window.endHour)} Eastern. They move if the sending address reaches its own daily limit of ${mailboxCap} across all campaigns, and every email is checked again right before it goes.`;
   const reasons = skipReasons(c);
   const editable = c.status === "paused" || c.status === "scheduled";
   const activeAccounts = editable ? (demo ? DEMO_ACCOUNTS : await getSendingAccounts()).filter((a) => a.status === "active").map((a) => ({ id: a.id, address: a.address })) : [];
@@ -263,9 +331,9 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
           <CampaignSettings
             id={c.id}
             status={c.status}
-            value={settingsOf(c)}
+            value={settingsOf(c, extras)}
             accounts={activeAccounts}
-            mailboxCap={mailboxDailyCap()}
+            mailboxCap={mailboxCap}
             sharedUsers={c.recipients.filter((r) => r.status === "pending" && (r.subjectOverride === null || r.bodyOverride === null)).length}
             extraFields={[...new Set(c.recipients.flatMap((r) => Object.keys(r.merge)))]}
             draft={false}
@@ -274,7 +342,13 @@ export default async function CampaignPage({ params, searchParams }: CampaignPag
         </div>
       )}
 
-      <RecipientTable recipients={c.recipients} />
+      {leftOut && (
+        <div className="mt-[34px]">
+          <CampaignLeaveOut id={c.id} entries={leftOut} editable={editable} demo={demo} />
+        </div>
+      )}
+
+      <RecipientTable recipients={c.recipients} expected={expected} expectedNote={expectedNote} />
 
       {/* The message as written, with its fields */}
       <section aria-labelledby="message" className="mt-[34px] grid gap-6 lg:grid-cols-2">

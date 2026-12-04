@@ -37,6 +37,9 @@ BOUNCE_FOLDERS = ("inbox", "junkemail")
 BOUNCE_SELECT = "id,from,subject,body,receivedDateTime,isDraft"
 # On the first run only look back this far, so connecting doesn't import years of old mail.
 FIRST_RUN_LOOKBACK = timedelta(days=30)
+# The team can change it in Settings (automation_settings.mailbox_sync_lookback_days); it reads
+# their mail, so the default stays FIRST_RUN_LOOKBACK until they choose otherwise.
+MIN_LOOKBACK_DAYS, MAX_LOOKBACK_DAYS = 1, 365
 # Bumped when the sync starts storing more than before: cursors from an older version are dropped
 # once, so the lookback window is walked again and the new rows fill in (inserts are idempotent).
 CURSOR_VERSION = 2
@@ -246,7 +249,23 @@ def access_token(store: Store, graph: GraphClient, account: dict[str, Any], scop
     return str(tokens["access_token"])
 
 
-def sync_account(store: Store, graph: GraphClient, account: dict[str, Any], now: datetime | None = None) -> int:
+def first_run_lookback(store: Store) -> timedelta:
+    """How far back a first sync reads: automation_settings.mailbox_sync_lookback_days, clamped to
+    MIN..MAX_LOOKBACK_DAYS. A missing row or column, a bad value or a failed read all mean
+    FIRST_RUN_LOOKBACK, never longer."""
+    try:
+        rows = store._req("GET", "automation_settings", params={"id": "eq.true", "select": "*"}).json()
+        raw = (rows[0] if rows else {}).get("mailbox_sync_lookback_days")
+        if raw is None or isinstance(raw, bool):
+            return FIRST_RUN_LOOKBACK
+        return timedelta(days=min(max(int(raw), MIN_LOOKBACK_DAYS), MAX_LOOKBACK_DAYS))
+    except Exception:
+        log.warning("could not read the mailbox sync lookback; using %d days", FIRST_RUN_LOOKBACK.days)
+        return FIRST_RUN_LOOKBACK
+
+
+def sync_account(store: Store, graph: GraphClient, account: dict[str, Any], now: datetime | None = None,
+                 lookback: timedelta | None = None) -> int:
     token = access_token(store, graph, account)
     if not token:
         return 0
@@ -254,7 +273,7 @@ def sync_account(store: Store, graph: GraphClient, account: dict[str, Any], now:
     saved: dict[str, Any] = json.loads(account.get("sync_cursor") or "{}")
     cursors: dict[str, Any] = saved if saved.get("v") == CURSOR_VERSION else {}
     cursors["v"] = CURSOR_VERSION
-    since = (now or datetime.now(UTC)) - FIRST_RUN_LOOKBACK
+    since = (now or datetime.now(UTC)) - (lookback or FIRST_RUN_LOOKBACK)
     found: list[dict[str, Any]] = []
     for folder in FOLDERS:
         try:
@@ -314,10 +333,13 @@ def sweep_bounces(store: Store, graph: GraphClient, token: str, cursors: dict[st
 
 
 def sync_all(store: Store, graph: GraphClient) -> None:
+    lookback: timedelta | None = None  # read once a pass, and only when there is an account to sync
     for account in store.outlook_accounts():
         job = alarms.outlook_job(str(account.get("address") or ""))
         try:
-            n = sync_account(store, graph, account)
+            if lookback is None:
+                lookback = first_run_lookback(store)
+            n = sync_account(store, graph, account, lookback=lookback)
             if n:
                 log.info("outlook %s: stored %d message(s)", account["address"], n)
         except Exception as exc:

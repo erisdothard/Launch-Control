@@ -121,6 +121,19 @@ export function manualEntry(kind: SuppressionKind, raw: string, note = ""): { en
   return value ? { entry: { kind, value, label, note, category: null } } : { error: "That company name has no letters or numbers in it." };
 }
 
+/**
+ * One line someone typed with no kind picked: an address when it has an @, a website when it looks
+ * like one (acme.com, https://acme.com/about), otherwise a company name. Null when it can't be any.
+ */
+export function guessEntry(raw: string): DraftEntry | null {
+  const text = raw.trim();
+  if (!text) return null;
+  const bare = text.replace(/^[a-z]+:\/\//i, "");
+  const kind: SuppressionKind = text.includes("@") ? "email" : /^[^\s/]+\.[a-z]{2,}(\/\S*)?$/i.test(bare) ? "domain" : "company";
+  const result = manualEntry(kind, text);
+  return "entry" in result ? result.entry : null;
+}
+
 /** The entries a lead writes when it's blocked: its company, its website (if not free mail) and its email. */
 export function leadEntries(lead: { businessName: string; email: string; domain?: string | null; website?: string | null }): DraftEntry[] {
   const out: DraftEntry[] = [];

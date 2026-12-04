@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { createServiceRoleClient } from "@/lib/supabase/server";
+import { adminOrDemoClient } from "@/lib/demo/client";
 import { renderNameImage } from "@/lib/email/nameImage";
 
 // Public: the signature name as a Michroma PNG, for mail that can't carry it inline (Resend, Gmail)
@@ -11,7 +11,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export async function GET(request: NextRequest) {
   const account = request.nextUrl.searchParams.get("account") ?? "";
   if (!UUID.test(account)) return new NextResponse("Not found", { status: 404 });
-  const supabase = createServiceRoleClient();
+  // The client demo has no service key: there the signed-in visitor reads the demo sending row.
+  const supabase = await adminOrDemoClient();
   if (!supabase) return new NextResponse("Service unavailable", { status: 503 });
   const { data, error } = await supabase.from("email_accounts").select("signature_name").eq("id", account).maybeSingle();
   if (error) return new NextResponse("Service unavailable", { status: 503 });

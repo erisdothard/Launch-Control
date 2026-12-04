@@ -14,6 +14,19 @@ export interface UnsubscribeTarget {
  */
 export const SHOW_UNSUBSCRIBE_FOOTER = false;
 
+/**
+ * The one place the visible footer's words live, ready for when the line above is switched on.
+ * {link} is replaced by that recipient's own unsubscribe link. Placeholder wording until Max
+ * approves his own; nothing reads this while SHOW_UNSUBSCRIBE_FOOTER is false.
+ */
+export const UNSUBSCRIBE_FOOTER_WORDING = "If you'd rather not hear from us, you can unsubscribe here: {link}";
+
+/** The footer line for one recipient; null while the footer is switched off or there is no link. */
+export function unsubscribeFooterLine(link: string, show: boolean = SHOW_UNSUBSCRIBE_FOOTER, wording: string = UNSUBSCRIBE_FOOTER_WORDING): string | null {
+  if (!show || !link.trim()) return null;
+  return wording.includes("{link}") ? wording.replace("{link}", link.trim()) : `${wording.trim()} ${link.trim()}`;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function sign(payload: string, secret: string): string {

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import type { AfterLastFollowUp, AutomationSettings, AutopilotPulse } from "@/lib/store/drafts";
 import { updateAutomationAction } from "../drafts/actions";
+import { AGENT_BATCHES_MAX, AGENT_BATCHES_MIN } from "@/lib/automation/batches";
 
 // Follow-ups go a week apart (the follow-up date the database sets when an email is sent, migration
 // 20261120000001); only how many there are is a setting. A lead rated hot gets one more.
@@ -201,6 +202,7 @@ export default function AutomationSection({ settings, pulse }: { settings: Autom
   const [after, setAfter] = useState<AfterLastFollowUp>(settings.afterLastFollowUp);
   const [cap, setCap] = useState(settings.dailySendCap);
   const [style, setStyle] = useState(settings.writingStyle);
+  const [batches, setBatches] = useState(settings.agentBatchesPerDay);
 
   // Number changes come in bursts (+ + +), so they save once the clicking stops.
   const queued = useRef<Partial<AutomationSettings>>({});
@@ -383,6 +385,27 @@ export default function AutomationSection({ settings, pulse }: { settings: Autom
         <p className="mt-2 text-right text-sm text-[var(--color-text-dim)] tabular">
           {style.length} / {STYLE_MAX}
         </p>
+      </div>
+
+      <div className="card flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:p-8">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-[19px] font-semibold text-[var(--color-text)]">Batches of new first emails</h3>
+          <p className="mt-1.5 text-[15px] text-[var(--color-text-muted)]">
+            The most batches the AI writes in one day, and the most it keeps waiting for your approval at once. Nothing in a batch is sent until you approve it. Pick {AGENT_BATCHES_MIN} to {AGENT_BATCHES_MAX}.
+          </p>
+        </div>
+        <Stepper
+          value={batches}
+          min={AGENT_BATCHES_MIN}
+          max={AGENT_BATCHES_MAX}
+          onChange={(v) => {
+            setBatches(v);
+            save({ agentBatchesPerDay: v });
+          }}
+          label="Batches of new first emails a day"
+          unit="a day"
+          className="self-start sm:self-center"
+        />
       </div>
 
       <div className="card flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:p-8">

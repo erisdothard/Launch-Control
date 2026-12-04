@@ -16,8 +16,20 @@ function tint(seed: string) {
   return TINTS[h % TINTS.length];
 }
 
-export default function Avatar({ name, seed, size = 40 }: { name: string; seed?: string; size?: number }) {
+interface AvatarProps {
+  name: string;
+  seed?: string;
+  size?: number;
+  /** A team member's profile picture (Settings › You); shown instead of the initials when there is one. */
+  src?: string | null;
+}
+
+export default function Avatar({ name, seed, size = 40, src = null }: AvatarProps) {
   const [bg, fg] = tint((seed ?? name).toLowerCase());
+  if (src) {
+    // eslint-disable-next-line @next/next/no-img-element -- a 256px picture served by our own route; next/image adds nothing
+    return <img src={src} alt="" aria-hidden="true" width={size} height={size} className="shrink-0 rounded-full object-cover" style={{ width: size, height: size, background: bg }} />;
+  }
   return (
     <span
       aria-hidden="true"

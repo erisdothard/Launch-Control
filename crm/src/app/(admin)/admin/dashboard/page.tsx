@@ -9,6 +9,8 @@ import { demoToday } from "@/components/today/demo";
 import { DEMO_ACCOUNTS } from "@/components/inbox/demo";
 import { getEmailAccounts, type EmailAccount } from "@/lib/store/messages";
 import { getApprovalCounts, type ApprovalCounts } from "@/lib/store/campaigns";
+import { getMySetup } from "@/lib/store/onboarding";
+import SetupCard from "@/components/onboarding/SetupCard";
 
 // Today: everything waiting on Max, grouped, with a slim strip of the day's figures.
 // `?demo=1` swaps in invented data to look at the populated screen; development only.
@@ -45,23 +47,31 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   let data: TodayData;
   let accounts: EmailAccount[];
   let approvals: ApprovalCounts = { batches: 0, campaigns: 0 };
+  const supabase = await createServerSupabaseClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  // The setup reminder: only for people on the Main / Setup menu, and only until setup is finished.
+  const setup = getMySetup(user?.email);
   if (demo === "1" && process.env.NODE_ENV !== "production") {
     data = demoToday();
     accounts = DEMO_ACCOUNTS;
   } else {
-    const supabase = await createServerSupabaseClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
     [data, accounts, approvals] = await Promise.all([
       getToday(user?.email),
       getEmailAccounts(),
       getApprovalCounts().catch(() => approvals),
     ]);
   }
+  const checklist = await setup;
 
   const title = `${data.greeting}${data.firstName ? `, ${data.firstName}` : ""}.`;
 
   const layout = await getLayoutPrefs();
-  return <TodayBoard title={title} items={data.items} stats={glance(data)} demo={data.demo} accounts={accounts} approvals={approvals} gentle={data.gentle} draftWidth={panelWidth(layout, "todayDraft")} />;
+  return (
+    <>
+      {checklist && <SetupCard progress={checklist.progress} />}
+      <TodayBoard title={title} items={data.items} stats={glance(data)} demo={data.demo} accounts={accounts} approvals={approvals} gentle={data.gentle} draftWidth={panelWidth(layout, "todayDraft")} />
+    </>
+  );
 }

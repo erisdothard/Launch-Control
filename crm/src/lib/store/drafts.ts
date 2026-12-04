@@ -1,5 +1,6 @@
 import { getStoreClient, type StoreClient } from "./db";
 import { AUTOMATION_SENDER, startOfTeamDay } from "@/lib/email/teamDay";
+import { readAgentBatches } from "@/lib/automation/batches";
 
 // Emails the worker wrote for a person to look over (tools/leadgen/leadgen/automation.py):
 // a reply to every message a lead sends, and follow-ups when automatic sending is off. They show
@@ -39,6 +40,8 @@ export interface AutomationSettings {
   dailySendCap: number;
   /** How drafts should sound, in the team's words; the worker adds it to the writer's brief. */
   writingStyle: string;
+  /** Batches of new first emails the AI may write in a day and keep waiting for approval (1 to 6). */
+  agentBatchesPerDay: number;
 }
 
 export const WRITING_STYLE_MAX = 2000;
@@ -160,6 +163,7 @@ export async function getAutomationSettings(client?: StoreClient): Promise<Autom
     afterLastFollowUp: AFTER_LAST_FOLLOW_UP.find((v) => v === data?.after_last_follow_up) ?? "nurture",
     dailySendCap: data?.daily_send_cap ?? 25,
     writingStyle: data?.writing_style ?? "",
+    agentBatchesPerDay: readAgentBatches(data?.agent_batches_per_day),
   };
 }
 
@@ -176,6 +180,7 @@ export async function updateAutomationSettings(patch: Partial<AutomationSettings
       ...(patch.afterLastFollowUp !== undefined && { after_last_follow_up: patch.afterLastFollowUp }),
       ...(patch.dailySendCap !== undefined && { daily_send_cap: patch.dailySendCap }),
       ...(patch.writingStyle !== undefined && { writing_style: patch.writingStyle }),
+      ...(patch.agentBatchesPerDay !== undefined && { agent_batches_per_day: patch.agentBatchesPerDay }),
     })
     .eq("id", true);
   if (error) throw error;

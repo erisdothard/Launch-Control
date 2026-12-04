@@ -22,6 +22,7 @@ import { sendEmail } from "@/lib/email/send";
 import { currentCrmUserEmail } from "@/lib/email/session";
 import { addTraining } from "@/lib/store/training";
 import {
+  addCampaignSuppressions,
   blockReasons,
   changeCampaignReminder,
   controlCampaign,
@@ -30,6 +31,7 @@ import {
   getCampaign,
   getDraftEmails,
   getSuppressedEmails,
+  removeCampaignSuppression,
   removeDraftRecipient,
   replaceDraft,
   requestRedraft,
@@ -48,6 +50,8 @@ import { MAX_REDRAFT_NOTE, resumeMessage, splitForSend, validateSettings, type S
 import { createTemplate, deleteTemplate, updateTemplate } from "@/lib/store/templates";
 import { createServerSupabaseClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { teamTodayISO } from "@/lib/leads/followUp";
+import { campaignPeers, factsFromMerge, getQueuedAddresses } from "@/lib/store/sendGuards";
+import { recipientMixUp } from "@/lib/email/recipientCheck";
 
 export type ActionResult<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -199,12 +203,16 @@ async function validate(p: CampaignPayload, forSending: boolean): Promise<Valida
   if (typeof attachments === "string") return attachments;
 
   const candidates = cleanCandidates(p.candidates);
-  const [leads, suppressed] = await Promise.all([getAudienceLeads(teamTodayISO()), getSuppressedEmails()]);
+  const supabase = await createServerSupabaseClient();
+  // One email at a time: who already has one waiting in another campaign or the Inbox. A draft being
+  // rewritten doesn't count against itself. Can't check, don't save: nothing is queued on a guess.
+  const ownDraft = p.draftId && /^[0-9a-f-]{36}$/i.test(p.draftId) ? p.draftId : null;
+  const [leads, suppressed, queued] = await Promise.all([getAudienceLeads(teamTodayISO()), getSuppressedEmails(), getQueuedAddresses(supabase, ownDraft)]);
   const overrides = Array.isArray(p.overrides) ? p.overrides.filter((k): k is string => typeof k === "string") : [];
   // Addresses that can only bounce (dead domain, provider typo) are set aside, not sent. A DNS
   // lookup that times out counts as fine: this never blocks the save or drops someone on a guess.
   const undeliverable = await undeliverableAddresses(candidates.map((c) => c.email).filter(isValidEmail));
-  const { included, excluded } = evaluateAudience(candidates, buildContext(leads, suppressed, skipDays, overrides, Date.now(), undeliverable));
+  const { included, excluded } = evaluateAudience(candidates, buildContext(leads, suppressed, skipDays, overrides, Date.now(), undeliverable, queued));
   if (forSending && included.length === 0) return "Nobody is on the list yet. Add people in step 1.";
   if (included.length > MAX_RECIPIENTS) return `That's more than ${MAX_RECIPIENTS} people. Split it into smaller campaigns.`;
 
@@ -234,8 +242,8 @@ async function validate(p: CampaignPayload, forSending: boolean): Promise<Valida
         subjectOverride: null,
         bodyOverride: null,
         status: "skipped" as const,
-        // Can't-receive reasons are already a plain sentence ("The domain doesn't accept email").
-        skipReason: !r.excluded ? null : r.excluded === "undeliverable" && r.detail ? r.detail : EXCLUDE_LABELS[r.excluded].title + (r.detail ? ` (${r.detail})` : ""),
+        // Can't-receive and already-waiting reasons are already a plain sentence.
+        skipReason: !r.excluded ? null : (r.excluded === "undeliverable" || r.excluded === "queued") && r.detail ? r.detail : EXCLUDE_LABELS[r.excluded].title + (r.detail ? ` (${r.detail})` : ""),
       })),
   ];
 
@@ -560,12 +568,16 @@ export async function sendApprovedAction(
     const approved = pending.filter((r) => going.has(r.id));
 
     const candidates: Candidate[] = approved.map((r) => ({ email: r.email, leadId: r.leadId, values: r.merge, origin: "draft" }));
-    const [leads, suppressed, undeliverable] = await Promise.all([
+    const supabase = await createServerSupabaseClient();
+    const [leads, suppressed, undeliverable, queued, peers] = await Promise.all([
       getAudienceLeads(teamTodayISO()),
       getSuppressedEmails(),
       undeliverableAddresses(approved.map((r) => r.email).filter(isValidEmail)),
+      // One email at a time: anyone with an email already waiting elsewhere is left out with why.
+      getQueuedAddresses(supabase, campaignId),
+      campaignPeers(supabase, campaignId),
     ]);
-    const { excluded } = evaluateAudience(candidates, buildContext(leads, suppressed, c.skipContactedDays, [], Date.now(), undeliverable));
+    const { excluded } = evaluateAudience(candidates, buildContext(leads, suppressed, c.skipContactedDays, [], Date.now(), undeliverable, queued));
     // Every row per address: a duplicate address leaves out the later copies, any other reason all of them.
     const rowsByEmail = new Map<string, string[]>();
     for (const r of approved) {
@@ -576,13 +588,21 @@ export async function sendApprovedAction(
     for (const r of excluded) {
       if (!r.excluded) continue;
       const ids = rowsByEmail.get(r.email) ?? [];
-      const reason = r.excluded === "undeliverable" && r.detail ? r.detail : EXCLUDE_LABELS[r.excluded].title + (r.detail ? ` (${r.detail})` : "");
+      const reason = (r.excluded === "undeliverable" || r.excluded === "queued") && r.detail ? r.detail : EXCLUDE_LABELS[r.excluded].title + (r.detail ? ` (${r.detail})` : "");
       for (const id of r.excluded === "duplicate" ? ids.slice(1) : ids) if (!skipIds.has(id)) skipIds.set(id, reason);
+    }
+    // The right person: an email that names another company, or greets another person, on this list
+    // is left out here with the reason. The sender makes the same check again as it goes.
+    for (const r of approved) {
+      if (skipIds.has(r.id)) continue;
+      const shown = renderRecipient(r, c.subject, c.bodyText);
+      const mixUp = recipientMixUp(shown.subject, shown.body, factsFromMerge(r.merge), peers.filter((p) => p.id !== r.id), `${c.subject}\n${c.bodyText}`);
+      if (mixUp) skipIds.set(r.id, `Not sent: ${mixUp}. Check the email and send it to them yourself if it is right.`);
     }
     // The database's own answer, as a first (cold) email: the suppression list, existing relationships.
     let blocked: Map<string, string>;
     try {
-      blocked = await blockReasons(approved.filter((r) => !skipIds.has(r.id)).map((r) => ({ id: r.id, email: r.email, leadId: r.leadId })), true);
+      blocked = await blockReasons(approved.filter((r) => !skipIds.has(r.id)).map((r) => ({ id: r.id, email: r.email, leadId: r.leadId })), true, undefined, campaignId);
     } catch (err) {
       console.error("sendApprovedAction: send_block_reason failed", campaignId, err instanceof Error ? err.message : err);
       return { ok: false, error: "Couldn't check the do-not-contact list just now. Nothing was sent. Try again in a moment." };
@@ -657,6 +677,38 @@ export async function updateCampaignSettingsAction(id: string, input: unknown): 
   } catch (err) {
     console.error("updateCampaignSettingsAction failed", id, err instanceof Error ? err.message : err);
     return { ok: false, error: "Couldn't save the changes. Try again." };
+  }
+}
+
+/** Adds lines (addresses, websites or company names) to one campaign's own leave-out list. */
+export async function addCampaignSuppressionsAction(id: string, text: string): Promise<ActionResult<{ added: number; unreadable: string[] }>> {
+  const user = await currentCrmUserEmail();
+  if (!user) return { ok: false, error: "Sign in again to continue." };
+  if (!UUID.test(id)) return { ok: false, error: "That campaign doesn't exist." };
+  const lines = str(text, 20_000).split(/[\n,;]+/).map((l) => l.trim()).filter(Boolean).slice(0, 500);
+  if (!lines.length) return { ok: false, error: "Type an email address, a website or a company name first." };
+  try {
+    const result = await addCampaignSuppressions(id, lines, user);
+    if (typeof result === "string") return { ok: false, error: result };
+    revalidateCampaigns(id);
+    return { ok: true, ...result };
+  } catch (err) {
+    console.error("addCampaignSuppressionsAction failed", id, err instanceof Error ? err.message : err);
+    return { ok: false, error: "Couldn't save that. Nothing was added. Try again." };
+  }
+}
+
+export async function removeCampaignSuppressionAction(id: string, entryId: string): Promise<ActionResult> {
+  const user = await currentCrmUserEmail();
+  if (!user) return { ok: false, error: "Sign in again to continue." };
+  if (!UUID.test(id) || !UUID.test(entryId)) return { ok: false, error: "That entry doesn't exist." };
+  try {
+    const error = await removeCampaignSuppression(id, entryId);
+    revalidateCampaigns(id);
+    return error ? { ok: false, error } : { ok: true };
+  } catch (err) {
+    console.error("removeCampaignSuppressionAction failed", id, err instanceof Error ? err.message : err);
+    return { ok: false, error: "Couldn't remove that. Try again." };
   }
 }
 

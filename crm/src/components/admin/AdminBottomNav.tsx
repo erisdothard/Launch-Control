@@ -1,13 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { Role } from "@/lib/auth/roles";
 import { isOwner } from "@/lib/auth/owner";
 import { NAV_HREF, NAV_KEYS, type NavKey } from "@/lib/nav/order";
+import { MAIN_ENTRIES, MAIN_KEYS, SETUP_CHECKLIST_HREF, SETUP_LIST, isMainKey, mainOrder, reorderableMain, withMainOrder, type NavEntry } from "@/lib/nav/groups";
+import type { NavLayout } from "@/lib/prefs/uiPrefs";
 import { useNavOrder } from "./useNavOrder";
 import NavReorder from "./NavReorder";
+import NavIcon from "./NavIcon";
+import type { SetupProgress } from "./SidebarGroups";
 
 const mainTabs = [
   {
@@ -104,6 +108,15 @@ const baseMoreLinks = [
     ),
   },
   {
+    label: "Analytics",
+    href: "/admin/analytics",
+    icon: (
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 16V10M10 16V4M16 16V7" />
+      </svg>
+    ),
+  },
+  {
     label: "Do not contact",
     href: "/admin/suppression",
     icon: (
@@ -175,15 +188,29 @@ interface AdminBottomNavProps {
   userEmail: string;
   userId: string;
   navOrder: NavKey[] | null;
+  /** "setup" is the Main / Setup menu, for people who turned it on; everyone else keeps the classic one. */
+  layout?: NavLayout;
+  /** Where the setup checklist stands (Main / Setup menu only). */
+  setup?: SetupProgress | null;
+}
+
+interface BarLink {
+  label: string;
+  href: string;
+  icon: React.ReactNode;
+  active: boolean;
 }
 
 // Phones: the user's first four nav items are the tab bar; the rest sit under More, in their order.
-export default function AdminBottomNav({ userEmail, userId, navOrder }: AdminBottomNavProps) {
+// In the Main / Setup menu the bar and the top of More are Main, and Setup has its own part of More.
+export default function AdminBottomNav({ userEmail, userId, navOrder, layout = "classic", setup = null }: AdminBottomNavProps) {
   const pathname = usePathname();
+  const search = useSearchParams();
+  const param = (name: string) => search.get(name);
+  const grouped = layout === "setup";
   const { order, save } = useNavOrder(userId, navOrder);
   const [draft, setDraft] = useState<NavKey[] | null>(null);
   const ordered = order.map((k) => NAV_TABS.get(k)!);
-  const barTabs = ordered.slice(0, 4);
   // The panel is open only for the path it was opened on, so navigating closes it.
   const [openedAt, setOpenedAt] = useState<string | null>(null);
   const moreOpen = openedAt === pathname;
@@ -194,8 +221,24 @@ export default function AdminBottomNav({ userEmail, userId, navOrder }: AdminBot
     return pathname.startsWith(href);
   }
 
-  const moreLinks = [...ordered.slice(4), ...EXTRA_LINKS, ...(isOwner(userEmail) ? [opsLink] : [])];
-  const isMoreActive = moreLinks.some((link) => isActive(link.href));
+  const classic = (t: { label: string; href: string; icon: React.ReactNode }): BarLink => ({ ...t, active: isActive(t.href) });
+  const entryLink = (e: NavEntry, size: number, short = false): BarLink => ({
+    label: short ? (e.shortLabel ?? e.label) : e.label,
+    href: e.href,
+    icon: <NavIcon name={e.key} size={size} />,
+    active: e.isCurrent(pathname, param),
+  });
+  const main = mainOrder(order);
+  const extras = [...EXTRA_LINKS.filter((l) => !grouped || l.href !== "/admin/settings"), ...(isOwner(userEmail) ? [opsLink] : [])].map(classic);
+  const barTabs: BarLink[] = grouped ? main.slice(0, 4).map((k) => entryLink(MAIN_ENTRIES[k], 24, true)) : ordered.slice(0, 4).map(classic);
+  const moreLinks: BarLink[] = grouped ? [...main.slice(4).map((k) => entryLink(MAIN_ENTRIES[k], 20)), ...extras] : [...ordered.slice(4).map(classic), ...extras];
+  const setupLinks: BarLink[] = grouped ? SETUP_LIST.map((e) => entryLink(e, 20)) : [];
+  const unfinished = grouped && setup && !setup.complete ? setup : null;
+  const isMoreActive = [...moreLinks, ...setupLinks].some((link) => link.active) || (grouped && pathname === SETUP_CHECKLIST_HREF);
+  const sheetLink = (active: boolean) =>
+    `flex items-center gap-3.5 rounded-[var(--radius-sm)] px-4 py-3.5 text-base font-medium transition-colors ${
+      active ? "bg-[var(--color-accent)]/10 text-[var(--color-accent)]" : "text-[var(--color-text-muted)] active:bg-[var(--color-bg-hover)] active:text-[var(--color-text)]"
+    }`;
 
   useEffect(() => {
     function handleClick(e: MouseEvent) {
@@ -245,22 +288,59 @@ export default function AdminBottomNav({ userEmail, userId, navOrder }: AdminBot
               <li key={link.href}>
                 <Link
                   href={link.href}
-                  className={`flex items-center gap-3.5 rounded-[2px] px-4 py-3.5 text-base font-medium transition-colors ${
-                    isActive(link.href)
-                      ? "bg-[var(--color-accent)]/10 text-[var(--color-accent)]"
-                      : "text-[var(--color-text-muted)] active:bg-white/[0.05] active:text-[var(--color-text)]"
-                  }`}
+                  aria-current={link.active ? "page" : undefined}
+                  className={
+                    grouped
+                      ? sheetLink(link.active)
+                      : `flex items-center gap-3.5 rounded-[2px] px-4 py-3.5 text-base font-medium transition-colors ${
+                          link.active
+                            ? "bg-[var(--color-accent)]/10 text-[var(--color-accent)]"
+                            : "text-[var(--color-text-muted)] active:bg-white/[0.05] active:text-[var(--color-text)]"
+                        }`
+                  }
                 >
                   {link.icon}
                   {link.label}
                 </Link>
               </li>
             ))}
+            {grouped && (
+              <li className="mt-2 border-t border-[var(--color-border)] pt-3">
+                <h2 className="px-4 pb-1 text-[14px] font-semibold text-[var(--color-text-dim)]">Setup</h2>
+                <ul className="space-y-1" aria-label="Setup">
+                  {unfinished && (
+                    <li>
+                      <Link href={SETUP_CHECKLIST_HREF} aria-current={pathname === SETUP_CHECKLIST_HREF ? "page" : undefined} className={sheetLink(pathname === SETUP_CHECKLIST_HREF)}>
+                        <NavIcon name="checklist" />
+                        Setup checklist
+                        <span className="ml-auto text-[15px] font-normal text-[var(--color-text-dim)] tabular">
+                          {unfinished.settled} of {unfinished.total}
+                        </span>
+                      </Link>
+                    </li>
+                  )}
+                  {setupLinks.map((link) => (
+                    <li key={link.href}>
+                      <Link href={link.href} aria-current={link.active ? "page" : undefined} className={sheetLink(link.active)}>
+                        {link.icon}
+                        {link.label}
+                      </Link>
+                    </li>
+                  ))}
+                  <li>
+                    <Link href="/admin/settings?tab=profile" className={sheetLink(pathname === "/admin/settings" && param("tab") === "profile")}>
+                      <NavIcon name="customers" />
+                      Your profile
+                    </Link>
+                  </li>
+                </ul>
+              </li>
+            )}
             <li>
               <button
                 type="button"
                 onClick={() => {
-                  setDraft(order);
+                  setDraft(grouped ? reorderableMain(main) : order);
                   setOpenedAt(null);
                 }}
                 className="flex w-full items-center gap-3.5 rounded-[2px] px-4 py-3.5 text-base font-medium text-[var(--color-text-muted)] transition-colors active:bg-white/[0.05] active:text-[var(--color-text)]"
@@ -268,7 +348,7 @@ export default function AdminBottomNav({ userEmail, userId, navOrder }: AdminBot
                 <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M7 4v12M7 4L4 7M7 4l3 3M13 16V4M13 16l-3-3M13 16l3-3" />
                 </svg>
-                Customize menu
+                {grouped ? "Reorder Main" : "Customize menu"}
               </button>
             </li>
             {demoUrl && (
@@ -291,18 +371,23 @@ export default function AdminBottomNav({ userEmail, userId, navOrder }: AdminBot
       </div>
 
       {draft && (
-        <div role="dialog" aria-modal="true" aria-label="Customize menu" onKeyDown={(e) => e.key === "Escape" && setDraft(null)} className="fixed inset-0 z-[5] overflow-y-auto bg-[var(--color-bg-primary)] px-4 pt-5 pb-[calc(24px+env(safe-area-inset-bottom))]">
-          <h2 className="mb-1 text-[19px] font-semibold text-[var(--color-text)]">Customize menu</h2>
+        <div role="dialog" aria-modal="true" aria-label={grouped ? "Reorder Main" : "Customize menu"} onKeyDown={(e) => e.key === "Escape" && setDraft(null)} className="fixed inset-0 z-[5] overflow-y-auto bg-[var(--color-bg-primary)] px-4 pt-5 pb-[calc(24px+env(safe-area-inset-bottom))]">
+          <h2 className="mb-1 text-[19px] font-semibold text-[var(--color-text)]">{grouped ? "Reorder Main" : "Customize menu"}</h2>
           <p className="mb-4 text-[15px] text-[var(--color-text-muted)]">The first four show in the bar at the bottom; the rest are under More.</p>
           <NavReorder
             large
-            items={draft.map((k) => ({ key: k, label: NAV_TABS.get(k)!.label, icon: NAV_TABS.get(k)!.icon, note: k === "inbox" ? "Drafts moves with it" : undefined }))}
+            items={draft.map((k) => ({
+              key: k,
+              label: grouped && isMainKey(k) ? MAIN_ENTRIES[k].label : NAV_TABS.get(k)!.label,
+              icon: NAV_TABS.get(k)!.icon,
+              note: !grouped && k === "inbox" ? "Drafts moves with it" : undefined,
+            }))}
             onChange={setDraft}
             onDone={() => {
-              save(draft);
+              save(grouped ? withMainOrder(order, draft) : draft);
               setDraft(null);
             }}
-            onReset={() => setDraft([...NAV_KEYS])}
+            onReset={() => setDraft(grouped ? reorderableMain(MAIN_KEYS) : [...NAV_KEYS])}
           />
         </div>
       )}
@@ -310,7 +395,7 @@ export default function AdminBottomNav({ userEmail, userId, navOrder }: AdminBot
       {/* Bottom tab bar */}
       <nav className="flex items-center justify-around border-t border-[var(--color-border)] bg-[var(--color-bg-card)] px-2 pb-[env(safe-area-inset-bottom)]">
         {barTabs.map((tab) => {
-          const active = isActive(tab.href);
+          const active = tab.active;
           return (
             <Link
               key={tab.href}

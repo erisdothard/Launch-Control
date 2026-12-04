@@ -3,6 +3,7 @@
 import LocalDate from "@/components/admin/LocalDate";
 import type { EmailMessage } from "@/lib/store/messages";
 import Avatar from "./Avatar";
+import { useTeamAvatar } from "@/components/admin/UserAvatar";
 import { DownloadIcon } from "./icons";
 import ReplyLabel, { ReplyPill } from "./ReplyLabel";
 import { fileSize } from "./url";
@@ -26,11 +27,13 @@ function when(iso: string) {
 
 export default function MessageItem({ m, demo, collapsed, onExpand }: { m: EmailMessage; demo: boolean; collapsed: boolean; onExpand: () => void }) {
   const name = senderName(m);
+  // Mail we sent shows the face of the team member who sent it, when they have a picture.
+  const picture = useTeamAvatar(m.direction === "out" ? m.sentBy : null);
   if (collapsed) {
     return (
       <li>
         <button type="button" onClick={onExpand} className="flex w-full items-center gap-4 rounded-[var(--radius-md)] px-2 py-3 text-left hover:bg-[var(--color-bg-hover)]">
-          <Avatar name={name} seed={m.fromAddress} size={32} />
+          <Avatar name={name} seed={m.fromAddress} size={32} src={picture} />
           <span className="w-40 shrink-0 truncate text-[15px] font-medium text-[var(--color-text)]">{name}</span>
           <span className="min-w-0 flex-1 truncate text-[15px] text-[var(--color-text-dim)]">{m.bodyText.replace(/\s+/g, " ")}</span>
           {m.direction === "in" && m.reply && (
@@ -48,7 +51,7 @@ export default function MessageItem({ m, demo, collapsed, onExpand }: { m: Email
     <li className="py-5">
       <article>
         <header className="flex items-start gap-4">
-          <Avatar name={name} seed={m.fromAddress} />
+          <Avatar name={name} seed={m.fromAddress} src={picture} />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
               <p className="text-[16px] font-semibold text-[var(--color-text)]">{name}</p>

@@ -7,23 +7,21 @@ import { AUTOMATED_LEAD_SOURCE, WEBSITE_LEAD_SOURCE } from "@/lib/store/types";
 import { emailConfig } from "@/lib/email/config";
 import { teamLocalToUtc } from "@/lib/email/merge";
 import { LAST_STEP } from "./script";
+import { seedOutreach } from "./seedOutreach";
+import { D, DEMO_USER, H, MIN, ago, must, type World } from "./seedUtil";
 
 // The demo's world. `seedTo(step)` wipes the demo schema and writes the state the walkthrough
 // needs at that step: 0 is empty, 1..6 follow one website inquiry to a signed deal, and the last
-// step adds a full working day around it. Times are relative to "now", so it never goes stale.
-// Nothing here is a real person or company.
+// step adds a full working day around it (seedWorld here, then seedOutreach: what the AI found and
+// why, a batch waiting for approval, a campaign part-way out, a reply that became a deal). Times are
+// relative to "now", so it never goes stale. Nothing here is a real person or company.
 
 export const DEFAULT_COMPANY = "Northline Performance";
 const PHONE = "(615) 555-0142";
 const ADDRESS = "2200 Rosa L Parks Blvd, Nashville, TN 37228";
 const OWNER = "Alex Morgan";
-const DEMO_USER = "demo@golaunchcontrol.com";
 
 type LeadPatch = Database["public"]["Tables"]["leads"]["Update"];
-const MIN = 60_000;
-const H = 60 * MIN;
-const D = 24 * H;
-const ago = (now: Date, ms: number) => new Date(now.getTime() - ms).toISOString();
 const isoDate = (now: Date, daysFromToday: number) => teamTodayISO(new Date(now.getTime() + daysFromToday * D), emailConfig.teamTimeZone);
 /** A wall-clock time on the team's calendar (the server may run in UTC). */
 const dayAt = (now: Date, daysFromToday: number, hour: number): string => {
@@ -35,18 +33,13 @@ const dayAt = (now: Date, daysFromToday: number, hour: number): string => {
 
 /** Tables the reset wipes, children first. crm_users, automation_settings and the company row stay. */
 const WIPE = [
-  "campaign_recipients", "email_campaigns", "email_drafts", "email_messages", "email_suppressions", "email_templates",
+  "suppression_list", "campaign_recipients", "email_campaigns", "email_drafts", "email_messages", "email_suppressions", "email_templates",
   "calendar_events", "tasks", "activity_log", "deals", "customers", "leads", "lead_gen_runs", "email_accounts",
 ] as const;
 
 export function companyEmail(company: string): string {
   const slug = company.toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 24) || "company";
   return `hello@${slug}.com`;
-}
-
-function must<T>(result: { data: T; error: { message: string } | null }, what: string): NonNullable<T> {
-  if (result.error || result.data == null) throw new Error(`Couldn't write ${what}: ${result.error?.message ?? "no rows"}`);
-  return result.data;
 }
 
 async function wipe(db: StoreClient): Promise<void> {
@@ -56,6 +49,12 @@ async function wipe(db: StoreClient): Promise<void> {
     const { error } = await all;
     if (error) throw new Error(`Couldn't clear ${table}: ${error.message}`);
   }
+  // Training keeps what the migration seeded; what a visitor added, starred or asked to be remembered goes.
+  const { error: trainingError } = await db.from("training_items").delete().neq("source", "seed");
+  if (trainingError) throw new Error(`Couldn't clear training_items: ${trainingError.message}`);
+  // A visitor's colours go back to the designed look. Row rules decide which rows this reaches; no
+  // rows (a demo database without the own-row policy yet) is fine.
+  await db.from("crm_users").update({ theme: null }).neq("email", "");
 }
 
 // ---------------------------------------------------------------------------
@@ -84,8 +83,6 @@ const MARCUS = { name: "Marcus Bell", title: "Owner", business: "Bell Race Prep"
   inquiry: "We need a better website and a way to keep up with bookings. Spring is our busy season and we're losing people who call when we're in the shop." };
 const DEAL_VALUE = 18000;
 
-interface World { now: Date; name: string; address: string; accountId: string }
-
 function outbound(w: World, leadId: string, to: { email: string }, subject: string, body: string, at: string) {
   return { lead_id: leadId, account_id: w.accountId, direction: "out", folder: "sent", status: "sent", provider: "resend",
     from_address: w.address, from_name: w.name, to_address: to.email, subject, body_text: body, created_at: at, sent_by: DEMO_USER };
@@ -113,10 +110,12 @@ async function seedStory(db: StoreClient, w: World, step: number): Promise<strin
   const id = lead.id;
   const messages = [];
   if (step >= 2) messages.push(outbound(w, id, MARCUS, "Re: your inquiry", `Hi Marcus,\n\nThanks for reaching out. We build the website, the booking page and the follow-up system together, so the people who call while you're in the shop don't get lost.\n\nDo you have fifteen minutes this week for a call?\n\n${OWNER}`, beat(2)));
-  if (step >= 3) messages.push(inbound(w, id, MARCUS, "Re: your inquiry", "Thanks for the quick reply. Tomorrow at 1:00 works if you're free. What do you need from me before then?", beat(3), step >= 4));
+  if (step >= 3) messages.push(inbound(w, id, MARCUS, "Re: your inquiry", "Thanks for the quick reply. Tomorrow at 1:00 works if you're free. What do you need from me before then?", beat(3), step >= 4,
+    { category: "interested", reason: "Offered a call tomorrow at 1:00 and asked what to prepare.", nextStep: "Confirm the call" }));
   if (step >= 4) messages.push(outbound(w, id, MARCUS, "Re: your inquiry", "1:00 tomorrow is on the calendar. Nothing to prepare; I'll ask a few questions about how bookings come in today.", beat(4)));
   if (step >= 5) messages.push(outbound(w, id, MARCUS, "Proposal: Bell Race Prep", `Hi Marcus,\n\nAttached is the proposal we talked through on the call: the new site, online booking and the follow-up system, live before spring.\n\n${OWNER}`, beat(5)));
-  if (step >= 6) messages.push(inbound(w, id, MARCUS, "Re: Proposal: Bell Race Prep", "Let's do it. Signed copy attached. When can we start?", beat(6), true));
+  if (step >= 6) messages.push(inbound(w, id, MARCUS, "Re: Proposal: Bell Race Prep", "Let's do it. Signed copy attached. When can we start?", beat(6), true,
+    { category: "interested", reason: "Signed the proposal and asked when work can start.", nextStep: "Send the kickoff date" }));
   if (messages.length) must(await db.from("email_messages").insert(messages).select("id"), "the walkthrough thread");
 
   if (step === 3) {
@@ -128,8 +127,11 @@ async function seedStory(db: StoreClient, w: World, step: number): Promise<strin
       location: "Phone", notes: "How bookings come in today.", created_by: DEMO_USER, all_day: false }).select("id"), "the call");
   }
   if (step >= 5) {
-    must(await db.from("deals").insert({ business_name: MARCUS.business, value: DEAL_VALUE, stage: step >= 6 ? "won" : "proposal", from_lead_id: id,
-      notes: "Site, online booking, follow-up system. Live before spring.", created_at: beat(5) }).select("id"), "the deal");
+    // Always opened as a proposal, then won: the database counts a proposal when a deal enters that
+    // stage (migration 20261205000001), so the demo's Analytics page shows the proposal too.
+    const deal = must(await db.from("deals").insert({ business_name: MARCUS.business, value: DEAL_VALUE, stage: "proposal", from_lead_id: id,
+      notes: "Site, online booking, follow-up system. Live before spring.", created_at: beat(5) }).select("id").single(), "the deal");
+    if (step >= 6) must(await db.from("deals").update({ stage: "won" }).eq("id", deal.id).select("id"), "the signed deal");
   }
   if (step >= 6) {
     must(await db.from("customers").insert({ business_name: MARCUS.business, email: MARCUS.email, phone: MARCUS.phone, from_lead_id: id, notes: "Signed. Kickoff next week." }).select("id"), "the customer");
@@ -198,15 +200,18 @@ async function seedWorld(db: StoreClient, w: World): Promise<void> {
       out("kevin", "Intro call this week?", `Hi Kevin,\n\nThanks for the intro from Dana. Happy to walk you through what we built for Ridge. Does Thursday at 1:00 work?\n\n${OWNER}`, ago(now, 5 * D)),
       inb("kevin", "Re: Intro call this week?", "Confirmed for 1:00. Who else should join from your side?", ago(now, 3 * H), false,
         { category: "interested", reason: "Confirmed the intro call at 1:00.", nextStep: "Tell Kevin who's joining the call" }),
-      inb("sofia", "Re: Coastline Karting", "Send the proposal over and I'll take a look with my partner.", ago(now, 12 * D), true),
+      inb("sofia", "Re: Coastline Karting", "Send the proposal over and I'll take a look with my partner.", ago(now, 12 * D), true,
+        { category: "more_info", reason: "Asked for the proposal to go over with a partner.", nextStep: "Send the proposal" }),
       out("sofia", "Proposal: Coastline Karting", `Hi Sofia,\n\nHere is the proposal we discussed. The booking page and the membership flow are the two pieces that pay for themselves first.\n\n${OWNER}`, ago(now, 9 * D)),
       out("sofia", "Re: Proposal: Coastline Karting", "Hi Sofia, checking in on the proposal. Happy to answer anything on a quick call.", ago(now, 5 * D)),
       out("jen", "Summit Driving Club", `Hi Jen,\n\nGreat meeting you at the track on Saturday. Here's a short look at what we do for clubs like yours.\n\n${OWNER}`, ago(now, 1 * D)),
-      inb("tom", "Re: Revised terms", "Can we do net 30 on the second half? Otherwise we're good to go.", ago(now, 4 * D), true),
+      inb("tom", "Re: Revised terms", "Can we do net 30 on the second half? Otherwise we're good to go.", ago(now, 4 * D), true,
+        { category: "objection", reason: "Wants net 30 on the second half; otherwise ready to go.", nextStep: "Answer on the payment terms" }),
       out("tom", "Re: Revised terms", "Net 30 on the second half works. I'll send the revised agreement by Friday.", ago(now, 2 * D)),
       out("linda", "Welcome aboard", "Linda, thank you. Kickoff is Tuesday at 10; I'll send the plan ahead of it.", ago(now, 8 * D)),
       out("greg", "Hollis Tire & Wheel", "Hi Greg, following up on the quote from last week. Any questions I can answer?", ago(now, 16 * D)),
-      inb("greg", "Re: Hollis Tire & Wheel", "Thanks, but we decided to go with another vendor this year.", ago(now, 15 * D), true),
+      inb("greg", "Re: Hollis Tire & Wheel", "Thanks, but we decided to go with another vendor this year.", ago(now, 15 * D), true,
+        { category: "not_interested", reason: "Chose another vendor for this year.", nextStep: "Leave them alone" }),
     ]).select("id, lead_id, direction, created_at"),
     "messages",
   );
@@ -304,7 +309,10 @@ export async function seedTo(db: StoreClient, step: number, company: string = DE
   );
   const w: World = { now, name, address, accountId: account.id };
   const leadId = target >= 1 ? await seedStory(db, w, target) : null;
-  if (target === LAST_STEP) await seedWorld(db, w);
+  if (target === LAST_STEP) {
+    await seedWorld(db, w);
+    await seedOutreach(db, w);
+  }
   await writeDemoState(db, { step: target, company: name });
   return { step: target, leadId };
 }

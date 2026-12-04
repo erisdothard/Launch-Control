@@ -1,5 +1,5 @@
 import "server-only";
-import { createServiceRoleClient } from "@/lib/supabase/server";
+import { adminOrDemoClient } from "@/lib/demo/client";
 import { normalizeOrder, type NavKey } from "@/lib/nav/order";
 
 // Per-user nav order in crm_users.nav_order (migration 20261029000001_crm_users_nav_order.sql).
@@ -13,7 +13,7 @@ export function navOrderDbEnabled(): boolean {
 /** The saved order, or null when there is none, the gate is off, or the column isn't there yet. */
 export async function getNavOrder(email: string | null | undefined): Promise<NavKey[] | null> {
   if (!navOrderDbEnabled() || !email) return null;
-  const admin = createServiceRoleClient();
+  const admin = await adminOrDemoClient();
   if (!admin) return null;
   // nav_order isn't in the generated types until the migration is applied.
   const { data, error } = await admin.from("crm_users").select("*").eq("email", email.toLowerCase()).maybeSingle();
@@ -24,7 +24,7 @@ export async function getNavOrder(email: string | null | undefined): Promise<Nav
 
 export async function setNavOrder(email: string, order: NavKey[] | null): Promise<{ ok: boolean; error?: string }> {
   if (!navOrderDbEnabled()) return { ok: false, error: "disabled" };
-  const admin = createServiceRoleClient();
+  const admin = await adminOrDemoClient();
   if (!admin) return { ok: false, error: "No database connection." };
   const { error } = await admin
     .from("crm_users")

@@ -2,6 +2,7 @@ import AdminHeader from "@/components/admin/AdminHeader";
 import CompanyInfoForm from "./CompanyInfoForm";
 import EmailAccountsSection from "./EmailAccountsSection";
 import AutomationSection from "./AutomationSection";
+import SendingLimits from "./SendingLimits";
 import AppearanceSection from "./AppearanceSection";
 import { getTheme } from "@/lib/store/theme";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -12,12 +13,18 @@ import { getAutomationSettings, getAutopilotPulse } from "@/lib/store/drafts";
 import { getCompanyInfo, getSignaturePhones } from "@/lib/store/company";
 import { getEmailAccounts } from "@/lib/store/messages";
 import { emailConfig, gmailEnabled, outlookAppOnly, outlookEnabled, resendEnabled } from "@/lib/email/config";
+import ProfileSection from "./ProfileSection";
+import { isDemoMode } from "@/lib/demo/mode";
+import { navLayoutOf } from "@/lib/prefs/uiPrefs";
+import { avatarUrl } from "@/lib/profile/avatar";
+import { getMyPrefs } from "@/lib/store/prefs";
+import { getTeam, memberOf } from "@/lib/store/team";
 
 interface SettingsPageProps {
   searchParams: Promise<{ gmail?: string; outlook?: string; tab?: string }>;
 }
 
-const TABS: SettingsTab[] = ["signatures", "autopilot", "company", "appearance"];
+const TABS: SettingsTab[] = ["signatures", "autopilot", "company", "appearance", "profile"];
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
   const supabase = await createServerSupabaseClient();
@@ -29,7 +36,9 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
     searchParams,
     supabase.auth.getUser().then((r) => r.data.user),
   ]);
-  const theme = await getTheme(user?.email);
+  const [theme, team, prefs] = await Promise.all([getTheme(user?.email), getTeam(), getMyPrefs(user?.email)]);
+  const avatar = avatarUrl(memberOf(team, user?.email)?.avatarPath);
+  const layout = navLayoutOf(prefs);
   // With nothing saved, the scheme this browser is showing is the one to start from.
   const scheme = theme?.scheme ?? parseScheme((await cookies()).get(SCHEME_COOKIE)?.value);
 
@@ -61,6 +70,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
             },
             { id: "company", label: "Company", status: company.name || "Name and logo" },
             { id: "appearance", label: "Colours", status: `${BACKGROUND_PRESETS.find((p) => p.value === theme?.background)?.name ?? (theme ? "Your own" : "Graphite")}, ${scheme}` },
+            { id: "profile", label: "You", status: layout === "setup" ? "Main and Setup" : avatar ? "Picture added" : "Picture and menu" },
           ]}
           panels={{
             signatures: (
@@ -77,9 +87,15 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                 appMailbox={emailConfig.msAppMailbox}
               />
             ),
-            autopilot: <AutomationSection settings={automation} pulse={pulse} />,
+            autopilot: (
+              <>
+                <AutomationSection settings={automation} pulse={pulse} />
+                <SendingLimits />
+              </>
+            ),
             company: <CompanyInfoForm company={company} />,
             appearance: <AppearanceSection saved={theme} scheme={scheme} />,
+            profile: <ProfileSection email={user?.email ?? ""} avatar={avatar} layout={layout} avatarNote={isDemoMode() ? "Profile pictures are switched off in the demo." : null} />,
           }}
         />
       </div>

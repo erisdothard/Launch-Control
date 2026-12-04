@@ -5,6 +5,7 @@ import { sendEmail, validAttachment, type EmailAttachment, type SendResult } fro
 import { currentCrmUserEmail } from "@/lib/email/session";
 import { AFTER_LAST_FOLLOW_UP, WRITING_STYLE_MAX, claimDraft, getDraft, markDraft, saveDraftEdits, updateAutomationSettings, type AutomationSettings } from "@/lib/store/drafts";
 import { getEmailAccounts, getThread } from "@/lib/store/messages";
+import { AGENT_BATCHES_ERROR, isAgentBatches } from "@/lib/automation/batches";
 
 // Drafts live in the Inbox (Drafts folder); /admin/drafts only redirects there. Today imports
 // these actions from here.
@@ -162,6 +163,9 @@ export async function updateAutomationAction(patch: Partial<AutomationSettings>)
   }
   if (patch.writingStyle !== undefined && !isStr(patch.writingStyle, WRITING_STYLE_MAX)) {
     return { ok: false, error: `Keep it under ${WRITING_STYLE_MAX} characters.` };
+  }
+  if (patch.agentBatchesPerDay !== undefined && !isAgentBatches(patch.agentBatchesPerDay)) {
+    return { ok: false, error: AGENT_BATCHES_ERROR };
   }
   await updateAutomationSettings(patch);
   revalidatePath("/admin/settings");

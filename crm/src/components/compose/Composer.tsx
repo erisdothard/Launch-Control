@@ -33,10 +33,13 @@ import {
   type SendWhen,
 } from "./types";
 import Spinner from "@/components/ui/Spinner";
+import { packWizardDraft, parseWizardDraft, wizardHasWork, wizardKey } from "@/lib/campaigns/wizardDraft";
 
 interface ComposerProps {
   leads: AudienceLead[];
   suppressed: string[];
+  /** Addresses that already have an email waiting elsewhere, with why (one email at a time). */
+  queued?: [string, string][];
   accounts: ComposerAccount[];
   templates: ComposerTemplate[];
   userEmail: string;
@@ -68,7 +71,7 @@ const ROW_LABEL = "text-[15px] text-[var(--color-text-dim)] sm:pt-[9px]";
 
 // One page: From, To, Subject, Message, a folded preview and a folded "More options". Everything
 // in More options has a default, so the main path is: add people, write it, Send.
-export default function Composer({ leads, suppressed, accounts, templates: initialTemplates, userEmail, prefill, handoff, demo, initialOptionsOpen }: ComposerProps) {
+export default function Composer({ leads, suppressed, queued, accounts, templates: initialTemplates, userEmail, prefill, handoff, demo, initialOptionsOpen }: ComposerProps) {
   const router = useRouter();
   const [candidates, setCandidates] = useState<Candidate[]>(prefill?.candidates ?? []);
   const [overrides, setOverrides] = useState<Set<string>>(new Set());
@@ -123,13 +126,94 @@ export default function Composer({ leads, suppressed, accounts, templates: initi
     }
   }, [handoff, leads]);
 
-  // Leaving with unsaved work asks first.
+  // Kept as it is written: everything on this page is copied to this browser a moment after it
+  // changes, and brought back when the page opens again (a reload, a closed tab, a wrong click).
+  // Per-recipient edits are part of it. "Save for later" still puts the draft in the CRM itself.
+  const storeKey = wizardKey(prefill?.draftId);
+  /** "kept": the browser has the latest. "failed": storage is blocked, so leaving would lose it. */
+  const [keptState, setKeptState] = useState<"idle" | "kept" | "failed">("idle");
+  const [restoredAt, setRestoredAt] = useState<number | null>(null);
+  const restoreChecked = useRef(false);
   useEffect(() => {
-    if (!dirty || done) return;
+    if (restoreChecked.current || demo) return;
+    restoreChecked.current = true;
+    // People just picked on the Leads page are a new list: an older copy must not replace them.
+    const freshPicks = !prefill?.draftId && (handoff || (prefill?.candidates.length ?? 0) > 0);
+    if (freshPicks) return;
+    let saved: ReturnType<typeof parseWizardDraft> = null;
+    try {
+      saved = parseWizardDraft(window.localStorage.getItem(storeKey), prefill?.draftId ?? null, Date.now());
+    } catch {
+      // Storage blocked: nothing to bring back.
+    }
+    if (!saved) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- one-time restore from browser storage after mount */
+    setCandidates(saved.candidates);
+    setOverrides(new Set(saved.overrides));
+    setSkipDays(saved.skipDays);
+    if (accounts.some((a) => a.id === saved.accountId)) setAccountId(saved.accountId);
+    setIncludeSignature(saved.includeSignature);
+    setSubject(saved.subject);
+    setBody(saved.body);
+    setAttachments(saved.attachments);
+    setEdits(saved.edits);
+    setDailyLimit(saved.dailyLimit);
+    setFollowUp(saved.followUp);
+    setName(saved.name);
+    setWhen(saved.when);
+    setDirty(true);
+    setRestoredAt(saved.savedAt);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [storeKey, prefill, handoff, demo, accounts]);
+
+  useEffect(() => {
+    if (demo || !dirty || done) return;
+    const timer = setTimeout(() => {
+      const copy = { draftId: prefill?.draftId ?? null, savedAt: Date.now(), candidates, overrides: [...overrides], skipDays, accountId, includeSignature, subject, body, attachments, edits, dailyLimit, followUp, name, when };
+      try {
+        if (wizardHasWork(copy)) window.localStorage.setItem(storeKey, packWizardDraft(copy));
+        else window.localStorage.removeItem(storeKey);
+        setKeptState("kept");
+      } catch {
+        setKeptState("failed");
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [demo, dirty, done, storeKey, prefill?.draftId, candidates, overrides, skipDays, accountId, includeSignature, subject, body, attachments, edits, dailyLimit, followUp, name, when]);
+
+  function forgetKept() {
+    try {
+      window.localStorage.removeItem(storeKey);
+    } catch {
+      // Nothing was kept.
+    }
+  }
+
+  function startFresh() {
+    if (!confirm("Clear everything on this page and start again?")) return;
+    forgetKept();
+    setCandidates(prefill?.candidates ?? []);
+    setOverrides(new Set());
+    setSkipDays(prefill?.skipContactedDays ?? 0);
+    setSubject(prefill?.subject ?? "");
+    setBody(prefill?.body ?? "");
+    setAttachments(prefill?.attachments ?? []);
+    setEdits(prefill?.edits ?? {});
+    setName(prefill?.name ?? "");
+    setWhen({ mode: "now" });
+    setFollowUp(prefill?.followUp ? { enabled: true, ...prefill.followUp, more: prefill.followUp.more ?? [] } : { enabled: false, days: 4, subject: "", body: "", more: [] });
+    setRestoredAt(null);
+    setKeptState("idle");
+    setDirty(false);
+  }
+
+  // Leaving asks first only when the browser could not keep the work.
+  useEffect(() => {
+    if (!dirty || done || keptState !== "failed") return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty, done]);
+  }, [dirty, done, keptState]);
 
   // The confirm: Send takes focus, Escape backs out.
   useEffect(() => {
@@ -148,9 +232,10 @@ export default function Composer({ leads, suppressed, accounts, templates: initi
   };
 
   const { undeliverable, checking } = useAddressCheck(candidates, demo);
+  const queuedMap = useMemo(() => new Map(queued ?? []), [queued]);
   const ctx = useMemo(
-    () => buildContext(leads, suppressed, skipDays, overrides, openedAt, undeliverable),
-    [leads, suppressed, skipDays, overrides, openedAt, undeliverable]
+    () => buildContext(leads, suppressed, skipDays, overrides, openedAt, undeliverable, queuedMap),
+    [leads, suppressed, skipDays, overrides, openedAt, undeliverable, queuedMap]
   );
   const { included, excluded } = useMemo(() => evaluateAudience(candidates, ctx), [candidates, ctx]);
   const options = senderOptions(accounts);
@@ -212,6 +297,8 @@ export default function Composer({ leads, suppressed, accounts, templates: initi
     }
     setDirty(false);
     setConfirming(false);
+    // It is in the CRM now; the browser copy has done its job.
+    forgetKept();
     router.push(`/admin/campaigns/${result.id}`);
   }
 
@@ -315,6 +402,16 @@ export default function Composer({ leads, suppressed, accounts, templates: initi
 
   return (
     <div className="pb-28">
+      {restoredAt !== null && (
+        <div role="status" className="card mb-4 flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 shadow-[inset_4px_0_0_var(--color-steel)]">
+          <p className="text-[15px] text-[var(--color-text)]">
+            This is what you were writing {formatTeamTime(new Date(restoredAt).toISOString())} Eastern, kept in this browser. Nothing was sent.
+          </p>
+          <button type="button" className="btn-quiet text-[15px]" onClick={startFresh}>
+            Start fresh instead
+          </button>
+        </div>
+      )}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_420px] xl:gap-6">
         <section aria-label="Email" className="card self-start">
           {/* From: a choice only when there is one to make. */}
@@ -359,20 +456,25 @@ export default function Composer({ leads, suppressed, accounts, templates: initi
                 setCandidates((prev) => [...prev, ...add]);
                 setDirty(true);
               }}
-              onRemove={(key) => setCandidates((prev) => prev.filter((c) => c.email.trim().toLowerCase() !== key && `lead:${c.leadId}` !== key))}
+              onRemove={(key) => {
+                setCandidates((prev) => prev.filter((c) => c.email.trim().toLowerCase() !== key && `lead:${c.leadId}` !== key));
+                setDirty(true);
+              }}
               onClear={() => {
                 if (!confirm("Take everyone off the list?")) return;
                 setCandidates([]);
                 setOverrides(new Set());
+                setDirty(true);
               }}
-              onOverride={(key, include) =>
+              onOverride={(key, include) => {
                 setOverrides((prev) => {
                   const next = new Set(prev);
                   if (include) next.add(key);
                   else next.delete(key);
                   return next;
-                })
-              }
+                });
+                setDirty(true);
+              }}
               note={prefill?.note ?? ""}
             />
           </div>
@@ -467,6 +569,11 @@ export default function Composer({ leads, suppressed, accounts, templates: initi
             Cancel
           </Link>
           <span className="ml-auto" />
+          {!barMessage && keptState !== "idle" && (
+            <span role="status" className={`hidden text-[14.5px] sm:inline ${keptState === "failed" ? "text-[var(--color-hot)]" : "text-[var(--color-text-dim)]"}`}>
+              {keptState === "failed" ? "This browser can't keep your work. Use Save for later before you leave." : "Kept in this browser as you write"}
+            </span>
+          )}
           {barMessage && !confirming ? (
             <p role="alert" className="order-first min-w-0 basis-full text-[14.5px] text-[var(--color-hot)] sm:order-none sm:basis-auto sm:truncate sm:text-right">
               {barMessage}

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-export type SettingsTab = "signatures" | "autopilot" | "company" | "appearance";
+export type SettingsTab = "signatures" | "autopilot" | "company" | "appearance" | "profile";
 
 interface TabInfo {
   id: SettingsTab;
@@ -43,6 +43,12 @@ export const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {
       <circle cx="15" cy="7.5" r="1" />
     </svg>
   ),
+  profile: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={ICON} aria-hidden="true">
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 20.5c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5" />
+    </svg>
+  ),
 };
 
 // Older links into Settings (#email-accounts) land on Signatures, the default tab.
@@ -76,7 +82,7 @@ export default function SettingsTabs({
 
   return (
     <div>
-      <div role="tablist" aria-label="Settings" className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+      <div role="tablist" aria-label="Settings" className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-5">
         {tabs.map((tab, i) => {
           const on = tab.id === active;
           return (

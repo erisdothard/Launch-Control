@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { emailConfig } from "@/lib/email/config";
 import { currentCrmUserEmail } from "@/lib/email/session";
-import { createServiceRoleClient } from "@/lib/supabase/server";
+import { adminOrDemoClient } from "@/lib/demo/client";
 
 export type EmailSettingsResult = { ok: true } | { ok: false; error: string };
 
@@ -13,7 +13,7 @@ export async function addBusinessAddressAction(localPart: string, displayName: s
   if (!user) return { ok: false, error: "Sign in again." };
   const local = localPart.trim().toLowerCase();
   if (!/^[a-z0-9][a-z0-9._-]{0,40}$/.test(local)) return { ok: false, error: "Use letters, numbers, dots or dashes." };
-  const admin = createServiceRoleClient();
+  const admin = await adminOrDemoClient();
   if (!admin) return { ok: false, error: "Server is missing its Supabase key." };
   const { error } = await admin.from("email_accounts").insert({
     provider: "resend",
@@ -50,7 +50,7 @@ export async function setDisplayNameAction(
   if (!(await currentCrmUserEmail())) return { ok: false, error: "Sign in again." };
   const phone = signaturePhone === undefined ? undefined : cleanPhone(signaturePhone);
   if (phone === null) return { ok: false, error: "That phone number doesn't look right. Use digits, like 646-942-0682." };
-  const admin = createServiceRoleClient();
+  const admin = await adminOrDemoClient();
   if (!admin) return { ok: false, error: "Server is missing its Supabase key." };
   const { error } = await admin
     .from("email_accounts")
@@ -72,7 +72,7 @@ export async function setDisplayNameAction(
 
 export async function removeEmailAccountAction(accountId: string): Promise<EmailSettingsResult> {
   if (!(await currentCrmUserEmail())) return { ok: false, error: "Sign in again." };
-  const admin = createServiceRoleClient();
+  const admin = await adminOrDemoClient();
   if (!admin) return { ok: false, error: "Server is missing its Supabase key." };
   // Disabled, not deleted: past messages keep their sender.
   const { error } = await admin.from("email_accounts").update({ status: "disabled" }).eq("id", accountId);

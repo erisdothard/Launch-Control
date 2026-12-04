@@ -13,6 +13,11 @@ import { replySubject } from "@/lib/email/text";
 import { startOfTeamDay } from "@/lib/email/teamDay";
 import { sendWindowProgress } from "@/lib/email/sendWindow";
 import { toAttachments, toFollowUpSteps, toMerge } from "@/lib/store/campaigns";
+import { capToday, getMailboxLimits, getSendSettings } from "@/lib/store/sendSettings";
+import { campaignBounceCounts, campaignPeers, factsFromMerge, queueConflictFor, type CampaignPeer } from "@/lib/store/sendGuards";
+import { approvalBlock, bouncePause, isAgentCampaign, maxLeadsLeft, NOT_APPROVED } from "@/lib/campaigns/sendChecks";
+import { queueSkipReason } from "@/lib/campaigns/queueConflict";
+import { recipientMixUp } from "@/lib/email/recipientCheck";
 import type { Database, Json } from "@/lib/supabase/types";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -28,6 +33,17 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // companies already in a conversation stop them too, and they re-check that the address's domain
 // accepts mail (lib/email/verifyAddress.ts). Every rendered email is checked for text an AI or a
 // template left in it (lib/email/contentCheck.ts) before it is sent.
+//
+// The sender's own checks on a first email, independent of whatever wrote it (Max's Nov 25 list,
+// section 9). Each one that fails marks the recipient skipped with a plain reason:
+//   * approved: an email on a batch the AI wrote goes only with a person's approval stamp;
+//   * one email at a time: the address has nothing else queued in another campaign, no unanswered
+//     campaign email with a follow-up still to come, and no draft waiting in the Inbox;
+//   * right person: the email doesn't name another company, or greet another person, on the same list.
+// And on the campaign: it pauses when too many of its emails bounce (the rate, not only the mail
+// server's words), and holds once it has emailed its own maximum number of people.
+// Hours and limits are settings: the team's sending window (automation_settings) and each address's
+// daily limit with its optional gradual increase (email_accounts), read every pass.
 export const maxDuration = 60;
 
 const SENT_BY = "campaign";
@@ -37,14 +53,6 @@ const DAY_MS = 86_400_000;
 const ACCOUNT_PER_MINUTE = 30;
 /** A campaign with no daily_limit stored (rows from before the column) sends this many a weekday. */
 const DEFAULT_DAILY_LIMIT = 20;
-/**
- * Campaign mail (first emails plus follow-ups) one mailbox may send per team day, across all its
- * campaigns. Kept low while the domain builds a sending reputation; CAMPAIGN_MAILBOX_DAILY_CAP raises it.
- */
-const MAILBOX_DAILY_CAP = (() => {
-  const n = Number(process.env.CAMPAIGN_MAILBOX_DAILY_CAP);
-  return Number.isInteger(n) && n > 0 ? n : 40;
-})();
 /** Stop starting new sends after this long so the call ends inside its time limit. */
 const TIME_BUDGET_MS = 45_000;
 /** A claimed send with no result after this long was interrupted; don't risk sending it twice. */
@@ -72,6 +80,10 @@ interface CampaignRow {
   more_follow_ups: Json;
   include_signature: boolean;
   created_at: string;
+  created_by: string | null;
+  /** From migration 20261205000012; absent on a database it hasn't reached. */
+  max_leads?: number | null;
+  bounces_acknowledged?: number | null;
 }
 
 function authorized(request: NextRequest): boolean {
@@ -110,8 +122,8 @@ function gapFor(perMinute: number): number {
 // The same check sendEmail makes (lib/email/optOut.ts), asked first so the recipient is marked
 // skipped with the reason instead of failed. cold: a first email. Undefined: couldn't check, leave
 // them for the next pass.
-async function blocked(admin: Admin, email: string, leadId: string | null, since: string | null, cold = false): Promise<string | null | undefined> {
-  const hit = await findOptOut(admin, [email], leadId, { cold }).catch(() => undefined);
+async function blocked(admin: Admin, email: string, leadId: string | null, since: string | null, campaignId: string, cold = false): Promise<string | null | undefined> {
+  const hit = await findOptOut(admin, [email], leadId, { cold, campaignId }).catch(() => undefined);
   if (hit === undefined) return undefined;
   if (!hit) {
     // Closed by hand (Not a fit) after they went on this list, or after its last email to them:
@@ -263,14 +275,17 @@ export async function POST(request: NextRequest) {
 
   const { data: campaignRows, error } = await admin
     .from("email_campaigns")
-    .select(
-      "id, status, account_id, subject, body_text, attachments, scheduled_at, started_at, per_minute, daily_limit, follow_up_after_days, follow_up_subject, follow_up_body, more_follow_ups, include_signature, created_at"
-    )
+    // Every column: max_leads and bounces_acknowledged exist only once their migration is applied.
+    .select("*")
     .in("status", ["scheduled", "sending", "sent"])
     .order("created_at", { ascending: true });
   if (error) return NextResponse.json({ error: "could not read campaigns" }, { status: 500 });
-  const campaigns = (campaignRows ?? []) as CampaignRow[];
+  const campaigns = (campaignRows ?? []) as unknown as CampaignRow[];
   if (campaigns.length === 0) return NextResponse.json(out);
+
+  // The team's sending hours and each address's daily limit. Unreadable settings fall back to the
+  // hours and limit used before they were settings (8 to 5, 40 a day), never to "no limit".
+  const [sendSettings, mailboxLimits] = await Promise.all([getSendSettings(admin), getMailboxLimits(admin)]);
 
   const { data: accounts } = await admin.from("email_accounts").select("id, provider, status");
   const activeAccounts = new Set((accounts ?? []).filter((a) => a.status === "active" || (a.provider === "outlook" && a.status === "needs_reconnect" && outlookAppOnly())).map((a) => a.id));
@@ -295,7 +310,7 @@ export async function POST(request: NextRequest) {
   // Daily batches: nothing goes out on weekends or outside business hours (team time), and each
   // day's batch is spread across the window rather than sent in one burst. A new domain that sends a
   // whole list at once lands in spam.
-  const windowAt = sendWindowProgress(new Date(started), emailConfig.teamTimeZone);
+  const windowAt = sendWindowProgress(new Date(started), emailConfig.teamTimeZone, sendSettings.window);
   if (windowAt === null) return NextResponse.json({ ...out, outsideHours: true });
   const dayStart = startOfTeamDay(new Date(started));
   const { data: todayRows, error: todayError } = await admin
@@ -322,7 +337,7 @@ export async function POST(request: NextRequest) {
     // By this point in the window, at most this share of the day's batch should be out.
     const dueByNow = Math.ceil(daily * windowAt);
     const dayLeft = Math.min(daily, dueByNow) - sentToday;
-    const mailboxLeft = MAILBOX_DAILY_CAP - (todayByAccount.get(c.account_id) ?? 0);
+    const mailboxLeft = capToday(mailboxLimits, c.account_id, new Date(started)) - (todayByAccount.get(c.account_id) ?? 0);
     const minuteLeft = Math.min(c.per_minute - (recentByCampaign.get(c.id) ?? 0), accountBudget.get(c.account_id) ?? 0);
     return Math.max(0, Math.min(minuteLeft, dayLeft, mailboxLeft));
   };
@@ -346,26 +361,77 @@ export async function POST(request: NextRequest) {
     const { count: total } = await admin.from("campaign_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", c.id);
     if (!total) continue;
     if (c.status === "scheduled") {
-      await admin.from("email_campaigns").update({ status: "sending", started_at: c.started_at ?? nowIso(), updated_at: nowIso() }).eq("id", c.id).eq("status", "scheduled");
+      const startedAt = c.started_at ?? nowIso();
+      await admin.from("email_campaigns").update({ status: "sending", started_at: startedAt, updated_at: nowIso() }).eq("id", c.id).eq("status", "scheduled");
       c.status = "sending";
+      c.started_at = startedAt;
     }
-    const allowance = allowanceFor(c);
-    if (allowance > 0) {
-      const { data: pending } = await admin
+    // A batch the AI wrote: an email nobody approved is taken off with the reason before anything
+    // is read for sending, so it can never be picked up. The hand-off already refuses to release
+    // one; this is the sender not taking the hand-off's word for it.
+    const agentBatch = isAgentCampaign(c.created_by);
+    if (agentBatch) {
+      const { data: unapproved, error: unapprovedError } = await admin
         .from("campaign_recipients")
-        .select("id, email, lead_id, merge, subject_override, body_override, created_at")
+        .update({ status: "skipped", skip_reason: NOT_APPROVED })
         .eq("campaign_id", c.id)
         .eq("status", "pending")
         .is("sent_at", null)
-        .order("created_at", { ascending: true })
-        .limit(allowance);
+        .is("approved_at", null)
+        .select("id");
+      // Couldn't tell who is approved: send nothing from this batch on this pass.
+      if (unapprovedError) continue;
+      out.skipped += unapproved.length;
+    }
+    // Too many of its emails bounced: stop before sending more. Couldn't count: send nothing this pass.
+    const judgeBounces = async (): Promise<boolean | null> => {
+      try {
+        const reason = bouncePause({ ...(await campaignBounceCounts(admin, c.id)), acknowledged: c.bounces_acknowledged ?? 0 });
+        if (!reason) return false;
+        await pauseCampaign(admin, c.id, reason);
+        c.status = "paused";
+        out.paused += 1;
+        return true;
+      } catch {
+        return null;
+      }
+    };
+    let allowance = allowanceFor(c);
+    if (allowance > 0 && (await judgeBounces()) !== false) continue;
+    // Its own maximum number of people: once that many first emails are out, the rest are held.
+    if (allowance > 0 && c.max_leads) {
+      const { count: firstSent, error: countError } = await admin.from("campaign_recipients").select("id", { count: "exact", head: true }).eq("campaign_id", c.id).eq("status", "sent");
+      if (countError) continue;
+      allowance = Math.min(allowance, maxLeadsLeft(c.max_leads, firstSent ?? 0));
+    }
+    if (allowance > 0) {
+      let pendingQuery = admin
+        .from("campaign_recipients")
+        .select("id, email, lead_id, merge, subject_override, body_override, created_at, approved_at")
+        .eq("campaign_id", c.id)
+        .eq("status", "pending")
+        .is("sent_at", null);
+      if (agentBatch) pendingQuery = pendingQuery.not("approved_at", "is", null);
+      const { data: pending } = await pendingQuery.order("created_at", { ascending: true }).limit(allowance);
       const attachments = toAttachments(c.attachments);
+      // Everyone on this list, read once when there is someone to send to: who an email could be mixed up with.
+      let peers: CampaignPeer[] | null = null;
       for (const r of pending ?? []) {
         if (outOfTime()) break;
         // Paused or cancelled from the CRM while this call was running: stop here.
         const { data: live } = await admin.from("email_campaigns").select("status").eq("id", c.id).maybeSingle();
         if (live?.status !== "sending") break;
-        const optedOut = await blocked(admin, r.email, r.lead_id, r.created_at, true);
+        const skip = async (reason: string) => {
+          await admin.from("campaign_recipients").update({ status: "skipped", skip_reason: reason.slice(0, 500) }).eq("id", r.id).eq("status", "pending");
+          out.skipped += 1;
+        };
+        // Asked again per email, behind the bulk step above: approval is never assumed.
+        const unapproved = approvalBlock(c.created_by, r.approved_at);
+        if (unapproved) {
+          await skip(unapproved);
+          continue;
+        }
+        const optedOut = await blocked(admin, r.email, r.lead_id, r.created_at, c.id, true);
         if (optedOut === undefined) continue;
         // Defence in depth behind the check at save: an address that can now only bounce (dead
         // domain, provider typo) is skipped with the reason. A DNS timeout reads as fine, never a skip.
@@ -376,9 +442,32 @@ export async function POST(request: NextRequest) {
         // A "[First name]" or "Here's the draft:" left in the words: skipped with the reason, never sent.
         const leaked = why ? null : leakedInstruction(subject, body);
         if (why || leaked) {
-          const skipReason = (why ?? `Not sent: ${leaked}`).slice(0, 500);
-          await admin.from("campaign_recipients").update({ status: "skipped", skip_reason: skipReason }).eq("id", r.id).eq("status", "pending");
-          out.skipped += 1;
+          await skip(why ?? `Not sent: ${leaked}`);
+          continue;
+        }
+        // One email at a time: nothing else waiting for this address in another campaign or the
+        // Inbox. Couldn't check: leave them for the next pass.
+        let conflict: string | null;
+        try {
+          conflict = await queueConflictFor(admin, r.email, { recipientId: r.id, campaignId: c.id, campaignStartedAt: c.started_at, campaignCreatedAt: c.created_at, createdAt: r.created_at });
+        } catch {
+          continue;
+        }
+        if (conflict) {
+          await skip(queueSkipReason(conflict));
+          continue;
+        }
+        // The right person: it doesn't name another company or greet another person on this list.
+        if (peers === null) {
+          try {
+            peers = await campaignPeers(admin, c.id);
+          } catch {
+            break;
+          }
+        }
+        const mixUp = recipientMixUp(subject, body, factsFromMerge(r.merge), peers.filter((p) => p.id !== r.id), `${c.subject}\n${c.body_text}`);
+        if (mixUp) {
+          await skip(`Not sent: ${mixUp}. Check the email and send it to them yourself if it is right.`);
           continue;
         }
         if (!(await claimFirst(admin, r.id, nowIso()))) continue;
@@ -420,8 +509,12 @@ export async function POST(request: NextRequest) {
           out.skipped += 1;
         } else {
           await admin.from("campaign_recipients").update({ status: "failed", sent_at: null, error: result.error.slice(0, 500) }).eq("id", r.id);
-          if (isHardBounce(result.error)) await suppress(admin, r.email, "bounce");
           out.failed += 1;
+          if (isHardBounce(result.error)) {
+            await suppress(admin, r.email, "bounce");
+            // A dead address just now: stop here if that takes the campaign over the bounce limit.
+            if ((await judgeBounces()) !== false) break;
+          }
         }
         await sleep(gapFor(c.per_minute));
       }
@@ -471,7 +564,7 @@ export async function POST(request: NextRequest) {
           break;
         }
         const previous = k === 1 ? null : r.follow_up_sent_at;
-        const why = await blocked(admin, r.email, r.lead_id, previous ?? r.sent_at);
+        const why = await blocked(admin, r.email, r.lead_id, previous ?? r.sent_at, c.id);
         if (why === undefined) continue;
         // Anything else they wrote, or anything we sent them since (a reply by hand, the CRM's own
         // follow-up), makes this automatic nudge wrong. Record why and end their sequence.

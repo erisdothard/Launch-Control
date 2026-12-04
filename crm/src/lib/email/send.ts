@@ -19,6 +19,7 @@ import { unsubscribeHeaders } from "./unsubscribe";
 import { findOptOut, optOutMessage } from "./optOut";
 import { leakedInstruction } from "./contentCheck";
 import { outboundHalt } from "@/lib/agents/halt";
+import { adminOrDemoClient } from "@/lib/demo/client";
 
 export { ATTACHMENT_BUCKET, validAttachment, type EmailAttachment };
 
@@ -170,7 +171,8 @@ export async function sendEmail(input: OutboundEmail): Promise<SendResult> {
   if (files.length > 10 || files.some((f) => !validAttachment(f))) return { ok: false, error: "One of the attachments isn't valid. Remove it and attach it again." };
   if (files.reduce((n, f) => n + f.size, 0) > MAX_ATTACHMENT_BYTES) return { ok: false, error: `Attachments add up to more than ${MAX_TOTAL_MB} MB.` };
 
-  const supabase = createServiceRoleClient();
+  // The service role; on the client demo (no service key by design) the signed-in demo visitor.
+  const supabase = await adminOrDemoClient();
   if (!supabase) return { ok: false, error: "Server is missing SUPABASE_SERVICE_ROLE_KEY" };
 
   const { data: account } = await supabase
@@ -207,7 +209,7 @@ export async function sendEmail(input: OutboundEmail): Promise<SendResult> {
   // unsubscribed, bounced or asked not to be contacted. Can't check, don't send.
   let block: Awaited<ReturnType<typeof findOptOut>>;
   try {
-    block = await findOptOut(supabase, [...to, ...cc, ...bcc], lead?.id ?? null, { cold: input.cold === true });
+    block = await findOptOut(supabase, [...to, ...cc, ...bcc], lead?.id ?? null, { cold: input.cold === true, campaignId: input.campaignId ?? null });
   } catch {
     return { ok: false, error: "Couldn't check the do-not-contact list. Nothing was sent; try again in a minute." };
   }
@@ -216,7 +218,8 @@ export async function sendEmail(input: OutboundEmail): Promise<SendResult> {
 
   let outbound: OutboundFile[];
   try {
-    outbound = await downloadAttachments(files);
+    // The demo sends nothing, so there is nothing to read out of the private bucket.
+    outbound = isDemoMode() ? [] : await downloadAttachments(files);
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Couldn't read an attachment." };
   }
@@ -387,7 +390,7 @@ async function downloadAttachments(files: EmailAttachment[]): Promise<OutboundFi
 }
 
 async function replyTarget(messageId: string): Promise<ReplyTarget | null> {
-  const admin = createServiceRoleClient();
+  const admin = await adminOrDemoClient();
   if (!admin) return null;
   const { data } = await admin
     .from("email_messages")

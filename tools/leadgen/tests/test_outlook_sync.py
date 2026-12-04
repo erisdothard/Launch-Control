@@ -291,3 +291,64 @@ def test_a_message_with_no_received_date_still_gets_a_date() -> None:
     rows = outlook_sync.to_rows(account, [sent, bare], own, {}, {})
     assert rows[0]["created_at"] == "2026-11-24T02:50:00Z"
     assert rows[1]["created_at"] and rows[1]["created_at"].startswith("20")
+
+
+# --- how far back a first sync reads (automation_settings.mailbox_sync_lookback_days) ---------------
+
+class SettingsResp:
+    def __init__(self, rows: list[dict[str, Any]]) -> None:
+        self.rows = rows
+
+    def json(self) -> list[dict[str, Any]]:
+        return self.rows
+
+
+class SettingsStore(FakeStore):
+    """FakeStore plus the automation_settings read, counted."""
+
+    def __init__(self, row: dict[str, Any] | None = None, fail: bool = False) -> None:
+        super().__init__()
+        self.row, self.fail, self.settings_reads = row, fail, 0
+
+    def outlook_accounts(self) -> list[dict[str, Any]]:
+        return [{"id": "acc", "address": "maxwell@golaunchcontrol.com", "sync_cursor": None},
+                {"id": "acc", "address": "maxwell@golaunchcontrol.com", "sync_cursor": None}]
+
+    def _req(self, method: str, path: str, **kw: Any) -> SettingsResp:
+        assert (method, path) == ("GET", "automation_settings")
+        self.settings_reads += 1
+        if self.fail:
+            raise RuntimeError("down")
+        return SettingsResp([self.row] if self.row is not None else [])
+
+
+def _lookback_days(value: Any) -> int:
+    return outlook_sync.first_run_lookback(SettingsStore({"mailbox_sync_lookback_days": value})).days  # type: ignore[arg-type]
+
+
+def test_the_lookback_defaults_to_thirty_days_whatever_goes_wrong() -> None:
+    thirty = outlook_sync.FIRST_RUN_LOOKBACK
+    assert thirty.days == 30
+    for store in (SettingsStore(None), SettingsStore({}), SettingsStore(fail=True)):
+        assert outlook_sync.first_run_lookback(store) == thirty  # type: ignore[arg-type]
+    assert (_lookback_days(None), _lookback_days("soon"), _lookback_days(True)) == (30, 30, 30)
+
+
+def test_the_lookback_setting_is_clamped() -> None:
+    assert (_lookback_days(90), _lookback_days(0), _lookback_days(-5), _lookback_days(9999)) == (90, 1, 1, 365)
+
+
+def test_a_pass_reads_the_setting_once_and_walks_back_that_far(monkeypatch: Any) -> None:
+    monkeypatch.setattr(outlook_sync.alarms, "record", lambda *a, **k: None)
+    store, graph = SettingsStore({"mailbox_sync_lookback_days": 60}), FakeGraph()
+    seen: list[Any] = []
+    real = outlook_sync.sync_account
+
+    def spy(s: Any, g: Any, account: Any, now: Any = None, lookback: Any = None) -> int:
+        seen.append(lookback)
+        return real(s, g, account, now=datetime(2026, 10, 19, tzinfo=UTC), lookback=lookback)
+
+    monkeypatch.setattr(outlook_sync, "sync_account", spy)
+    outlook_sync.sync_all(store, graph)  # type: ignore[arg-type]
+    assert store.settings_reads == 1 and [d.days for d in seen] == [60, 60]
+    assert "receivedDateTime+ge+2026-08-20T00:00:00Z" in graph.urls[0]
