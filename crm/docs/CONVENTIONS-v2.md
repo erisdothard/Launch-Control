@@ -42,7 +42,7 @@ Eris's asks, verbatim intent:
   The subtitle is a sentence that tells Max what to do, not a count dump.
 - Buttons: `.btn .btn-primary` (yellow) for the ONE main action on a screen; `.btn .btn-secondary`
   for the rest; `.btn-sm` in dense rows; `.btn-quiet` for text links; `.btn-icon` for a round control
-  on a surface. Inputs: `.field`. Every button sinks when pressed (`--press-shift`, `--press-scale`);
+  on a surface; `.btn-selected` (steel) for the chosen one of a set of options, never `.btn-primary`. Inputs: `.field`. Every button sinks when pressed (`--press-shift`, `--press-scale`);
   that comes from `globals.css`, so don't restyle `:active` per component.
 - Color only means something: `--color-hot` waiting on us / overdue, `--color-warm` due today,
   `--color-success` won / up, yellow = act now. Livery orange/red only as small marks (stripe,

@@ -172,7 +172,7 @@ function AddOne() {
                 type="button"
                 aria-pressed={kind === k}
                 onClick={() => setKind(k)}
-                className={`btn btn-sm ${kind === k ? "btn-primary" : "btn-secondary"}`}
+                className={`btn btn-sm ${kind === k ? "btn-selected" : "btn-secondary"}`}
               >
                 {KIND_LABELS[k]}
               </button>
@@ -453,7 +453,7 @@ function EntryList({ page, category, search }: Omit<Props, "automatic">) {
               key={c.label}
               href={href({ category: c.key })}
               aria-current={category === c.key ? "page" : undefined}
-              className={`btn btn-sm ${category === c.key ? "btn-primary" : "btn-secondary"}`}
+              className={`btn btn-sm ${category === c.key ? "btn-selected" : "btn-secondary"}`}
             >
               {c.label} <span className="tabular opacity-70">{c.n.toLocaleString("en-US")}</span>
             </Link>

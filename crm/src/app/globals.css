@@ -123,6 +123,16 @@ body {
     background: var(--color-bg-hover);
     box-shadow: inset 0 0 0 1px var(--color-steel);
   }
+  /* The chosen one of a set of options. Steel, not yellow: yellow is only ever the screen's one action. */
+  .btn-selected {
+    background-color: var(--color-steel);
+    background-image: var(--surface-sheen);
+    color: var(--color-on-steel);
+    box-shadow: var(--shadow-1);
+  }
+  .btn-selected::before {
+    background: var(--hover-veil);
+  }
   .btn-sm {
     height: 36px;
     padding: 0 14px;
