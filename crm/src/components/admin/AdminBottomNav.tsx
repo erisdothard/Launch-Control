@@ -108,6 +108,15 @@ const baseMoreLinks = [
     ),
   },
   {
+    label: "Analytics",
+    href: "/admin/analytics",
+    icon: (
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 16V10M10 16V4M16 16V7" />
+      </svg>
+    ),
+  },
+  {
     label: "Do not contact",
     href: "/admin/suppression",
     icon: (

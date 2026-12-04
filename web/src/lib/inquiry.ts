@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { log } from "@/lib/log";
+import type { Acquisition } from "@/lib/acquisition";
 
 /*
   Shared by the server actions that hand a visitor's details to the CRM (the booking form and the
@@ -39,6 +40,8 @@ export interface Inquiry {
   email: string;
   launching: string;
   budget?: string;
+  /** Campaign tags from the page the visitor booked on (lib/acquisition.ts). */
+  acquisition?: Acquisition;
 }
 
 /**
