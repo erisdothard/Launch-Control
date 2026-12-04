@@ -24,7 +24,7 @@ function matches(r: CampaignRecipient, f: Filter): boolean {
 }
 
 function shortTime(iso: string): string {
-  return new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return new Date(iso).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
 function statusOf(r: CampaignRecipient): { label: string; tone: "neutral" | "live" | "good" | "bad" | "warn" | "dim"; detail: string } {

@@ -45,7 +45,7 @@ RUN_EVERY_S = 300
 # run_once steps watched by alarms.py: step name -> alarm job.
 ALARMED_STEPS = {"meetings": alarms.MEETINGS, "sent": alarms.FOLLOW_UPS}
 MODEL = "claude-sonnet-5-5"
-TEAM_TZ = ZoneInfo("America/Chicago")
+TEAM_TZ = ZoneInfo("America/New_York")
 # Calendar window read each pass: a week back (meetings logged late) to two months out.
 CALENDAR_BACK = timedelta(days=7)
 CALENDAR_AHEAD = timedelta(days=60)

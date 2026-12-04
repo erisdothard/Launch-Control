@@ -489,7 +489,7 @@ export default function Composer({ leads, suppressed, accounts, templates: initi
               Send to {people}
               {from ? ` from ${from}` : ""}?
             </h2>
-            {scheduledIso && <p className="mt-2 text-[15.5px] text-[var(--color-text-muted)]">{formatTeamTime(scheduledIso)} Central</p>}
+            {scheduledIso && <p className="mt-2 text-[15.5px] text-[var(--color-text-muted)]">{formatTeamTime(scheduledIso)} Eastern</p>}
             <div className="mt-4">
               <ReminderSelect value={reminder} onChange={setReminder} />
             </div>

@@ -316,10 +316,10 @@ export function parseRecipientList(text: string): ParsedList {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Scheduling in the team's timezone (America/Chicago), without a date library.
+// Scheduling in the team's timezone (America/New_York), without a date library.
 // ---------------------------------------------------------------------------------------------
 
-export const TEAM_TZ = "America/Chicago";
+export const TEAM_TZ = "America/New_York";
 
 /** "2026-10-22" + "09:30" in the team's timezone -> the UTC instant, as ISO. */
 export function teamLocalToUtc(date: string, time: string, timeZone = TEAM_TZ): string | null {

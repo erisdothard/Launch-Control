@@ -731,13 +731,13 @@ def test_no_new_batch_once_todays_limit_is_made(store: Store) -> None:
 
 
 def test_todays_count_starts_at_the_teams_midnight(store: Store) -> None:
-    # 2026-10-27 18:00 UTC is 13:00 in Chicago (CDT, UTC-5): the team day began at 05:00 UTC.
-    assert ow.team_day_start(NOW) == datetime(2026, 10, 27, 5, 0, tzinfo=UTC)
-    # 03:00 UTC on the 28th is still the 27th in Chicago.
-    assert ow.team_day_start(datetime(2026, 10, 28, 3, 0, tzinfo=UTC)) == datetime(2026, 10, 27, 5, 0, tzinfo=UTC)
+    # 2026-10-27 18:00 UTC is 14:00 Eastern (EDT, UTC-4): the team day began at 04:00 UTC.
+    assert ow.team_day_start(NOW) == datetime(2026, 10, 27, 4, 0, tzinfo=UTC)
+    # 03:00 UTC on the 28th is still the 27th Eastern.
+    assert ow.team_day_start(datetime(2026, 10, 28, 3, 0, tzinfo=UTC)) == datetime(2026, 10, 27, 4, 0, tzinfo=UTC)
     db = DB([], [])
     _run(db, store, FakeAsker([GOOD]), now=NOW)
-    assert db.today_params[0]["created_at"] == "gte.2026-10-27T05:00:00+00:00"
+    assert db.today_params[0]["created_at"] == "gte.2026-10-27T04:00:00+00:00"
 
 
 @pytest.mark.parametrize("settings, fail, expected", [

@@ -13,7 +13,7 @@ from leadgen import automation, campaigns, guardian
 from leadgen.store import Store
 
 BASE = "https://sb.test"
-NOW = datetime(2026, 10, 27, 18, 0, tzinfo=UTC)  # 13:00 in Chicago
+NOW = datetime(2026, 10, 27, 18, 0, tzinfo=UTC)  # 14:00 Eastern
 
 
 def _s(v: Any) -> str:
@@ -198,7 +198,7 @@ def test_mailbox_cap_defaults_to_the_crm_limit(rest: FakeRest) -> None:
 
 
 def test_follow_up_cap_counts_automation_sends_since_the_team_day_began(rest: FakeRest) -> None:
-    # 13:00 Chicago: 26 automation sends this morning, 30 more from yesterday evening don't count.
+    # 14:00 Eastern: 26 automation sends this morning, 30 more from yesterday evening don't count.
     today = sends(26, sent_by="automation", start=100, at=NOW - timedelta(hours=1))
     yesterday = sends(30, sent_by="automation", start=200, at=NOW - timedelta(hours=14))
     healthy(rest, email_messages=today + yesterday)

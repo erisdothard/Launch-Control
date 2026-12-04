@@ -80,8 +80,8 @@ interface SendStepProps {
   templates: ReactNode;
 }
 
-function tomorrowCentral(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(new Date(Date.now() + 86_400_000));
+function tomorrowTeam(): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + 86_400_000));
 }
 
 // What sits under "More options": every setting with a default, so nothing here has to be touched.
@@ -103,7 +103,7 @@ export default function SendStep(p: SendStepProps) {
                 type="button"
                 role="radio"
                 aria-checked={p.when.mode === mode}
-                onClick={() => p.onWhen(mode === "now" ? { mode: "now" } : { mode: "schedule", date: tomorrowCentral(), time: "09:00" })}
+                onClick={() => p.onWhen(mode === "now" ? { mode: "now" } : { mode: "schedule", date: tomorrowTeam(), time: "09:00" })}
                 className={`rounded-[var(--radius-sm)] px-4 py-2 text-[15px] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-steel)] ${
                   p.when.mode === mode ? "bg-[var(--color-bg-card)] font-medium text-[var(--color-text)] shadow-[inset_0_0_0_1px_var(--color-steel)]" : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                 }`}
@@ -116,7 +116,7 @@ export default function SendStep(p: SendStepProps) {
             <>
               <input type="date" aria-label="Send date" className={SELECT} value={p.when.date} onChange={(e) => p.when.mode === "schedule" && p.onWhen({ ...p.when, date: e.target.value })} />
               <input type="time" aria-label="Send time" className={SELECT} value={p.when.time} onChange={(e) => p.when.mode === "schedule" && p.onWhen({ ...p.when, time: e.target.value })} />
-              {scheduledIso && <span className="text-[14.5px] text-[var(--color-text-dim)]">{formatTeamTime(scheduledIso)} Central</span>}
+              {scheduledIso && <span className="text-[14.5px] text-[var(--color-text-dim)]">{formatTeamTime(scheduledIso)} Eastern</span>}
             </>
           )}
         </div>

@@ -50,7 +50,7 @@ FOLLOW_UP_SENT_BY = "automation"
 # False until Eris provides the postal address: halting now would stop all mail.
 FOOTER_ADDRESS_HALTS = False
 CHECK_EVERY_S = 300
-TEAM_TZ = ZoneInfo("America/Chicago")
+TEAM_TZ = ZoneInfo("America/New_York")
 # Upper bound on outbound rows read for the bounce window (all mailboxes together).
 _OUTBOUND_READ_LIMIT = 5000
 

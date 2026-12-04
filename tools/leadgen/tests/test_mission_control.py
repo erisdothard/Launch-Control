@@ -10,8 +10,8 @@ from leadgen import agent_log, campaigns, copy_rules, guardian, metrics, mission
 from leadgen.config import Config
 from leadgen.pipeline import RunSummary
 
-MORNING = datetime(2026, 10, 27, 14, 0, tzinfo=UTC)  # 09:00 Chicago
-EARLY = datetime(2026, 10, 27, 11, 0, tzinfo=UTC)  # 06:00 Chicago
+MORNING = datetime(2026, 10, 27, 14, 0, tzinfo=UTC)  # 10:00 Eastern
+EARLY = datetime(2026, 10, 27, 10, 0, tzinfo=UTC)  # 06:00 Eastern
 
 
 class FakeWriter:

@@ -71,9 +71,9 @@ test("loose lists: separators and Outlook-style names", () => {
 });
 
 test("team timezone round trip, across daylight saving", () => {
-  assert.equal(teamLocalToUtc("2026-10-22", "09:30"), "2026-10-22T14:30:00.000Z"); // CDT, UTC-5
-  assert.equal(teamLocalToUtc("2026-12-01", "09:30"), "2026-12-01T15:30:00.000Z"); // CST, UTC-6
-  assert.deepEqual(utcToTeamLocal("2026-12-01T15:30:00.000Z"), { date: "2026-12-01", time: "09:30" });
+  assert.equal(teamLocalToUtc("2026-10-22", "09:30"), "2026-10-22T13:30:00.000Z"); // EDT, UTC-4
+  assert.equal(teamLocalToUtc("2026-12-01", "09:30"), "2026-12-01T14:30:00.000Z"); // EST, UTC-5
+  assert.deepEqual(utcToTeamLocal("2026-12-01T14:30:00.000Z"), { date: "2026-12-01", time: "09:30" });
   assert.equal(teamLocalToUtc("bad", "09:30"), null);
 });
 

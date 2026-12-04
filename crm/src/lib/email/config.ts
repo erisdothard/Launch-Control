@@ -14,7 +14,7 @@ export const emailConfig = {
   // this one mailbox. No user sign-in, so no refresh token for Microsoft's MFA rules to revoke.
   msAppMailbox: (process.env.MS_APP_MAILBOX ?? "").trim().toLowerCase(),
   // The zone all-day calendar events are pinned to when they're copied to Outlook.
-  teamTimeZone: process.env.TEAM_TIME_ZONE ?? "America/Chicago",
+  teamTimeZone: process.env.TEAM_TIME_ZONE ?? "America/New_York",
 };
 
 export const resendEnabled = () => Boolean(emailConfig.resendKey);
