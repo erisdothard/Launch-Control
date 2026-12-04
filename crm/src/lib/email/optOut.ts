@@ -38,17 +38,24 @@ export async function findOptOut(
   options: OptOutOptions = {}
 ): Promise<OptOutBlock | null> {
   const emails = [...new Set(recipients.map((r) => r.trim().toLowerCase()).filter(Boolean))];
-  // The demo schema has no send_block_reason(); it keeps the older checks.
-  if (isDemoMode()) return demoOptOut(admin, emails, leadId);
   const { data, error } = await admin.rpc("send_block_reason", {
     p_emails: emails,
     ...(leadId ? { p_lead_id: leadId } : {}),
     p_cold: options.cold === true,
   });
+  // The demo schema got its own send_block_reason() in migration 20261205000030. A demo database
+  // that hasn't had it applied yet answers "no such function"; only then, and only in the demo,
+  // the older checks stand in. The live CRM never falls back: can't ask, don't send.
+  if (error && isDemoMode() && isMissingFunction(error)) return demoOptOut(admin, emails, leadId);
   if (error) throw error;
   const hit = data?.[0];
   if (!hit) return null;
   return { email: hit.email ?? emails[0] ?? "", reason: hit.reason, category: hit.category };
+}
+
+/** PostgREST's "not in the schema cache" (PGRST202) or Postgres' undefined_function (42883). */
+function isMissingFunction(error: { code?: string | null }): boolean {
+  return error.code === "PGRST202" || error.code === "42883";
 }
 
 /** LIKE treats _ and % as wildcards; addresses are matched literally (case-insensitive). */

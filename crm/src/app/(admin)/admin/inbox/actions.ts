@@ -20,6 +20,7 @@ import {
   type ContactMatch,
 } from "@/lib/store/messages";
 import { isReplyCategory } from "@/lib/replyLabels";
+import { isDemoMode } from "@/lib/demo/mode";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -222,6 +223,8 @@ export async function relabelReplyAction(messageId: string, category: string, le
 /** "Check mail" and the Inbox's once-a-minute refresh: pull from Outlook now, then reload the lists. */
 export async function checkMail(): Promise<ActionResult> {
   if (!(await currentCrmUserEmail())) return { ok: false, error: SIGN_IN };
+  // The demo has no mailbox to pull from; its mail is seeded.
+  if (isDemoMode()) return { ok: true };
   // A short gap still stops two open tabs from syncing on top of each other.
   await syncOutlookIfDue(10_000);
   revalidateInbox();

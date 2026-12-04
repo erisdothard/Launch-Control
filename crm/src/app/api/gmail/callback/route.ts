@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { exchangeCode, gmailProfile } from "@/lib/email/gmail";
 import { currentCrmUserEmail } from "@/lib/email/session";
 import { createServiceRoleClient } from "@/lib/supabase/server";
+import { isDemoMode } from "@/lib/demo/mode";
 
 const STATE_COOKIE = "gmail_oauth_state";
 
@@ -20,6 +21,8 @@ function sameState(a: string, b: string): boolean {
 
 // Google sends the user back here with ?code&state. Stores the refresh token in Vault.
 export async function GET(request: NextRequest) {
+  // The client demo never connects a real mailbox; its one sending row is seeded.
+  if (isDemoMode()) return NextResponse.redirect(new URL("/admin/settings?gmail=not-configured", request.url));
   const params = request.nextUrl.searchParams;
   const state = params.get("state") ?? "";
   const expected = request.cookies.get(STATE_COOKIE)?.value ?? "";

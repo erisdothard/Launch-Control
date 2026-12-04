@@ -1,5 +1,7 @@
 import "server-only";
 import { Resolver } from "node:dns/promises";
+import { isDemoSeedDomain } from "@/lib/demo/gate";
+import { isDemoMode } from "@/lib/demo/mode";
 import {
   addressProblem,
   domainOf,
@@ -77,6 +79,9 @@ export async function verifyDomain(domain: string): Promise<DomainVerdict> {
   if (!d) return { status: "unknown" };
   const fixed = staticVerdict(d);
   if (fixed) return fixed;
+  // The demo's invented people live on the reserved .example domain, which DNS rightly says doesn't
+  // exist. Nothing is sent from the demo, so there they count as fine. Live: asked like any other.
+  if (isDemoSeedDomain(d, isDemoMode())) return { status: "ok" };
   const cached = cachedDomainVerdict(d);
   if (cached) return cached;
   const pending = inFlight.get(d);
