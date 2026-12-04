@@ -2,6 +2,7 @@ import AdminHeader from "@/components/admin/AdminHeader";
 import CompanyInfoForm from "./CompanyInfoForm";
 import EmailAccountsSection from "./EmailAccountsSection";
 import AutomationSection from "./AutomationSection";
+import SendingLimits from "./SendingLimits";
 import AppearanceSection from "./AppearanceSection";
 import { getTheme } from "@/lib/store/theme";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -74,7 +75,12 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                 appMailbox={emailConfig.msAppMailbox}
               />
             ),
-            autopilot: <AutomationSection settings={automation} pulse={pulse} />,
+            autopilot: (
+              <>
+                <AutomationSection settings={automation} pulse={pulse} />
+                <SendingLimits />
+              </>
+            ),
             company: <CompanyInfoForm company={company} />,
             appearance: <AppearanceSection saved={theme} />,
           }}

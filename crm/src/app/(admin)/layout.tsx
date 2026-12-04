@@ -15,6 +15,7 @@ import { readDemoState } from "@/lib/demo/seed";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { getNavOrder } from "@/lib/store/navOrder";
 import { syncOutlookIfDue } from "@/lib/email/outlookSync";
+import SendingBanner from "@/components/admin/SendingBanner";
 
 // The CRM is always live, per-request data — there is nothing to prerender.
 export const dynamic = "force-dynamic";
@@ -50,6 +51,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       {/* This person's colours. themeCss builds every value from parsed numbers, never raw input. */}
       {theme && <style>{themeCss(theme)}</style>}
       <AdminShell role={role} userEmail={user?.email ?? ""} companyName={company.name} logoUrl={company.logoUrl} unread={unread} drafts={drafts} approvals={approvals} userId={user?.id ?? ""} navOrder={navOrder} demo={demo} navCollapsed={navCollapsed}>
+        {/* Every user sees when outgoing email is stopped, and why; only the owner can turn it back on. */}
+        <SendingBanner userEmail={user?.email ?? ""} />
         {children}
       </AdminShell>
     </div>
