@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { readAcquisition, type Acquisition } from "@/lib/leads/acquisition";
 import { todayISO } from "@/lib/leads/followUp";
+import { likeLiteral, pickExactAddress } from "@/lib/email/exactAddress";
 import { WEBSITE_LEAD_SOURCE } from "@/lib/store/types";
 
 // The marketing site's booking form (web/src/app/actions/book.ts) posts here server-to-server with
@@ -67,13 +68,17 @@ export async function POST(request: NextRequest) {
     .filter(Boolean)
     .join("\n");
 
-  const { data: existing, error: findError } = await admin
+  // The address is whatever a visitor typed, and "%", "_" and "*" are wildcards to this lookup:
+  // unescaped, "%@gmail.com" matched somebody else's lead and wrote this inquiry into their notes.
+  // The pattern is escaped, and only a lead whose address is exactly this one (case aside) counts.
+  const { data: candidates, error: findError } = await admin
     .from("leads")
-    .select("id, business_name, notes")
-    .ilike("email", email)
-    .limit(1)
-    .maybeSingle();
+    .select("id, business_name, notes, email")
+    .ilike("email", likeLiteral(email))
+    .order("created_at", { ascending: true })
+    .limit(50);
   if (findError) return NextResponse.json({ error: "lookup failed" }, { status: 500 });
+  const existing = pickExactAddress(candidates, email);
 
   if (existing) {
     const { error } = await admin

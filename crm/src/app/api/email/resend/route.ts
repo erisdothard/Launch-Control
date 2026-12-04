@@ -3,6 +3,7 @@ import { createServiceRoleClient } from "@/lib/supabase/server";
 import { leadIdFromAddresses } from "@/lib/email/config";
 import { fetchReceivedEmail, verifyResendWebhook } from "@/lib/email/resend";
 import { bareAddress, stripQuotedReply } from "@/lib/email/text";
+import { likeLiteral, pickExactAddress } from "@/lib/email/exactAddress";
 
 // Resend inbound webhook (event email.received). Replies to business-address emails arrive at
 // lead+<lead id>@<reply domain>; anything else is matched to a lead by the sender's address.
@@ -29,8 +30,10 @@ export async function POST(request: NextRequest) {
 
   let leadId = leadIdFromAddresses(recipients);
   if (!leadId && sender) {
-    const { data } = await admin.from("leads").select("id").ilike("email", sender).limit(1).maybeSingle();
-    leadId = data?.id ?? null;
+    // The sender's address comes from outside: escaped and matched exactly, so "%@x.com" in a From
+    // line can never file a stranger's email on someone else's lead.
+    const { data } = await admin.from("leads").select("id, email").ilike("email", likeLiteral(sender)).limit(50);
+    leadId = pickExactAddress(data, sender)?.id ?? null;
   }
   if (!leadId) return NextResponse.json({ ignored: "no matching lead" });
 

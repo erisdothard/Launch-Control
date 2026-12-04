@@ -292,7 +292,7 @@ export async function findDuplicateLead(keys: DuplicateKeys, client?: StoreClien
   const name = keys.businessName ? normalName(keys.businessName) : "";
 
   if (email) {
-    const { data, error } = await supabase.from("leads").select("*").ilike("email", email).limit(1);
+    const { data, error } = await supabase.from("leads").select("*").ilike("email", email.replace(/[\\%_]/g, "\\$&")).limit(1);
     if (error) throw error;
     if (data?.length) return rowToLead(data[0] as LeadRow);
   }
