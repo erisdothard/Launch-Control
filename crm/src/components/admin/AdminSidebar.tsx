@@ -112,6 +112,16 @@ const crmItems = [
     ),
   },
   {
+    label: "Analytics",
+    key: "analytics" as NavKey,
+    href: "/admin/analytics",
+    icon: (
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 16V10M10 16V4M16 16V7" />
+      </svg>
+    ),
+  },
+  {
     label: "Do not contact",
     key: "suppression" as NavKey,
     href: "/admin/suppression",
