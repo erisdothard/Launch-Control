@@ -91,9 +91,14 @@ body {
   .btn:active:not(:disabled)::after {
     opacity: 1;
   }
+  /* Still readable when it can't be pressed: dimmed, flat, no lift. */
   .btn:disabled {
-    opacity: 0.45;
+    opacity: 0.6;
     cursor: not-allowed;
+  }
+  .btn-secondary:disabled {
+    background-image: none;
+    box-shadow: inset 0 0 0 1px var(--color-border-bright);
   }
   .btn-primary {
     background-color: var(--color-accent);
@@ -174,7 +179,7 @@ body {
      edge so it reads as a slab and not a flat fill. Real shadows are for things that float:
      .raised (menus, popovers, bars) and .overlay (dialogs, slide-overs). */
   .card {
-    background: var(--color-bg-card);
+    background: var(--color-bg-card) var(--surface-sheen-card);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-card);
   }

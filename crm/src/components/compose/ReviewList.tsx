@@ -386,7 +386,7 @@ export default function ReviewList({
 
       {n > 0 && (
         <div className="fixed inset-x-0 bottom-[68px] z-40 border-t border-[var(--color-border)] bg-[var(--color-bg-sidebar)] shell:bottom-0 shell:left-60">
-          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-end gap-x-3 gap-y-3 px-4 py-4 sm:px-8">
+          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-end gap-x-3 gap-y-2 px-4 py-2.5 sm:gap-y-3 sm:px-8 sm:py-4">
             {error && (
               <p role="alert" className="mr-auto text-[15px] text-[var(--color-hot)]">
                 {error}

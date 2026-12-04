@@ -65,10 +65,11 @@
 
   /* Depth. Light comes from above: a raised thing has a lit top edge and a shaded bottom edge, then
      a tight contact shadow and a soft ambient one. No blur behind anything (no backdrop-filter). */
-  --edge-highlight: rgba(255, 255, 255, 0.08);
+  --edge-highlight: rgba(255, 255, 255, 0.13);
   --edge-highlight-strong: rgba(255, 255, 255, 0.34); /* on the accent, which is already bright */
   --edge-shade: rgba(0, 0, 0, 0.36);
-  --shadow-card: 0 -1px 0 var(--edge-highlight), 0 1px 0 var(--edge-shade); /* cards: an edge, not a lift */
+  --shadow-card: 0 -1px 0 var(--edge-highlight), 0 1px 0 var(--edge-shade), 0 14px 30px -18px rgba(0, 0, 0, 0.75); /* cards: a lit top edge, a shaded bottom edge, a soft pool of shade under it */
+  --surface-sheen-card: linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0, rgba(255, 255, 255, 0.012) 72px, rgba(255, 255, 255, 0) 180px); /* light falling on the top of a card */
   --shadow-1: inset 0 1px 0 var(--edge-highlight), 0 1px 1px rgba(0, 0, 0, 0.3), 0 4px 10px -4px rgba(0, 0, 0, 0.5); /* buttons, chips */
   --shadow-2: inset 0 1px 0 var(--edge-highlight), 0 2px 4px rgba(0, 0, 0, 0.34), 0 16px 36px -12px rgba(0, 0, 0, 0.66); /* menus, popovers, a lifted card */
   --shadow-3: inset 0 1px 0 var(--edge-highlight), 0 4px 10px rgba(0, 0, 0, 0.38), 0 36px 80px -18px rgba(0, 0, 0, 0.74); /* dialogs, slide-overs */
