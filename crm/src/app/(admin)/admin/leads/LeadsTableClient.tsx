@@ -82,6 +82,8 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [search, setSearch] = useState(searchQuery);
+  // Phones: temperature and the "has" chips fold away behind Filters, so the list starts sooner.
+  const [filtersOpen, setFiltersOpen] = useState(false);
   // Kept across views, so a list can be built from more than one view.
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
@@ -180,7 +182,10 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
             className="field"
           />
         </form>
-        <div className="flex flex-wrap items-center gap-3">
+        <button type="button" className="btn btn-secondary btn-sm self-start sm:hidden" aria-expanded={filtersOpen} aria-controls="lead-filters" onClick={() => setFiltersOpen((o) => !o)}>
+          {filtersOpen ? "Hide filters" : temperature ? "Filters (1 on)" : "Filters"}
+        </button>
+        <div id="lead-filters" className={`flex-wrap items-center gap-3 sm:flex ${filtersOpen ? "flex" : "hidden"}`}>
           <label className="relative">
             <span className="sr-only">Temperature</span>
             <select

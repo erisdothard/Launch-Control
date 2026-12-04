@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 // A row of tabs or chips that can be wider than its space. Instead of cutting the last label off
-// mid-word, the row fades out at whichever end has more, and on a pointer a small round arrow sits
-// there to bring the rest into view. Swiping and the keyboard work as before (it is still one
+// mid-word, the row fades out at whichever end has more, and a small round arrow sits there to
+// bring the rest into view. Swiping and the keyboard work as before (it is still one
 // scrolling row; nothing is hidden from the tab order).
 
 interface ScrollStripProps extends React.HTMLAttributes<HTMLElement> {
@@ -23,7 +23,7 @@ function Arrow({ side, onClick }: { side: "start" | "end"; onClick: () => void }
       tabIndex={-1}
       aria-hidden="true"
       onClick={onClick}
-      className={`btn-icon absolute top-1/2 z-10 hidden h-7 w-7 -translate-y-1/2 shell:grid ${side === "end" ? "right-0" : "left-0"}`}
+      className={`btn-icon absolute top-1/2 z-10 h-8 w-8 -translate-y-1/2 ${side === "end" ? "right-0" : "left-0"}`}
     >
       <svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={side === "end" ? "rotate-180" : ""}>
         <path d="M8.5 3L4.5 7l4 4" />

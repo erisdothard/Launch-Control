@@ -303,10 +303,10 @@ body {
     display: none;
   }
   .scroll-strip[data-more-start="true"] {
-    --fade-start: 56px;
+    --fade-start: 84px;
   }
   .scroll-strip[data-more-end="true"] {
-    --fade-end: 56px;
+    --fade-end: 84px;
   }
 
   /* Draggable divider between two panels. The grab area is wide; the line you see is thin. */
@@ -366,18 +366,38 @@ body {
     position: absolute;
     top: -10px;
     bottom: -10px;
-    left: -16px;
-    width: 16px;
+    left: calc(var(--col-gap, 16px) * -1);
+    width: var(--col-gap, 16px);
   }
+  /* A faint rule between the columns, always there, so the grip sits on something. */
   .col-handle::before {
-    top: 0;
+    top: -4px;
     bottom: auto;
     height: 200vh;
+    width: 1px;
+    margin-left: -0.5px;
+    background: var(--color-border);
+    opacity: 1;
+  }
+  .col-handle:hover::before,
+  .col-handle:focus-visible::before,
+  .col-handle[data-dragging="true"]::before {
+    width: 2px;
+    margin-left: -1px;
+    background: var(--color-resizer-active);
+  }
+  /* The grip stays put on a column rule (on a panel divider it gives way to the line). */
+  .col-handle:hover::after,
+  .col-handle:focus-visible::after,
+  .col-handle[data-dragging="true"]::after {
+    opacity: 1;
+    background: var(--color-resizer-active);
   }
   .col-handle::after {
-    width: 4px;
-    height: 22px;
-    margin: -11px 0 0 -2px;
+    width: 5px;
+    height: 20px;
+    margin: -10px 0 0 -2.5px;
+    background: var(--color-text-dim);
   }
   /* The strip a panel divider and its round button sit in: a hairline, so the button reads as
      part of a divider and not as something floating between two panes. */

@@ -132,14 +132,14 @@ export default async function CampaignsPage({ searchParams }: CampaignsPageProps
 
       {drafts.length > 0 && (
         <section aria-labelledby="waiting" className="mt-[34px]">
-          <h2 id="waiting" className="mb-1 text-[17px] font-semibold text-[var(--color-text)]">
+          <h2 id="waiting" className="mb-3 text-[17px] font-semibold text-[var(--color-text)]">
             Waiting for you
           </h2>
-          <ul>
+          <ul className="card overflow-hidden">
             {drafts.map((c) => {
               const n = c.counts.total - c.counts.skipped;
               return (
-                <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-[var(--color-border)] py-[18px]">
+                <li key={c.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-[var(--color-border)] px-5 py-[18px] last:border-0 hover:bg-[var(--color-bg-hover)] sm:px-6">
                   <Link href={`/admin/campaigns/${c.id}${q}`} className="group min-w-0 flex-1">
                     <div className="truncate text-[16px] font-semibold text-[var(--color-text)] group-hover:text-[var(--color-text-strong)]">{c.name || c.subject}</div>
                     <div className="mt-0.5 text-[14.5px] text-[var(--color-text-muted)]">
@@ -170,13 +170,13 @@ export default async function CampaignsPage({ searchParams }: CampaignsPageProps
 function CampaignRows({ title, list, q }: { title?: string; list: CampaignSummary[]; q: string }) {
   return (
     <section className="mt-[34px]">
-      {title && <h2 className="mb-1 text-[17px] font-semibold text-[var(--color-text)]">{title}</h2>}
-      <ul>
+      {title && <h2 className="mb-3 text-[17px] font-semibold text-[var(--color-text)]">{title}</h2>}
+      <ul className={`card overflow-hidden ${title ? "" : "mt-3"}`}>
         {list.map((c) => (
-          <li key={c.id} className="border-b border-[var(--color-border)]">
+          <li key={c.id} className="border-b border-[var(--color-border)] last:border-0 hover:bg-[var(--color-bg-hover)]">
             <Link
               href={`/admin/campaigns/${c.id}${q}`}
-              className="group grid grid-cols-[minmax(0,1fr)] gap-y-1 py-[18px] md:grid-cols-[minmax(0,1fr)_200px_160px_20px] md:items-center md:gap-x-4"
+              className="group grid grid-cols-[minmax(0,1fr)] gap-y-1 px-5 py-[18px] sm:px-6 md:grid-cols-[minmax(0,1fr)_200px_160px_20px] md:items-center md:gap-x-4"
             >
               <div className="min-w-0">
                 <div className="truncate text-[16px] font-semibold text-[var(--color-text)] group-hover:text-[var(--color-text-strong)]">{c.name || c.subject}</div>

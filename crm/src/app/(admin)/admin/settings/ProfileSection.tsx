@@ -63,7 +63,7 @@ export default function ProfileSection({ email, avatar, layout, avatarNote }: Pr
           You
         </h2>
         <p className="mt-1.5 max-w-2xl text-base text-[var(--color-text-muted)]">
-          Settings for your login, <span className="break-all text-[var(--color-text)]">{email}</span>. Nothing here changes what anyone else sees.
+          Settings for your login, <span className="text-[var(--color-text)] [overflow-wrap:anywhere] max-sm:block">{email}</span>. Nothing here changes what anyone else sees.
         </p>
       </div>
 

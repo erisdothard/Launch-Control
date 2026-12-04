@@ -51,7 +51,7 @@ export default function CustomersTableClient({ customers, signed, columns }: Cus
   const grid = "md:grid md:grid-cols-[minmax(160px,1fr)_minmax(150px,var(--col-1))_minmax(80px,var(--col-2))_minmax(110px,var(--col-3))_40px] md:items-center md:gap-6";
 
   return (
-    <div {...cols.wrapper} className="card overflow-hidden px-4 sm:px-6">
+    <div {...cols.wrapper} className="card overflow-hidden px-4 [--col-gap:24px] sm:px-6">
       {error && (
         <p role="alert" className="pt-4 text-[15px] text-[var(--color-hot)]">
           {error}

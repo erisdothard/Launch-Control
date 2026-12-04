@@ -46,10 +46,10 @@ export default function CampaignControls({ id, status, hasFollowUp, demo }: Camp
       <div className="flex flex-wrap gap-3">
         {status === "draft" && (
           <>
-            <Link href={`/admin/campaigns/new?from=${id}${q}`} className="btn btn-secondary">
+            <Link href={`/admin/campaigns/new?from=${id}${q}`} className="btn btn-secondary max-sm:h-10 max-sm:px-3.5 max-sm:text-[10px]">
               Add people or follow-ups
             </Link>
-            <button type="button" className="btn btn-secondary" disabled={pending} onClick={() => run("delete_draft", "Delete all of these emails? This can't be undone.")}>
+            <button type="button" className="btn btn-secondary max-sm:h-10 max-sm:px-3.5 max-sm:text-[10px]" disabled={pending} onClick={() => run("delete_draft", "Delete all of these emails? This can't be undone.")}>
               Delete
             </button>
           </>

@@ -182,13 +182,14 @@ textarea.txt { resize: none; background: var(--color-bg-raised); box-shadow: ins
 /* ---------- Phones ---------- */
 @media (max-width: 860px) {
   .title { font-size: 21px; white-space: normal; }
-  .head > div { flex: 1 1 0; }
   .lede { font-size: 15px; }
-  .head { align-items: flex-start; gap: 10px; }
+  .head { flex-direction: column; align-items: stretch; gap: 14px; }
+  .head > div { flex: none; }
+  .stats { align-self: stretch; flex-wrap: wrap; row-gap: 10px; }
   .stripe { margin-bottom: 10px; }
-  .stats li { padding: 0 14px; }
+  .stats li { padding: 0 14px; border-left: 0; }
   .statV { font-size: 16px; }
-  .stats li:nth-child(n + 2) { display: none; }
+  .stats li:nth-child(n + 3) { display: none; }
   .toolbar { margin-top: 16px; }
   .batch { margin-left: 0; width: 100%; }
   .batch p { white-space: normal; flex: 1; }
