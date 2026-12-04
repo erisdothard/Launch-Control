@@ -13,13 +13,15 @@
 }
 
 /* ---------- Header ---------- */
-.head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px 32px; }
-.head > div { min-width: 0; }
+/* The greeting never breaks mid-phrase: it keeps its own width, and the figures drop to a row of
+   their own underneath when the two don't fit side by side. */
+.head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px; }
+.head > div { flex: 1 0 auto; min-width: 0; max-width: 100%; }
 .stripe { display: flex; width: 96px; height: 3px; margin-bottom: 12px; }
 .stripe i:nth-child(1) { flex: 5; background: var(--color-accent-fill); }
 .stripe i:nth-child(2) { flex: 3; background: var(--color-livery-orange); }
 .stripe i:nth-child(3) { flex: 2; background: var(--color-livery-red); }
-.title { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 26px; line-height: 1.15; letter-spacing: 0.01em; color: var(--color-steel); }
+.title { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 26px; line-height: 1.15; letter-spacing: 0.01em; color: var(--color-steel); white-space: nowrap; }
 .lede { margin: 8px 0 0; font-size: 16px; color: var(--color-text-muted); }
 .lede b { color: var(--color-text); font-weight: 600; }
 .badges { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 12px 0 0; padding: 0; }
@@ -35,13 +37,12 @@
 .bClear { color: var(--color-success); }
 .approve { margin: 12px 0 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 15px; color: var(--color-text); padding: 10px 14px; border-left: 3px solid var(--color-livery-red); background: var(--color-bg-card); border-radius: var(--radius-sm); box-shadow: var(--shadow-card); }
 .approve a { color: var(--color-text); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.stats { flex: none; display: flex; list-style: none; margin: 0; padding: 0 0 2px; }
-.stats li { padding: 0 20px; border-left: 1px solid var(--color-border); }
-.stats li:first-child { padding-left: 0; border-left: 0; }
+.stats { flex: none; display: flex; list-style: none; margin: 0; padding: 12px 4px; background: var(--color-bg-card) var(--surface-sheen-card); border-radius: var(--radius-md); box-shadow: var(--shadow-card); }
+.stats li { padding: 0 18px; border-left: 1px solid var(--color-border); }
+.stats li:first-child { border-left: 0; }
 .statK { font-size: 14px; color: var(--color-text-dim); white-space: nowrap; }
 .statV { font-size: 17px; font-weight: 500; color: var(--color-text); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .statV small { font-size: 14px; font-weight: 400; color: var(--color-text-dim); margin-left: 6px; }
-@media (max-width: 1240px) { .head { flex-wrap: wrap; } }
 @media (max-width: 1100px) { .stats li:nth-child(n + 3) { display: none; } }
 
 /* ---------- Toolbar ---------- */
@@ -180,7 +181,8 @@ textarea.txt { resize: none; background: var(--color-bg-raised); box-shadow: ins
 
 /* ---------- Phones ---------- */
 @media (max-width: 860px) {
-  .title { font-size: 21px; }
+  .title { font-size: 21px; white-space: normal; }
+  .head > div { flex: 1 1 0; }
   .lede { font-size: 15px; }
   .head { align-items: flex-start; gap: 10px; }
   .stripe { margin-bottom: 10px; }

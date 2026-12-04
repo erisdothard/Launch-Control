@@ -37,7 +37,7 @@ export const TABLES = {
   leads: [
     { min: 150, max: 380, def: 230 }, // Status
     { min: 110, max: 260, def: 140 }, // Last contact
-    { min: 140, max: 420, def: 200 }, // Next step
+    { min: 140, max: 420, def: 260 }, // Next step: the column to read first, so it gets room for a sentence
   ],
   customers: [
     { min: 180, max: 480, def: 300 }, // Contact

@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import ScrollStrip from "@/components/ui/ScrollStrip";
 import { DUE_FILTERS, type DueFilterKey } from "@/lib/leads/dueFilter";
 
 const TONE: Record<DueFilterKey, string> = {
@@ -34,7 +35,7 @@ export default function DueFilterChips({ active, counts }: { active: DueFilterKe
   return (
     <div className="flex items-center gap-3">
       <span className="hidden shrink-0 text-[14px] text-[var(--color-text-dim)] sm:inline">Follow-up</span>
-      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 py-0.5" role="radiogroup" aria-label="Follow-up date">
+      <ScrollStrip className="flex gap-2 px-px py-0.5" role="radiogroup" aria-label="Follow-up date">
         <button type="button" role="radio" aria-checked={active === null} onClick={() => pick(null)} className={chip(active === null)}>
           Any date <span className="tabular text-[14px] text-[var(--color-text-dim)]">{all}</span>
         </button>
@@ -54,7 +55,7 @@ export default function DueFilterChips({ active, counts }: { active: DueFilterKe
             </button>
           );
         })}
-      </div>
+      </ScrollStrip>
     </div>
   );
 }

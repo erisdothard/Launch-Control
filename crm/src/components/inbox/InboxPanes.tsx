@@ -80,14 +80,14 @@ export default function InboxPanes({ header, folders, list, reading, open, initi
         ref={root}
         data-folders={foldersHidden ? "closed" : "open"}
         style={{ "--inbox-list-w": `${shown}px` } as React.CSSProperties}
-        className={`group/inbox flex flex-col lg:min-h-[560px] lg:flex-row ${focused ? "lg:h-[calc(100dvh-6.5rem)]" : "lg:h-[calc(100dvh-15rem)]"}`}
+        className={`group/inbox flex flex-col lg:min-h-[560px] lg:flex-row ${focused ? "lg:h-[calc(100dvh-6.5rem)]" : "lg:h-[calc(100dvh-12.5rem)]"}`}
       >
         {!focused && (
           <>
             <aside id="inbox-folders" data-pane="folders" className={`hidden w-[188px] shrink-0 ${foldersHidden ? "" : "xl:block"}`}>
               {folders}
             </aside>
-            <div className="relative hidden w-8 shrink-0 xl:block">
+            <div className="pane-rail relative hidden w-8 shrink-0 xl:block">
               <PanelToggle
                 expanded={!foldersHidden}
                 onToggle={toggleFolders}
@@ -107,7 +107,7 @@ export default function InboxPanes({ header, folders, list, reading, open, initi
           {list}
         </section>
 
-        <div className="relative hidden w-8 shrink-0 lg:block">
+        <div className="pane-rail relative hidden w-8 shrink-0 lg:block">
           {!focused && (
             <ResizeHandle
               label="Width of the conversation list"

@@ -5,7 +5,7 @@ export default function Loading() {
   return (
     <SkeletonPage>
       <SkeletonHeader actions={1} />
-      <div className="flex flex-col gap-5 lg:h-[calc(100dvh-15rem)] lg:min-h-[560px] lg:flex-row">
+      <div className="flex flex-col gap-5 lg:h-[calc(100dvh-12.5rem)] lg:min-h-[560px] lg:flex-row">
         <div className="hidden w-[188px] shrink-0 flex-col gap-3 xl:flex">
           <Bone className="h-11 w-full rounded-[var(--radius-md)]" />
           {[0, 1, 2, 3, 4].map((i) => (

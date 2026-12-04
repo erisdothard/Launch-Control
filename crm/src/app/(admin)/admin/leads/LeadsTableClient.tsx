@@ -12,6 +12,7 @@ import LocalDate from "@/components/admin/LocalDate";
 import { followUpState } from "@/lib/leads/followUp";
 import { Avatar, Check } from "@/components/compose/ui";
 import ColumnHandle, { useColumnWidths } from "@/components/ui/ColumnHandle";
+import ScrollStrip from "@/components/ui/ScrollStrip";
 import { HANDOFF_KEY, URL_LEAD_LIMIT } from "@/components/compose/types";
 import { TemperatureBadge } from "@/components/records/Temperature";
 import { TEMPERATURES, TEMPERATURE_LABEL, type Temperature } from "@/lib/leads/temperature";
@@ -134,7 +135,7 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
   return (
     <div className={selected.size ? "pb-28" : ""}>
       {/* Views: kept current by the database, so a lead shows up here the moment something happens */}
-      <nav aria-label="Lead views" className="-mx-1 mb-5 flex gap-1 overflow-x-auto border-b border-[var(--color-border)] px-1">
+      <ScrollStrip as="nav" aria-label="Lead views" className="mb-5 flex gap-1 border-b border-[var(--color-border)]">
         {LEAD_VIEWS.map((v) => {
           const active = v.key === view;
           const n = counts[v.key];
@@ -157,7 +158,7 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
             </button>
           );
         })}
-      </nav>
+      </ScrollStrip>
 
       <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <form

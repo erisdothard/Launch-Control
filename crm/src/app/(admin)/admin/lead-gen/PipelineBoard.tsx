@@ -69,33 +69,58 @@ function nextSteps(p: LeadGenPipeline): string[] {
   return out;
 }
 
+// The stages as one line of travel, left to right (top to bottom on narrow screens): a numbered stop
+// for each, joined by a track that is lit as far as leads have got. The stop where work is
+// happening now is raised and marked; stops with nothing in them stay quiet. Not eight equal tiles.
 function StagePipeline({ p }: { p: LeadGenPipeline }) {
+  // The furthest stage that holds anything: the track is lit up to there.
+  const reached = STAGES.reduce((last, s, i) => (p.counts[s.key] > 0 || p.active.includes(s.key) ? i : last), -1);
   return (
-    <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8" aria-label="Lead gen stages">
+    <ol className="flex flex-col xl:grid xl:grid-cols-8" aria-label="Lead gen stages, in order">
       {STAGES.map((s, i) => {
         const active = p.active.includes(s.key);
         const n = p.counts[s.key];
+        const lit = i < reached;
+        const last = i === STAGES.length - 1;
+        const stop = active
+          ? "bg-[var(--color-accent-fill)] text-[var(--color-on-accent-fill)] shadow-[0_0_0_5px_var(--color-accent-soft)]"
+          : n > 0
+            ? "bg-[var(--color-steel)] text-[var(--color-on-steel)]"
+            : "bg-[var(--color-bg-secondary)] text-[var(--color-text-dim)] shadow-[inset_0_0_0_1px_var(--color-border-bright)]";
         const body = (
           <>
-            <span className="flex items-center justify-between gap-2">
-              <span className="text-sm text-[var(--color-text-dim)] tabular">{i + 1}</span>
-              {active && (
-                <span className="relative flex h-2 w-2" aria-label="Happening now">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--color-accent)] opacity-60 motion-reduce:animate-none" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--color-accent)]" />
-                </span>
+            {/* The stop and the track on to the next one */}
+            <span className="relative flex shrink-0 flex-col items-center xl:flex-row xl:items-center">
+              <span className={`relative z-10 grid h-9 w-9 shrink-0 place-items-center rounded-full text-[14px] font-semibold tabular ${stop}`}>
+                {i + 1}
+                {active && <span aria-hidden="true" className="absolute inset-0 animate-ping rounded-full bg-[var(--color-accent-fill)] opacity-30 motion-reduce:animate-none" />}
+              </span>
+              {!last && (
+                <span aria-hidden="true" className={`w-0.5 flex-1 xl:h-0.5 xl:w-auto ${lit ? "bg-[var(--color-steel)]" : "bg-[var(--color-border-bright)]"}`} />
+              )}
+              {!last && (
+                <svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={`absolute top-[13px] right-1 hidden xl:block ${lit ? "text-[var(--color-steel)]" : "text-[var(--color-text-dim)]"}`}>
+                  <path d="M3 1.5L6.5 5 3 8.5" />
+                </svg>
               )}
             </span>
-            <span className="mt-1 block text-[15px] font-medium text-[var(--color-text)]">{s.label}</span>
-            <span className={`mt-1 block text-[26px] leading-none font-light tabular ${n > 0 ? "text-[var(--color-steel)]" : "text-[var(--color-text-dim)]"}`}>{n}</span>
-            <span className="mt-2 block text-[13px] leading-snug text-[var(--color-text-dim)]">{s.detail}</span>
+            {/* What the stage is and how many are in it */}
+            <span className={`flex min-w-0 flex-1 items-start justify-between gap-3 pb-5 xl:mt-3 xl:block xl:pr-3 xl:pb-0 ${last ? "pb-0" : ""}`}>
+              <span className="min-w-0">
+                <span className={`block text-[15px] leading-snug font-semibold ${n > 0 || active ? "text-[var(--color-text)]" : "text-[var(--color-text-muted)]"}`}>{s.label}</span>
+                {active && <span className="mt-0.5 block text-[14px] font-medium text-[var(--color-accent)]">Now</span>}
+                <span className="mt-1 block text-[14px] leading-snug text-[var(--color-text-dim)] xl:hidden">{s.detail}</span>
+              </span>
+              <span className={`shrink-0 text-[24px] leading-none font-semibold tabular xl:mt-2 xl:block xl:text-[30px] ${n > 0 ? "text-[var(--color-text)]" : "text-[var(--color-text-dim)]"}`}>{n}</span>
+              <span className="mt-2 hidden text-[14px] leading-snug text-[var(--color-text-dim)] xl:block">{s.detail}</span>
+            </span>
           </>
         );
-        const cls = `block h-full rounded-[var(--radius-sm)] bg-[var(--color-bg-secondary)] px-3.5 py-3 ${active ? "shadow-[inset_0_0_0_1px_var(--color-accent)]" : ""}`;
+        const cls = `flex h-full gap-4 rounded-[var(--radius-md)] xl:block xl:px-2 xl:py-3 ${active ? "xl:bg-[var(--color-bg-raised)] xl:shadow-[var(--shadow-1)]" : ""}`;
         return (
-          <li key={s.key}>
+          <li key={s.key} aria-current={active ? "step" : undefined}>
             {s.href && n > 0 ? (
-              <Link href={s.href} className={`${cls} duration-[var(--duration-fast)] hover:bg-[var(--color-bg-hover)]`}>
+              <Link href={s.href} className={`${cls} hover:bg-[var(--color-bg-hover)]`}>
                 {body}
               </Link>
             ) : (

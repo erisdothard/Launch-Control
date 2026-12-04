@@ -41,6 +41,8 @@ test("a changed layout survives the cookie and uses only cookie-safe characters"
   const cookie = serialiseLayout(prefs);
   assert.match(cookie, /^[A-Za-z0-9!._-]+$/);
   assert.equal(cookie, "v1!w.inboxList-412_todayDraft-640!c.inboxFolders!t.leads-260-150-180");
+  // A list dragged back to exactly its designed widths costs nothing in the cookie.
+  assert.equal(serialiseLayout(mergeLayout(DEFAULT_LAYOUT, { columns: { leads: tableDefaults("leads") } })), "v1");
   assert.deepEqual(parseLayout(cookie), prefs);
   assert.equal(panelWidth(parseLayout(cookie), "inboxList"), 412);
   assert.ok(isCollapsed(parseLayout(cookie), "inboxFolders"));
@@ -89,7 +91,7 @@ test("putting something back as designed removes it from the cookie", () => {
 
 test("a column divider follows the pointer and stops at either neighbour's limit", () => {
   const specs = TABLES.leads;
-  const start = tableDefaults("leads"); // 230, 140, 200
+  const start = [230, 140, 200]; // Status, Last contact, Next step
   // Between Status and Last contact: Status takes what Last contact gives.
   assert.deepEqual(dragColumn(start, specs, 1, 20), [250, 120, 200]);
   assert.deepEqual(dragColumn(start, specs, 1, -40), [190, 180, 200]);

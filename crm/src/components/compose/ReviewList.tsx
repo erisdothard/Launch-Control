@@ -264,6 +264,27 @@ export default function ReviewList({ measure, focused, campaignId, fromAddress, 
     saveLayout({ collapsed: { reviewSettings: !focus } });
   }
 
+  // How the batch goes out: with the signature or not, and how many a day. One set of controls,
+  // shown in the send bar on wide screens and in the page on phones, where the bar holds only Send.
+  const sendOptions = (
+    <>
+    <label className="flex cursor-pointer items-center gap-2 text-[15px] text-[var(--color-text-muted)]">
+      <input type="checkbox" checked={signature} onChange={(ev) => setSignature(ev.target.checked)} className="h-[18px] w-[18px] accent-[var(--color-accent)]" />
+      Add my signature
+    </label>
+    <label className="flex items-center gap-2 text-[15px] text-[var(--color-text-muted)]">
+      <span className="hidden sm:inline">Send</span>
+      <select aria-label="How many a day" value={limit} onChange={(ev) => setLimit(Number(ev.target.value))} className="field !w-auto !min-h-[40px] !py-1.5">
+        {options.map((d) => (
+          <option key={d} value={d}>
+            {d} a day{d === DEFAULT_DAILY_LIMIT ? " (safest)" : ""}
+          </option>
+        ))}
+      </select>
+    </label>
+    </>
+  );
+
   return (
     <div ref={column} data-review-focus={focus} style={{ "--review-w": `${width}px` } as React.CSSProperties} className="relative max-w-[min(100%,var(--review-w))]">
       {n > 0 && (
@@ -363,6 +384,8 @@ export default function ReviewList({ measure, focused, campaignId, fromAddress, 
             )}
           </div>
 
+          <div className="card mb-4 flex flex-wrap items-center gap-x-5 gap-y-3 px-5 py-3 sm:hidden">{sendOptions}</div>
+
           <ul className="flex flex-col gap-4 pb-28">
             {emails.map((e) => (
               <EmailCard
@@ -390,7 +413,7 @@ export default function ReviewList({ measure, focused, campaignId, fromAddress, 
       )}
 
       {n > 0 && (
-        <div className="fixed inset-x-0 bottom-[68px] z-40 border-t border-[var(--color-border)] bg-[var(--color-bg-sidebar)] shell:bottom-0 shell:left-60">
+        <div className="fixed inset-x-0 bottom-[68px] z-40 border-t border-[var(--color-border)] bg-[var(--color-bg-sidebar)] shadow-[var(--shadow-2)] shell:bottom-0 shell:left-[var(--nav-w)]">
           <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-end gap-x-3 gap-y-2 px-4 py-2.5 sm:gap-y-3 sm:px-8 sm:py-4">
             {error && (
               <p role="alert" className="mr-auto text-[15px] text-[var(--color-hot)]">
@@ -414,23 +437,10 @@ export default function ReviewList({ measure, focused, campaignId, fromAddress, 
               </>
             ) : (
               <>
-                <label className="flex cursor-pointer items-center gap-2 text-[15px] text-[var(--color-text-muted)]">
-                  <input type="checkbox" checked={signature} onChange={(ev) => setSignature(ev.target.checked)} className="h-[18px] w-[18px] accent-[var(--color-accent)]" />
-                  Add my signature
-                </label>
-                <label className="flex items-center gap-2 text-[15px] text-[var(--color-text-muted)]">
-                  <span className="hidden sm:inline">Send</span>
-                  <select aria-label="How many a day" value={limit} onChange={(ev) => setLimit(Number(ev.target.value))} className="field !w-auto !min-h-[40px] !py-1.5">
-                    {options.map((d) => (
-                      <option key={d} value={d}>
-                        {d} a day{d === DEFAULT_DAILY_LIMIT ? " (safest)" : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="hidden items-center gap-3 sm:flex">{sendOptions}</div>
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className="btn btn-primary max-sm:flex-1"
                   disabled={!approved.length}
                   title={approved.length ? undefined : "Approve emails to send them"}
                   onClick={() => {

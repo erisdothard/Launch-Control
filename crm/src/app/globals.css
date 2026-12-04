@@ -280,6 +280,25 @@ body {
     animation: enter-fade var(--duration-normal) var(--ease-out-expo) backwards;
   }
 
+  /* A row of tabs or chips wider than its space (components/ui/ScrollStrip): it scrolls, with no
+     scrollbar, and fades out at whichever end has more to show. */
+  .scroll-strip {
+    overflow-x: auto;
+    scrollbar-width: none;
+    --fade-start: 0px;
+    --fade-end: 0px;
+    mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%);
+  }
+  .scroll-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .scroll-strip[data-more-start="true"] {
+    --fade-start: 56px;
+  }
+  .scroll-strip[data-more-end="true"] {
+    --fade-end: 56px;
+  }
+
   /* Draggable divider between two panels. The grab area is wide; the line you see is thin. */
   .resize-handle {
     position: relative;
@@ -330,18 +349,37 @@ body {
   .resize-handle:focus-visible {
     outline: none;
   }
-  /* Column dividers in a list header: the same handle, laid over the gap before a column. */
+  /* Column dividers in a list header: the same handle and the same grip as between panels, laid
+     over the gap before a column. On hover, focus or while dragging, its line runs down through
+     the whole list (the list's card clips it), so it is plain which edge is about to move. */
   .col-handle {
     position: absolute;
-    top: -8px;
-    bottom: -8px;
+    top: -10px;
+    bottom: -10px;
     left: -16px;
     width: 16px;
   }
+  .col-handle::before {
+    top: 0;
+    bottom: auto;
+    height: 200vh;
+  }
   .col-handle::after {
-    width: 2px;
-    height: 18px;
-    margin: -9px 0 0 -1px;
+    width: 4px;
+    height: 22px;
+    margin: -11px 0 0 -2px;
+  }
+  /* The strip a panel divider and its round button sit in: a hairline, so the button reads as
+     part of a divider and not as something floating between two panes. */
+  .pane-rail::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    margin-left: -0.5px;
+    background: var(--color-border-bright);
   }
   @media (width >= 64rem), (width >= 48rem) and (orientation: landscape) {
     .resize-handle {

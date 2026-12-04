@@ -1,3 +1,4 @@
+import ScrollStrip from "@/components/ui/ScrollStrip";
 import Link from "next/link";
 import type { InboxFolder } from "@/lib/store/messages";
 import { ArchiveIcon, DraftIcon, InboxIcon, PenIcon, ReplyNeededIcon, SentIcon, TrashIcon } from "./icons";
@@ -71,7 +72,7 @@ export function FolderColumn({ folder, counts, demo, composePrimary }: FolderNav
 /** Phones and narrow screens: the folders as a scrolling row of chips above the list. */
 export function FolderChips({ folder, counts, demo }: Omit<FolderNavProps, "composePrimary">) {
   return (
-    <nav aria-label="Mail folders" className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+    <ScrollStrip as="nav" aria-label="Mail folders">
       <ul className="flex w-max gap-2">
         {ITEMS.map((item) => {
           const on = item.folder === folder;
@@ -95,6 +96,6 @@ export function FolderChips({ folder, counts, demo }: Omit<FolderNavProps, "comp
           );
         })}
       </ul>
-    </nav>
+    </ScrollStrip>
   );
 }
