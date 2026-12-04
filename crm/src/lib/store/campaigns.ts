@@ -14,6 +14,8 @@ import { renderRecipient } from "@/lib/email/merge";
 import { followUpCount, heldDraftName, type CampaignSettings } from "@/lib/campaigns/review";
 import { startOfTeamDay } from "@/lib/email/teamDay";
 import { findOptOut } from "@/lib/email/optOut";
+import { campaignBounceCounts } from "./sendGuards";
+import { guessEntry, type SuppressionKind } from "@/lib/suppression/entries";
 
 export type CampaignStatus = "draft" | "scheduled" | "sending" | "paused" | "sent" | "cancelled";
 export type RecipientStatus = "pending" | "sent" | "failed" | "skipped" | "cancelled";
@@ -718,13 +720,14 @@ export async function getDraftEmails(
 export async function blockReasons(
   people: { id: string; email: string; leadId: string | null }[],
   cold: boolean,
-  client?: StoreClient
+  client?: StoreClient,
+  campaignId: string | null = null
 ): Promise<Map<string, string>> {
   const supabase = await getStoreClient(client);
   const out = new Map<string, string>();
   for (let i = 0; i < people.length; i += 10) {
     const batch = people.slice(i, i + 10);
-    const answers = await Promise.all(batch.map((p) => findOptOut(supabase, [p.email], p.leadId, { cold })));
+    const answers = await Promise.all(batch.map((p) => findOptOut(supabase, [p.email], p.leadId, { cold, campaignId })));
     for (const [j, hit] of answers.entries()) if (hit) out.set(batch[j].id, hit.reason);
   }
   return out;
@@ -988,6 +991,15 @@ export async function updateCampaignSettings(id: string, s: CampaignSettings, cl
     .select("status");
   if (upError) throw upError;
   if (!data.length) return PAUSE_FIRST;
+  // The cap on people and the AI's instructions (columns from migration 20261205000012), in their
+  // own write so the settings above are saved even on a database the migration hasn't reached.
+  if (s.maxLeads !== undefined || s.agentNote !== undefined) {
+    const extras: Record<string, unknown> = {};
+    if (s.maxLeads !== undefined) extras.max_leads = s.maxLeads;
+    if (s.agentNote !== undefined) extras.agent_note = s.agentNote || null;
+    const { error: exError } = await (supabase as unknown as SupabaseClient).from("email_campaigns").update(extras).eq("id", id).in("status", EDITABLE_STATUSES);
+    if (exError) return "The other changes are saved, but the maximum number of people and the instructions could not be. Try again in a moment.";
+  }
 
   const subjectChanged = s.subject !== c.subject;
   const bodyChanged = s.body !== c.body_text;
@@ -1039,14 +1051,14 @@ export async function recheckQueued(id: string, client?: StoreClient): Promise<R
   }
 
   const queued = rows.filter((r) => r.status === "pending" && !r.sent_at);
-  const blockedFirst = await blockReasons(queued.map((r) => ({ id: r.id, email: r.email, leadId: r.lead_id })), true, supabase);
+  const blockedFirst = await blockReasons(queued.map((r) => ({ id: r.id, email: r.email, leadId: r.lead_id })), true, supabase, id);
   const firstSkips = queued.flatMap((r) => (blockedFirst.has(r.id) ? [{ id: r.id, reason: blockedFirst.get(r.id)! }] : []));
   await markSkipped(supabase, id, firstSkips);
   out.taken = queued.filter((r) => blockedFirst.has(r.id)).map((r) => ({ email: r.email, reason: blockedFirst.get(r.id)! }));
 
   const steps = followUpCount({ followUpAfterDays: c.follow_up_after_days, followUpBody: c.follow_up_body, moreCount: toFollowUpSteps(c.more_follow_ups).length });
   const waiting = rows.filter((r) => r.status === "sent" && !r.replied_at && r.step <= steps);
-  const blockedLater = await blockReasons(waiting.map((r) => ({ id: r.id, email: r.email, leadId: r.lead_id })), false, supabase);
+  const blockedLater = await blockReasons(waiting.map((r) => ({ id: r.id, email: r.email, leadId: r.lead_id })), false, supabase, id);
   for (const r of waiting) {
     const reason = blockedLater.get(r.id);
     if (!reason) continue;
@@ -1074,8 +1086,105 @@ export async function resumeCampaign(id: string, client?: StoreClient): Promise<
   if (!c) return "That campaign no longer exists.";
   if (c.status !== "paused") return "That campaign isn't paused.";
   const checked = await recheckQueued(id, supabase);
+  // The bounces a person has now seen: the sender's bounce-rate pause only fires again on new ones.
+  // Best effort (the column is from migration 20261205000012); without it the sender pauses again.
+  try {
+    const { bounced } = await campaignBounceCounts(supabase, id);
+    await (supabase as unknown as SupabaseClient).from("email_campaigns").update({ bounces_acknowledged: bounced }).eq("id", id).eq("status", "paused");
+  } catch {
+    // Resuming still goes ahead.
+  }
   const failed = await controlCampaign(id, "resume", supabase);
   return failed ?? checked;
+}
+
+// --- per-campaign extras: cap on people, the AI's instructions, the campaign's own leave-out list ---
+
+export interface CampaignExtras {
+  /** The most people this campaign emails; null for no cap. */
+  maxLeads: number | null;
+  /** Instructions and the offer, for a batch the AI wrote. */
+  agentNote: string;
+  /** False on a database the migration hasn't reached: the page hides these controls. */
+  available: boolean;
+}
+
+/** max_leads and agent_note. Never throws: these are extras, the campaign page works without them. */
+export async function getCampaignExtras(id: string, client?: StoreClient): Promise<CampaignExtras> {
+  const none: CampaignExtras = { maxLeads: null, agentNote: "", available: false };
+  try {
+    const supabase = await getStoreClient(client);
+    const { data, error } = await (supabase as unknown as SupabaseClient).from("email_campaigns").select("*").eq("id", id).maybeSingle();
+    if (error || !data || !("max_leads" in data)) return none;
+    return { maxLeads: typeof data.max_leads === "number" ? data.max_leads : null, agentNote: typeof data.agent_note === "string" ? data.agent_note : "", available: true };
+  } catch {
+    return none;
+  }
+}
+
+export interface CampaignSuppression {
+  id: string;
+  kind: SuppressionKind;
+  /** What was typed. */
+  label: string;
+}
+
+function suppressionTable(client: StoreClient) {
+  return (client as unknown as SupabaseClient).from("campaign_suppressions");
+}
+
+/** This campaign's own leave-out list; null when the table isn't there yet. */
+export async function getCampaignSuppressions(campaignId: string, client?: StoreClient): Promise<CampaignSuppression[] | null> {
+  try {
+    const supabase = await getStoreClient(client);
+    const { data, error } = await suppressionTable(supabase).select("id, kind, label, value").eq("campaign_id", campaignId).order("created_at");
+    if (error) return null;
+    return (data as { id: string; kind: SuppressionKind; label: string; value: string }[]).map((r) => ({ id: r.id, kind: r.kind, label: r.label || r.value }));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Adds addresses, domains or company names to one campaign's leave-out list, while it is a draft,
+ * scheduled or paused. Entries are read the way the team-wide list reads them. Returns how many were
+ * added and which lines couldn't be read, or an error sentence.
+ */
+export async function addCampaignSuppressions(campaignId: string, lines: string[], by: string, client?: StoreClient): Promise<{ added: number; unreadable: string[] } | string> {
+  const supabase = await getStoreClient(client);
+  const { data: c, error } = await supabase.from("email_campaigns").select("status").eq("id", campaignId).maybeSingle();
+  if (error) throw error;
+  if (!c) return "That campaign no longer exists.";
+  if (c.status === "sending") return PAUSE_FIRST;
+  if (!EDITABLE_STATUSES.includes(c.status)) return "This campaign has finished or was cancelled, so it can't be changed.";
+  const unreadable: string[] = [];
+  const rows: { campaign_id: string; kind: SuppressionKind; value: string; label: string; created_by: string }[] = [];
+  const seen = new Set<string>();
+  for (const line of lines) {
+    const entry = guessEntry(line);
+    if (!entry) {
+      if (line.trim()) unreadable.push(line.trim().slice(0, 80));
+      continue;
+    }
+    const key = `${entry.kind}:${entry.value}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push({ campaign_id: campaignId, kind: entry.kind, value: entry.value, label: entry.label, created_by: by });
+  }
+  if (!rows.length) return { added: 0, unreadable };
+  const { data, error: insError } = await suppressionTable(supabase).upsert(rows, { onConflict: "campaign_id,kind,value", ignoreDuplicates: true }).select("id");
+  if (insError) throw insError;
+  return { added: (data ?? []).length, unreadable };
+}
+
+export async function removeCampaignSuppression(campaignId: string, entryId: string, client?: StoreClient): Promise<string | null> {
+  const supabase = await getStoreClient(client);
+  const { data: c, error } = await supabase.from("email_campaigns").select("status").eq("id", campaignId).maybeSingle();
+  if (error) throw error;
+  if (c?.status === "sending") return PAUSE_FIRST;
+  const { error: delError } = await suppressionTable(supabase).delete().eq("id", entryId).eq("campaign_id", campaignId);
+  if (delError) throw delError;
+  return null;
 }
 
 /** First emails and follow-ups this campaign sent since the start of the team's day (the daily limit counts both). */

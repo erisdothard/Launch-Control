@@ -3,6 +3,7 @@
 import { site } from "@/content/site";
 import { log } from "@/lib/log";
 import { clientKey, sendToCrm, takeToken } from "@/lib/inquiry";
+import { readAcquisitionForm } from "@/lib/acquisition";
 import {
   bookingSchema,
   readBookingForm,
@@ -29,6 +30,7 @@ export async function bookLaunch(
   log.info("booking.received", parsed.data);
   /* The visitor still sees success if the CRM post fails: the booking.received line above keeps the
      details, and booking.crm_failed flags the ones to enter by hand. */
-  await sendToCrm(parsed.data, "booking");
+  const acquisition = readAcquisitionForm(formData);
+  await sendToCrm(acquisition ? { ...parsed.data, acquisition } : parsed.data, "booking");
   return { ok: true };
 }

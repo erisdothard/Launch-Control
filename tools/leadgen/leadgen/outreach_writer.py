@@ -96,6 +96,8 @@ STALE_DRAFT_AFTER = timedelta(days=3)
 # (automation_settings.agent_batches_per_day, migration 20261203000001; the column allows 1..6).
 DEFAULT_BATCHES_PER_DAY = 3
 MIN_BATCHES_PER_DAY, MAX_BATCHES_PER_DAY = 1, 6
+# automation_settings.agent_batch_max_leads (migration 20261205): the column allows 1..50.
+MIN_BATCH_LEADS, MAX_BATCH_LEADS = 1, 50
 MAX_REWRITES_PER_PASS = 20
 # After the database refuses a second waiting batch (the old one-agent-draft unique index), keep to one.
 ONE_BATCH_FOR = timedelta(hours=12)
@@ -341,20 +343,37 @@ SYSTEM = system_text(COMPANY)
 
 
 
-def system_for(style: str = "", trained: str = "", company: str = "") -> str:
+MAX_NOTE = 2000
+
+
+def clean_note(value: Any) -> str:
+    """The team's standing instructions / offer note: fence tags removed, trimmed, at most MAX_NOTE."""
+    return _no_fences(value)[:MAX_NOTE].strip()
+
+
+def system_for(style: str = "", trained: str = "", company: str = "", note: str = "") -> str:
     """The brief, then the team's training for this email (training.brief), then the team's own
     writing_style notes last so they win over the voice defaults (the same pattern as
     automation.system_for for follow-ups and replies). The copy check still holds every draft to the
-    rules, whatever the notes say. With no training and no style it is exactly SYSTEM."""
+    rules, whatever the notes say. With no training, no style and no note it is exactly SYSTEM.
+    `note` is the team's standing instructions for this batch and what is being offered
+    (automation_settings.agent_batch_note, or the campaign's own agent_note on a rewrite); it sits
+    before the closing rules, so it can never switch them off."""
     style = (style or "").strip()
+    note = clean_note(note)
     base = system_text(company) if company.strip() else SYSTEM
     if trained:
         base = f"{base}\n\n{trained}"
-    if not style:
+    if not style and not note:
         return base
+    if note:
+        base = (f"{base}\n\nThe team's instructions for these emails and what they are offering, in their own "
+                f"words (follow this for what to offer and who it is for):\n{note}")
+    if style:
+        base = (f"{base}\n\nHow this team wants its emails to sound, in their own words (follow this over the voice "
+                f"and shape defaults above):\n{style}")
     return (
-        f"{base}\n\nHow this team wants its emails to sound, in their own words (follow this over the voice "
-        f"and shape defaults above):\n{style}\n\n"
+        f"{base}\n\n"
         "Whatever the notes above say: never invent facts, numbers, prices, names, clients or results; write "
         "the booking link exactly once and no other link; no time or speed words; no sign-off or signature "
         f"(it is added later); plain text, {MIN_WORDS} to {MAX_WORDS} words."
@@ -470,16 +489,20 @@ class Brief:
 
     style: str = ""
     trained: training.Training = field(default_factory=training.Training)
+    note: str = ""
 
     @property
     def avoid(self) -> tuple[str, ...]:
         return self.trained.avoid
 
-    def system(self, lead: dict[str, Any] | None = None, facts: list[str] | None = None) -> str:
+    def system(self, lead: dict[str, Any] | None = None, facts: list[str] | None = None,
+               note: str | None = None) -> str:
+        """`note` replaces the pass's note for one email (a rewrite on a campaign that has its own)."""
         lead = lead or {}
         context = " ".join(str(lead.get(k) or "") for k in ("segment", "business_name", "contact_title", "outreach_hook"))
         context += " " + " ".join(facts or [])
-        return system_for(self.style, training.brief(self.trained, "first_email", context), self.trained.business)
+        return system_for(self.style, training.brief(self.trained, "first_email", context), self.trained.business,
+                          self.note if note is None else note)
 
 
 @dataclass(frozen=True)
@@ -727,11 +750,19 @@ class WriterSettings:
     batches_per_day: int = DEFAULT_BATCHES_PER_DAY
     writing_style: str = ""
     error: str | None = None
+    # The most first emails in one batch (automation_settings.agent_batch_max_leads).
+    max_leads: int = MAX_PER_PASS
+    # The team's standing instructions / what is being offered (automation_settings.agent_batch_note).
+    note: str = ""
+    # What a new batch records about itself: only the columns the settings row really had, so a
+    # database without them (migration not applied yet) is never sent a column it doesn't know.
+    stamp: tuple[tuple[str, Any], ...] = ()
 
 
 def writer_settings(store: Store) -> WriterSettings:
-    """agent_batches_per_day and writing_style from automation_settings, read every pass. Missing or
-    unreadable: DEFAULT_BATCHES_PER_DAY and the default voice, logged."""
+    """agent_batches_per_day, writing_style, agent_batch_max_leads and agent_batch_note from
+    automation_settings, read every pass. Missing or unreadable: DEFAULT_BATCHES_PER_DAY, the default
+    voice, MAX_PER_PASS a batch and no note, logged."""
     try:
         rows = store._req("GET", "automation_settings", params={"id": "eq.true", "select": "*"}).json()
     except Exception as exc:
@@ -747,7 +778,17 @@ def writer_settings(store: Store) -> WriterSettings:
     except (TypeError, ValueError):
         log.info("agent_batches_per_day not set (%r); using %d", raw, DEFAULT_BATCHES_PER_DAY)
         n = DEFAULT_BATCHES_PER_DAY
-    return WriterSettings(batches_per_day=n, writing_style=style)
+    try:
+        max_leads = min(max(int(row.get("agent_batch_max_leads")), MIN_BATCH_LEADS), MAX_BATCH_LEADS)
+    except (TypeError, ValueError):
+        max_leads = MAX_PER_PASS
+    note = clean_note(row.get("agent_batch_note"))
+    stamp: list[tuple[str, Any]] = []
+    if "agent_batch_max_leads" in row:
+        stamp.append(("max_leads", max_leads))
+    if "agent_batch_note" in row:
+        stamp.append(("agent_note", note or None))
+    return WriterSettings(batches_per_day=n, writing_style=style, max_leads=max_leads, note=note, stamp=tuple(stamp))
 
 
 def team_day_start(now: datetime) -> datetime:
@@ -821,17 +862,27 @@ def block_reason(store: Store, email: str, lead_id: str) -> dict[str, Any] | Non
     return rows[0] if rows else None
 
 
-REDRAFT_SELECT = ("id,campaign_id,lead_id,email,subject_override,body_override,redraft_note,redraft_requested_at,"
-                  "email_campaigns!inner(status,created_by,subject,body_text)")
+_REDRAFT_COLUMNS = "id,campaign_id,lead_id,email,subject_override,body_override,redraft_note,redraft_requested_at,"
+# agent_note: the batch's own instructions (email_campaigns.agent_note, migration 20261205).
+REDRAFT_SELECT = _REDRAFT_COLUMNS + "email_campaigns!inner(status,created_by,subject,body_text,agent_note)"
+# The same read for a database that has no agent_note column yet.
+REDRAFT_SELECT_PLAIN = _REDRAFT_COLUMNS + "email_campaigns!inner(status,created_by,subject,body_text)"
 
 
 def redraft_requests(store: Store, limit: int = MAX_REWRITES_PER_PASS) -> list[dict[str, Any]]:
     """Recipients a person marked for a rewrite, on this agent's waiting draft campaigns, oldest first."""
-    rows = store._req("GET", "campaign_recipients", params={
+    params = {
         "redraft_requested_at": "not.is.null", "status": "eq.pending",
         "email_campaigns.status": "eq.draft", "email_campaigns.created_by": f"eq.{CREATED_BY}",
         "select": REDRAFT_SELECT, "order": "redraft_requested_at.asc", "limit": str(limit),
-    }).json()
+    }
+    try:
+        rows = store._req("GET", "campaign_recipients", params=params).json()
+    except StoreError as exc:
+        # A database without email_campaigns.agent_note refuses the column (400): read without it.
+        if "-> 400" not in str(exc):
+            raise
+        rows = store._req("GET", "campaign_recipients", params={**params, "select": REDRAFT_SELECT_PLAIN}).json()
     out = []
     for r in rows:
         c = r.get("email_campaigns") or {}
@@ -884,13 +935,15 @@ def batch_name(n: int, today: str) -> str:
     return f"{n} new first email{'' if n == 1 else 's'} · ready for your approval · {when}"
 
 
-def create_campaign(store: Store, account_id: str | None, drafts: list[Draft], today: str) -> str:
+def create_campaign(store: Store, account_id: str | None, drafts: list[Draft], today: str,
+                    stamp: tuple[tuple[str, Any], ...] = ()) -> str:
     """Draft campaign + recipients, like createCampaign in crm/src/lib/store/campaigns.ts:
-    if the recipients fail to save, the campaign is removed."""
+    if the recipients fail to save, the campaign is removed. `stamp` is what the batch was written
+    with (WriterSettings.stamp: max_leads, agent_note)."""
     resp = store._req("POST", "email_campaigns", prefer="return=representation", json={
         "name": batch_name(len(drafts), today), "account_id": account_id,
         "subject": FALLBACK_SUBJECT, "body_text": FALLBACK_BODY, "status": "draft",
-        "include_signature": True, "created_by": CREATED_BY,
+        "include_signature": True, "created_by": CREATED_BY, **dict(stamp),
     })
     campaign_id = str(resp.json()[0]["id"])
     rows = [{
@@ -987,8 +1040,10 @@ def run_once(store: Store, asker: Asker | None = None, now: datetime | None = No
             if researcher is None and asker is None:
                 researcher = ClaudeResearch()
             asker = asker or ClaudeJSON()
-            brief = Brief(settings.writing_style, training.load(store))
+            brief = Brief(settings.writing_style, training.load(store), settings.note)
             extra["writing_style"] = bool(settings.writing_style)
+            extra["batch_note"] = bool(settings.note)
+            extra["batch_max_leads"] = settings.max_leads
             extra["training"] = brief.trained.evidence()
             if redrafts:
                 rewrites = _rewrite_pass(store, asker, now, state, redrafts, feedback, researcher, brief)
@@ -998,7 +1053,8 @@ def run_once(store: Store, asker: Asker | None = None, now: datetime | None = No
                                     "is backing off and made no new batch.")
                     run.evidence = {"drafted": 0, **plan.evidence()}
                     return
-            _draft_pass(store, run, asker, now, limit, state, plan, feedback, researcher, brief)
+            _draft_pass(store, run, asker, now, min(limit, settings.max_leads), state, plan, feedback,
+                        researcher, brief, settings.stamp)
             if extra.get("rewrites"):
                 rw = extra["rewrites"]
                 run.decision = f"Rewrote {rw['rewritten']} of {rw['requested']} draft(s) a person asked for. {run.decision}"
@@ -1034,7 +1090,10 @@ def _rewrite_pass(store: Store, asker: Asker, now: datetime, state: WriterState,
                 why = "no observed fact to open with"
             else:
                 try:
-                    draft, why = write_draft(asker, lead, facts, feedback.block, system=brief.system(lead, facts),
+                    # The batch's own note when it has one (edited on the campaign), else the pass's.
+                    own_note = clean_note(campaign.get("agent_note")) or None
+                    draft, why = write_draft(asker, lead, facts, feedback.block,
+                                             system=brief.system(lead, facts, own_note),
                                              rewrite=previous, avoid=brief.avoid)
                 except anthropic.APIError as exc:
                     log.warning("rewrite failed for recipient %s: %s", row["id"], type(exc).__name__)
@@ -1067,8 +1126,9 @@ def _one_batch_index(exc: StoreError) -> bool:
 
 def _draft_pass(store: Store, run: agent_log.Run, asker: Asker, now: datetime, limit: int,
                 state: WriterState, plan: BatchPlan, feedback: draft_feedback.Sync,
-                researcher: Researcher | None = None, brief: Brief | None = None) -> None:
-    """New first emails, when the plan allows a batch."""
+                researcher: Researcher | None = None, brief: Brief | None = None,
+                stamp: tuple[tuple[str, Any], ...] = ()) -> None:
+    """New first emails, when the plan allows a batch: at most `limit` of them."""
     brief = brief or Brief()
     if not plan.can_batch:
         run.decision = plan.why_not()
@@ -1154,7 +1214,7 @@ def _draft_pass(store: Store, run: agent_log.Run, asker: Asker, now: datetime, l
     account_id = sending_account(store)
     remove_empty_drafts(store)
     try:
-        campaign_id = create_campaign(store, account_id, drafts, now.astimezone(TEAM_TZ).date().isoformat())
+        campaign_id = create_campaign(store, account_id, drafts, now.astimezone(TEAM_TZ).date().isoformat(), stamp)
     except StoreError as exc:
         if not (plan.waiting and _one_batch_index(exc)):
             raise

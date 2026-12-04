@@ -1,7 +1,8 @@
 // The rules behind reviewing, sending and describing a campaign (Max's Explee list, 2026-12-03:
 // approve each email, send only the approved ones, edit a paused campaign, see what it is doing).
 // Pure: no server imports, so the review page, the server actions and node's test runner share it.
-import { SEND_WINDOW, sendWindowProgress } from "@/lib/email/sendWindow";
+import { SEND_WINDOW, hourWords, sendWindowProgress, type SendWindow } from "@/lib/email/sendWindow";
+import { isBouncePause } from "@/lib/campaigns/sendChecks";
 import { MAX_EXTRA_FOLLOW_UPS, MAX_PER_MINUTE } from "@/components/compose/types";
 
 export const MAX_SUBJECT = 200;
@@ -58,21 +59,21 @@ export function heldDraftName(name: string): string {
 const HOUR_MS = 3_600_000;
 
 /** The first moment at or after `now` inside the sending window (weekdays, business hours, team time). */
-export function nextSendStart(now: Date, tz: string): Date {
-  if (sendWindowProgress(now, tz) !== null) return now;
+export function nextSendStart(now: Date, tz: string, window: SendWindow = SEND_WINDOW): Date {
+  if (sendWindowProgress(now, tz, window) !== null) return now;
   // Windows open on the hour, so whole hours from the next one find the opening exactly.
   let t = new Date(Math.ceil(now.getTime() / HOUR_MS) * HOUR_MS);
   for (let i = 0; i < 24 * 8; i++, t = new Date(t.getTime() + HOUR_MS)) {
-    if (sendWindowProgress(t, tz) !== null) return t;
+    if (sendWindowProgress(t, tz, window) !== null) return t;
   }
   return t;
 }
 
 /** The next window that opens after today's has closed: where today's batch is done, tomorrow's starts. */
-export function nextWindowAfterToday(now: Date, tz: string): Date {
+export function nextWindowAfterToday(now: Date, tz: string, window: SendWindow = SEND_WINDOW): Date {
   let t = new Date(Math.ceil(now.getTime() / HOUR_MS) * HOUR_MS);
-  for (let i = 0; i < 24 && sendWindowProgress(t, tz) !== null; i++) t = new Date(t.getTime() + HOUR_MS);
-  return nextSendStart(t, tz);
+  for (let i = 0; i < 24 && sendWindowProgress(t, tz, window) !== null; i++) t = new Date(t.getTime() + HOUR_MS);
+  return nextSendStart(t, tz, window);
 }
 
 function dayKey(d: Date, tz: string): string {
@@ -113,6 +114,7 @@ export function sendConfirmText(p: { approved: number; held: number; dailyLimit:
 export function pauseReasonWords(reason: string | null | undefined): string {
   const r = (reason ?? "").trim();
   if (!r) return "Someone on the team paused it.";
+  if (isBouncePause(r)) return "Too many of its emails bounced, so the CRM stopped it to protect the mailbox. Check the addresses on the list before you resume.";
   if (/daily (sending )?limit|daily_cap|quota|has sent \d+ emails/i.test(r)) return "The mailbox reached its daily sending limit. It can send again tomorrow.";
   if (/reconnect|invalid_grant|unauthori[sz]ed|\b401\b|token/i.test(r)) return "The sending mailbox needs reconnecting in Settings.";
   if (/throttl|rate limit|too many|try again later|\b4\.7\.\d+\b|\b421\b|\b451\b|\b452\b/i.test(r)) return "The mail provider asked us to slow down.";
@@ -132,13 +134,20 @@ export interface ActivityInput {
   followUpsWaiting: number;
   now: Date;
   tz: string;
+  /** The team's sending hours (Settings); the default window when left out. */
+  window?: SendWindow;
+  /** The campaign's cap on people emailed, and how many first emails are out. */
+  maxLeads?: number | null;
+  firstEmailsSent?: number;
 }
 
 /** What the campaign is doing right now, in one plain sentence. */
 export function campaignActivity(a: ActivityInput): string {
+  const window = a.window ?? SEND_WINDOW;
   const later = (d: Date) => whenWords(d, a.now, a.tz);
-  const end = clockWords(new Date(Date.UTC(2000, 0, 3, SEND_WINDOW.endHour)), "UTC");
-  const inWindow = sendWindowProgress(a.now, a.tz) !== null;
+  const end = hourWords(window.endHour);
+  const inWindow = sendWindowProgress(a.now, a.tz, window) !== null;
+  const capped = typeof a.maxLeads === "number" && a.maxLeads > 0 && (a.firstEmailsSent ?? 0) >= a.maxLeads;
   switch (a.status) {
     case "draft":
       return "Waiting for approval. Nothing goes out until you send.";
@@ -151,14 +160,15 @@ export function campaignActivity(a: ActivityInput): string {
     case "sent":
       return a.followUpsWaiting ? `Finished. Follow-ups still go to ${a.followUpsWaiting} ${a.followUpsWaiting === 1 ? "person" : "people"} who haven't replied.` : "Finished.";
     case "scheduled":
-      if (a.scheduledAt && Date.parse(a.scheduledAt) > a.now.getTime()) return `Scheduled: the first emails go out ${later(nextSendStart(new Date(a.scheduledAt), a.tz))}.`;
-      return `Starting: the first emails go out ${later(nextSendStart(a.now, a.tz))}.`;
+      if (a.scheduledAt && Date.parse(a.scheduledAt) > a.now.getTime()) return `Scheduled: the first emails go out ${later(nextSendStart(new Date(a.scheduledAt), a.tz, window))}.`;
+      return `Starting: the first emails go out ${later(nextSendStart(a.now, a.tz, window))}.`;
     default: {
       if (!a.pending) {
         return a.followUpsWaiting ? `All first emails are out. Follow-ups go to ${a.followUpsWaiting} ${a.followUpsWaiting === 1 ? "person" : "people"} who haven't replied.` : "Finishing up.";
       }
-      if (!inWindow) return `Resting outside sending hours. ${emails(a.pending)} queued; the next go out ${later(nextSendStart(a.now, a.tz))}.`;
-      if (a.sentToday >= a.dailyLimit) return `Done for today: ${a.dailyLimit} went out. ${emails(a.pending)} queued; the next go out ${later(nextWindowAfterToday(a.now, a.tz))}.`;
+      if (capped) return `Holding: it has emailed its maximum of ${a.maxLeads} ${a.maxLeads === 1 ? "person" : "people"}. ${emails(a.pending)} still queued; pause it and raise the maximum to send them.`;
+      if (!inWindow) return `Resting outside sending hours. ${emails(a.pending)} queued; the next go out ${later(nextSendStart(a.now, a.tz, window))}.`;
+      if (a.sentToday >= a.dailyLimit) return `Done for today: ${a.dailyLimit} went out. ${emails(a.pending)} queued; the next go out ${later(nextWindowAfterToday(a.now, a.tz, window))}.`;
       return `Sending: ${a.sentToday} of today's ${a.dailyLimit} ${a.sentToday === 1 ? "is" : "are"} out; the rest go out by ${end}.`;
     }
   }
@@ -194,7 +204,14 @@ export interface CampaignSettings {
   subject: string;
   body: string;
   followUp: (FollowUpInput & { more: FollowUpInput[] }) | null;
+  /** The most people this campaign emails; null for no cap. Undefined: leave what is stored. */
+  maxLeads?: number | null;
+  /** Instructions and the offer, for a batch the AI wrote. Undefined: leave what is stored. */
+  agentNote?: string;
 }
+
+export const MAX_CAMPAIGN_LEADS = 5000;
+export const MAX_AGENT_NOTE = 2000;
 
 function int(value: unknown, min: number, max: number): number | null {
   return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max ? value : null;
@@ -251,7 +268,18 @@ export function validateSettings(input: unknown, dailyCap: number): CampaignSett
     }
     followUp = { days, subject: fuSubject, body: fuBody, more };
   }
-  return { accountId, dailyLimit, perMinute, includeSignature: p.includeSignature !== false, subject, body, followUp };
+  const out: CampaignSettings = { accountId, dailyLimit, perMinute, includeSignature: p.includeSignature !== false, subject, body, followUp };
+  if (p.maxLeads !== undefined) {
+    const maxLeads = p.maxLeads === null ? null : int(p.maxLeads, 1, MAX_CAMPAIGN_LEADS);
+    if (p.maxLeads !== null && maxLeads === null) return `The most people to email must be between 1 and ${MAX_CAMPAIGN_LEADS}, or left empty for no maximum.`;
+    out.maxLeads = maxLeads;
+  }
+  if (p.agentNote !== undefined) {
+    const note = str(p.agentNote, MAX_AGENT_NOTE + 1).trim();
+    if (note.length > MAX_AGENT_NOTE) return `Keep the instructions under ${MAX_AGENT_NOTE} characters.`;
+    out.agentNote = note;
+  }
+  return out;
 }
 
 /** How many follow-ups a campaign sends (the sender's followUpSteps): 0 when the first has no message. */

@@ -209,7 +209,7 @@ export async function sendEmail(input: OutboundEmail): Promise<SendResult> {
   // unsubscribed, bounced or asked not to be contacted. Can't check, don't send.
   let block: Awaited<ReturnType<typeof findOptOut>>;
   try {
-    block = await findOptOut(supabase, [...to, ...cc, ...bcc], lead?.id ?? null, { cold: input.cold === true });
+    block = await findOptOut(supabase, [...to, ...cc, ...bcc], lead?.id ?? null, { cold: input.cold === true, campaignId: input.campaignId ?? null });
   } catch {
     return { ok: false, error: "Couldn't check the do-not-contact list. Nothing was sent; try again in a minute." };
   }

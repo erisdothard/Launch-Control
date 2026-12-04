@@ -44,6 +44,12 @@ interface ReviewListProps {
   recipients: CampaignRecipient[];
   /** The Outreach Writer wrote this batch, so emails can go back to it for a rewrite. */
   agentDraft: boolean;
+  /**
+   * Things to check before approving, by recipient id, worked out from the saved words when the page
+   * opened (lib/email/recipientCheck.ts): a number that isn't in our research, a greeting that doesn't
+   * match the contact, an email that names another company on the list.
+   */
+  flags?: Record<string, string[]>;
   demo: boolean;
 }
 
@@ -87,7 +93,7 @@ const plural = (n: number) => `${n} ${n === 1 ? "email" : "emails"}`;
 const POLL_MS = 20_000;
 const LEAVE_QUESTION = "Some changes haven't saved yet. Leave anyway?";
 
-export default function ReviewList({ campaignId, fromAddress, subject, body, dailyLimit, mailboxCap, extras, includeSignature, signature: signatureText, recipients, agentDraft, demo }: ReviewListProps) {
+export default function ReviewList({ campaignId, fromAddress, subject, body, dailyLimit, mailboxCap, extras, includeSignature, signature: signatureText, recipients, agentDraft, flags = {}, demo }: ReviewListProps) {
   const router = useRouter();
   const [signature, setSignature] = useState(includeSignature);
   const shownSignature = signature ? signatureText : "";
@@ -316,6 +322,7 @@ export default function ReviewList({ campaignId, fromAddress, subject, body, dai
               <EmailCard
                 key={e.id}
                 email={e}
+                flags={flags[e.id] ?? []}
                 signature={shownSignature}
                 campaignId={campaignId}
                 demo={demo}
@@ -402,6 +409,8 @@ const SAVE_LABEL: Record<SaveState, string> = { idle: "", saving: "Saving…", s
 
 interface EmailCardProps {
   email: Email;
+  /** What to check before approving this one; empty when nothing stood out. */
+  flags: string[];
   /** Added under the email when it goes out; empty when off. */
   signature: string;
   campaignId: string;
@@ -417,7 +426,7 @@ interface EmailCardProps {
   onRemoved: () => void;
 }
 
-function EmailCard({ email, signature, campaignId, demo, selected, onSelect, saveState, saveError, onType, onSaveNow, onApprove, onRemoved }: EmailCardProps) {
+function EmailCard({ email, flags, signature, campaignId, demo, selected, onSelect, saveState, saveError, onType, onSaveNow, onApprove, onRemoved }: EmailCardProps) {
   const [editing, setEditing] = useState(false);
   const [subject, setSubject] = useState(email.subject);
   const [body, setBody] = useState(email.body);
@@ -525,6 +534,18 @@ function EmailCard({ email, signature, campaignId, demo, selected, onSelect, sav
         <p className="mt-3 text-[15px] text-[var(--color-text-muted)]">
           The writer is redoing this one{email.rewriteNote ? ` (your note: “${email.rewriteNote}”)` : ""}. It shows here when it&rsquo;s back, usually within the hour.
         </p>
+      )}
+
+      {flags.length > 0 && !locked && (
+        <div className="well mt-3 px-4 py-3 shadow-[inset_3px_0_0_var(--color-warm)]">
+          <div className="text-[14.5px] font-semibold text-[var(--color-text)]">Check before you approve</div>
+          <ul className="mt-1 list-disc pl-5 text-[14.5px] leading-[1.5] text-[var(--color-text-muted)]">
+            {flags.map((f) => (
+              <li key={f}>{f}</li>
+            ))}
+          </ul>
+          <p className="mt-1 text-[13.5px] text-[var(--color-text-dim)]">Checked against the words saved when this page opened. Reload after editing to check again.</p>
+        </div>
       )}
 
       {editing && !locked ? (

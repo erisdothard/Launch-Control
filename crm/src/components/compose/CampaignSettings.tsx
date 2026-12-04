@@ -17,6 +17,10 @@ export interface CampaignSettingsValue {
   subject: string;
   body: string;
   followUp: (FollowUpStep & { more: FollowUpStep[] }) | null;
+  /** The most people this campaign emails; null for no maximum. Left out when the CRM can't store it yet. */
+  maxLeads?: number | null;
+  /** Instructions and the offer for the AI, on a batch it wrote. Left out on a campaign a person wrote. */
+  agentNote?: string;
 }
 
 interface CampaignSettingsProps {
@@ -163,6 +167,49 @@ export default function CampaignSettings({ id, status, value, accounts, mailboxC
               ))}
           </select>
         </div>
+        {v.maxLeads !== undefined && (
+          <div className={ROW}>
+            <label htmlFor={`max-${id}`} className={LABEL}>
+              Most people to email
+            </label>
+            <div>
+              <input
+                id={`max-${id}`}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={5000}
+                placeholder="No maximum"
+                className="field !w-[160px]"
+                value={v.maxLeads ?? ""}
+                onChange={(e) => set({ maxLeads: e.target.value === "" ? null : Number(e.target.value) })}
+              />
+              <p className="mt-1 text-[14px] text-[var(--color-text-dim)]">
+                Once this many first emails are out, the rest stay queued and nothing more is sent to new people. Follow-ups to people already emailed still go. Leave it empty for no maximum.
+              </p>
+            </div>
+          </div>
+        )}
+        {v.agentNote !== undefined && (
+          <div className={ROW}>
+            <label htmlFor={`note-${id}`} className={LABEL}>
+              Instructions for the AI
+            </label>
+            <div>
+              <textarea
+                id={`note-${id}`}
+                className="field min-h-[110px] leading-relaxed"
+                maxLength={2000}
+                placeholder="For example: Offer the website and booking setup only. Keep it short. Don't mention pricing."
+                value={v.agentNote}
+                onChange={(e) => set({ agentNote: e.target.value })}
+              />
+              <p className="mt-1 text-[14px] text-[var(--color-text-dim)]">
+                What to offer and how to say it, for this batch. The AI reads it when you send an email back for a rewrite. It never changes an email on its own.
+              </p>
+            </div>
+          </div>
+        )}
         <div className={ROW}>
           <span className={LABEL}>Shared email</span>
           <div className="space-y-2">

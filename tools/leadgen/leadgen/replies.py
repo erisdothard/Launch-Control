@@ -72,6 +72,10 @@ class Classification:
     reason: str
     next_step: str
     follow_up_on: date | None = None
+    # The person a "referral" reply pointed us to, only as far as the reply itself says it.
+    referral_name: str = ""
+    referral_email: str = ""
+    referral_title: str = ""
 
 
 SYSTEM = (
@@ -100,7 +104,11 @@ Answer with JSON only, no prose around it:
 {"category": "<label>", "reason": "<one plain sentence a salesperson can check, quoting or paraphrasing what they said>",
  "next_step": "<one short instruction for the team, e.g. Offer a call next week / Send pricing for a website /
  Email Dana, the owner / Follow up in January / Leave them alone / Nothing: the follow-ups carry on>",
- "follow_up_on": "<YYYY-MM-DD or null: the day to get back to them (later), or the day they return (out_of_office)>"}"""
+ "follow_up_on": "<YYYY-MM-DD or null: the day to get back to them (later), or the day they return (out_of_office)>",
+ "referral_name": "<referral only: the name of the person they pointed us to, exactly as they wrote it, else empty>",
+ "referral_email": "<referral only: that person's email address, exactly as they wrote it, else empty>",
+ "referral_title": "<referral only: that person's role if they gave one (owner, marketing director), else empty>"}
+For the three referral fields: only what they actually wrote in this reply; never guess, never build an address."""
 
 
 def _clip(text: str, n: int) -> str:
@@ -108,8 +116,33 @@ def _clip(text: str, n: int) -> str:
     return text if len(text) <= n else text[: n - 1].rstrip() + "…"
 
 
-def parse(raw: str, today: date) -> Classification:
-    """The model's JSON as a Classification. Raises ValueError on anything unusable (retried next pass)."""
+_ADDRESS = re.compile(r"^[^@\s<>,;\"']+@[^@\s<>,;\"']+\.[^@\s<>,;\"'.]+$")
+MAX_REFERRAL_FIELD = 120
+
+
+def _one_line(value: Any, n: int = MAX_REFERRAL_FIELD) -> str:
+    return " ".join(str(value or "").split())[:n]
+
+
+def referral_details(data: dict[str, Any], body: str, sender: str) -> tuple[str, str, str]:
+    """(name, email, title) of the person a referral reply named, checked against the reply itself so
+    a made-up name or address never becomes a lead: the address must be valid, appear in the reply
+    word for word and not be the sender's own; the name must appear in the reply; a title is kept
+    only alongside a name or an address."""
+    text = " ".join((body or "").split()).lower()
+    email = _one_line(data.get("referral_email"), 320).lower()
+    if not (_ADDRESS.match(email) and email in text and email != (sender or "").strip().lower()):
+        email = ""
+    name = _one_line(data.get("referral_name"))
+    if not name or name.lower() not in text:
+        name = ""
+    title = _one_line(data.get("referral_title")) if (name or email) else ""
+    return name, email, title
+
+
+def parse(raw: str, today: date, body: str = "", sender: str = "") -> Classification:
+    """The model's JSON as a Classification. Raises ValueError on anything unusable (retried next pass).
+    `body` and `sender` are the reply's own text and From address, for referral_details."""
     match = re.search(r"\{.*\}", raw or "", re.S)
     if not match:
         raise ValueError("no JSON in the answer")
@@ -129,11 +162,15 @@ def parse(raw: str, today: date) -> Classification:
         when = None
     if category not in ("later", "out_of_office", "interested", "more_info", "pricing", "referral", "objection"):
         when = None
+    name, email, title = referral_details(data, body, sender) if category == "referral" else ("", "", "")
     return Classification(
         category=category,
         reason=_clip(str(data.get("reason") or ""), MAX_REASON),
         next_step=_clip(str(data.get("next_step") or ""), MAX_REASON),
         follow_up_on=when,
+        referral_name=name,
+        referral_email=email,
+        referral_title=title,
     )
 
 
@@ -146,7 +183,8 @@ def classify(writer: Writer, lead: dict[str, Any], message: dict[str, Any], hist
         f"The reply to label:\n<reply>\nFrom: {message.get('from_address') or ''}\nSubject: {message.get('subject') or ''}\n\n"
         f"{_clip(message.get('body_text') or '', 4000)}\n</reply>"
     )
-    return parse(writer.write(SYSTEM, prompt), today)
+    return parse(writer.write(SYSTEM, prompt), today, body=message.get("body_text") or "",
+                 sender=message.get("from_address") or "")
 
 
 # --- the relationship, for the classifier and the reply writer ---------------------------------------
@@ -269,6 +307,24 @@ def apply(store: Store, message_id: str, c: Classification) -> str:
     return str(resp.json())
 
 
+def create_referral_lead(store: Store, message_id: str, c: Classification) -> str | None:
+    """A lead for the person a referral reply named, linked to the lead who named them (database
+    function create_referral_lead, which also refuses anyone on the do-not-contact list and never
+    makes a second lead for an address the CRM already has). None when the reply named nobody we
+    could check, or when the call failed: the label and its task stand either way."""
+    if c.category != "referral" or not (c.referral_name or c.referral_email):
+        return None
+    try:
+        resp = store._req("POST", "rpc/create_referral_lead", json={
+            "p_message_id": message_id, "p_name": c.referral_name, "p_email": c.referral_email,
+            "p_title": c.referral_title,
+        })
+        return str(resp.json())
+    except Exception:
+        log.exception("could not create a lead for the referral in message %s; the task stays", message_id)
+        return None
+
+
 def classify_replies(store: Store, writer: Writer, now: datetime | None = None, limit: int = MAX_PER_PASS) -> int:
     """Label the new replies. A failure on one leaves it unlabelled for the next pass."""
     from leadgen.automation import LEAD_BRIEF_COLUMNS, _lead_brief, team_today  # automation imports this module
@@ -287,6 +343,9 @@ def classify_replies(store: Store, writer: Writer, now: datetime | None = None, 
             c = classify(writer, lead, msg, history, today)
             outcome = apply(store, msg["id"], c)
             log.info("reply %s from lead %s: %s (%s)", msg["id"], lead["id"], c.category, outcome)
+            referral = create_referral_lead(store, msg["id"], c)
+            if referral:
+                log.info("reply %s: referral lead: %s", msg["id"], referral)
             done += 1
         except Exception:
             log.exception("reply classification failed for message %s", msg.get("id"))

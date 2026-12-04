@@ -21,6 +21,7 @@ import {
 } from "@/lib/store/messages";
 import { isReplyCategory } from "@/lib/replyLabels";
 import { isDemoMode } from "@/lib/demo/mode";
+import { addReferralFromReply } from "@/lib/store/referrals";
 
 export type ActionResult = { ok: true } | { ok: false; error: string };
 
@@ -213,6 +214,9 @@ export async function relabelReplyAction(messageId: string, category: string, le
   } catch {
     return { ok: false, error: "Couldn't change the label. Try again." };
   }
+  // "Pointed us to someone else": the person the reply names by address becomes a lead, linked to
+  // this one. Nothing is sent, and the label stands whether or not anyone could be read from it.
+  if (category === "referral") await addReferralFromReply(messageId);
   revalidateInbox(typeof leadId === "string" && UUID.test(leadId) ? leadId : null);
   revalidatePath("/admin/leads");
   revalidatePath("/admin/deals");

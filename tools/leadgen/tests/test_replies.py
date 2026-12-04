@@ -204,3 +204,86 @@ def test_pricing_guidance_never_invents_a_number() -> None:
     text = replies.reply_guidance({"reply_category": "pricing", "reply_reason": "Asked for a quote"})
     assert "Asked about pricing" in text and "Don't quote a number" in text
     assert replies.reply_guidance({"reply_category": None}) == ""
+
+
+# --- a referral names someone: a lead for them, only from what the reply says -------------------------
+
+def referral(name: str = "", email: str = "", title: str = "") -> str:
+    return json.dumps({"category": "referral", "reason": "Pointed us to someone else.", "next_step": "Email them",
+                       "follow_up_on": None, "referral_name": name, "referral_email": email, "referral_title": title})
+
+
+class Said:
+    def __init__(self, value: Any) -> None:
+        self.value = value
+
+    def json(self) -> Any:
+        return self.value
+
+
+class ReferralStore(FakeStore):
+    def __init__(self, *a: Any, fail: bool = False, **kw: Any) -> None:
+        super().__init__(*a, **kw)
+        self.referrals: list[dict[str, Any]] = []
+        self.fail = fail
+
+    def _req(self, method: str, path: str, **kw: Any) -> Any:
+        if method == "POST" and path == "rpc/create_referral_lead":
+            if self.fail:
+                raise RuntimeError("function does not exist")
+            self.referrals.append(kw["json"])
+            return Said("lead created")
+        return super()._req(method, path, **kw)
+
+
+BODY = "I'm not the right person. Talk to Dana Ruiz, our owner: Dana@Acme.com. Thanks, Paul"
+
+
+def _parsed(raw: str, body: str = BODY) -> replies.Classification:
+    return replies.parse(raw, TODAY, body=body, sender="paul@acme.com")
+
+
+def test_referral_details_are_kept_only_when_the_reply_says_them() -> None:
+    c = _parsed(referral("Dana Ruiz", "dana@acme.com", "Owner"))
+    assert (c.referral_name, c.referral_email, c.referral_title) == ("Dana Ruiz", "dana@acme.com", "Owner")
+    # An address or a name the reply never wrote is dropped, not guessed.
+    assert _parsed(referral("Dana Ruiz", "dana.ruiz@acme.com")).referral_email == ""
+    assert _parsed(referral("Sam Lee", "dana@acme.com")).referral_name == ""
+    # The sender's own address is not a referral; neither is something that isn't an address.
+    assert _parsed(referral("", "paul@acme.com"), "Write to paul@acme.com").referral_email == ""
+    assert _parsed(referral("", "acme.com")).referral_email == ""
+    # A title alone names nobody.
+    assert _parsed(referral("", "", "Owner")).referral_title == ""
+    # Other labels never carry one.
+    other = json.loads(referral("Dana Ruiz", "dana@acme.com"))
+    other["category"] = "interested"
+    assert _parsed(json.dumps(other)).referral_email == "" and _parsed(json.dumps(other)).referral_name == ""
+    assert "never guess" in replies.GUIDE
+
+
+def test_a_referral_reply_makes_a_lead_for_the_person_named() -> None:
+    store = ReferralStore([OUT], unlabelled=[reply(BODY)])
+    w = ScriptedWriter(referral("Dana Ruiz", "dana@acme.com", "Owner"))
+    assert replies.classify_replies(store, w, NOW) == 1  # type: ignore[arg-type]
+    assert store.rpc[0]["p_category"] == "referral"
+    assert store.referrals == [{"p_message_id": "m2", "p_name": "Dana Ruiz", "p_email": "dana@acme.com", "p_title": "Owner"}]
+
+
+def test_a_referral_naming_nobody_we_can_check_keeps_the_task_only() -> None:
+    store = ReferralStore([OUT], unlabelled=[reply("Try our marketing team.")])
+    w = ScriptedWriter(referral("Dana Ruiz", "dana@acme.com"))
+    assert replies.classify_replies(store, w, NOW) == 1  # type: ignore[arg-type]
+    assert store.rpc[0]["p_category"] == "referral" and store.referrals == []
+
+
+def test_a_failed_referral_lead_never_undoes_the_label() -> None:
+    store = ReferralStore([OUT], unlabelled=[reply(BODY)], fail=True)
+    w = ScriptedWriter(referral("Dana Ruiz", "dana@acme.com"))
+    assert replies.classify_replies(store, w, NOW) == 1  # type: ignore[arg-type]
+    assert len(store.rpc) == 1 and store.referrals == []
+
+
+def test_other_labels_never_call_the_referral_function() -> None:
+    store = ReferralStore([OUT], unlabelled=[reply(BODY)])
+    assert replies.classify_replies(store, ScriptedWriter(answer("pricing")), NOW) == 1  # type: ignore[arg-type]
+    assert store.referrals == []
