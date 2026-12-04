@@ -154,7 +154,7 @@ function ResultsTable({ table }: { table: GroupTable }) {
         </thead>
         <tbody>
           {table.rows.map((row) => (
-            <tr key={row.key} className="border-t border-[var(--color-border)] transition-colors hover:bg-[var(--color-bg-hover)]">
+            <tr key={row.key} className="border-t border-[var(--color-border)] hover:bg-[var(--color-bg-hover)]">
               <th scope="row" className="max-w-[26rem] py-3.5 pr-3 pl-8 text-left align-top font-normal">
                 <Name row={row} />
               </th>
@@ -242,7 +242,7 @@ function Results({ tables, initialBy }: { tables: GroupTable[]; initialBy: Dimen
               aria-controls="analytics-panel"
               tabIndex={selected ? 0 : -1}
               onClick={() => choose(d)}
-              className={`min-h-[44px] rounded-[var(--radius-sm)] px-4 text-[15px] transition-colors ${
+              className={`min-h-[44px] rounded-[var(--radius-sm)] px-4 text-[15px] ${
                 selected
                   ? "bg-[var(--color-bg-card)] text-[var(--color-text)] shadow-[inset_0_0_0_1px_var(--color-border-bright)]"
                   : "text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]"

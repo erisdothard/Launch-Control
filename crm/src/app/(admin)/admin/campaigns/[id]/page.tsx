@@ -88,7 +88,7 @@ function Template({ text }: { text: string }) {
     <p className="text-[16px] leading-relaxed whitespace-pre-wrap text-[var(--color-text)]">
       {parts.map((p, i) =>
         p.startsWith("{{") ? (
-          <span key={i} className="rounded-[4px] bg-[var(--color-steel)]/[0.12] px-1 font-mono text-[14px] text-[var(--color-steel)]">
+          <span key={i} className="rounded-[var(--radius-sm)] bg-[var(--color-steel)]/[0.12] px-1 font-mono text-[14px] text-[var(--color-steel)]">
             {p}
           </span>
         ) : (

@@ -26,7 +26,7 @@ export interface FollowUpState {
 
 export function followUpState(date: string | null, today: string = todayISO()): FollowUpState | null {
   if (!date) return null;
-  if (date < today) return { label: "Overdue", className: "bg-red-400/15 text-red-300", dueNow: true };
+  if (date < today) return { label: "Overdue", className: "bg-[var(--color-hot-soft)] text-[var(--color-hot)]", dueNow: true };
   if (date === today) return { label: "Due today", className: "bg-[var(--color-accent)]/15 text-[var(--color-accent)]", dueNow: true };
   const [y, m, d] = date.split("-").map(Number);
   const label = new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });

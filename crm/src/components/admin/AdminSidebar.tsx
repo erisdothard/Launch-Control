@@ -231,7 +231,7 @@ export default function AdminSidebar({ userEmail, companyName, logoUrl, unread, 
   }
 
   const itemClass = (active: boolean) =>
-    `relative flex items-center gap-3 rounded-[var(--radius-sm)] py-2.5 text-[15px] transition-colors ${collapsed ? "justify-center px-0" : "px-3"} ${
+    `relative flex items-center gap-3 rounded-[var(--radius-sm)] py-2.5 text-[15px] ${collapsed ? "justify-center px-0" : "px-3"} ${
       active
         ? "bg-[var(--color-bg-card)] text-[var(--color-text)] before:absolute before:top-2.5 before:bottom-2.5 before:-left-3 before:w-[3px] before:rounded-r-sm before:bg-[var(--color-steel)]"
         : "text-[var(--color-text-muted)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]"
@@ -250,7 +250,7 @@ export default function AdminSidebar({ userEmail, companyName, logoUrl, unread, 
           {logoUrl ? (
             <>
               {/* eslint-disable-next-line @next/next/no-img-element -- uploaded file, not worth next/image's optimization pipeline for a 28px mark */}
-              <img src={logoUrl} alt="" className="h-7 w-7 shrink-0 rounded-[2px] object-cover" />
+              <img src={logoUrl} alt="" className="h-7 w-7 shrink-0 rounded-[var(--radius-sm)] object-cover" />
               {!collapsed && <span className="truncate font-display text-[11px] uppercase tracking-[var(--tracking-signage)] text-[var(--color-steel)]">{companyName}</span>}
             </>
           ) : collapsed ? (
@@ -274,7 +274,7 @@ export default function AdminSidebar({ userEmail, companyName, logoUrl, unread, 
           aria-label={collapsed ? "Open the menu" : "Collapse the menu"}
           aria-expanded={!collapsed}
           title={collapsed ? "Open the menu" : "Collapse the menu"}
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-[var(--radius-sm)] text-[var(--color-text-dim)] transition-colors hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-[var(--radius-sm)] text-[var(--color-text-dim)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]"
         >
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <rect x="3" y="4" width="14" height="12" rx="2" />
@@ -316,11 +316,11 @@ export default function AdminSidebar({ userEmail, companyName, logoUrl, unread, 
                   {!collapsed && item.label}
                   {count > 0 &&
                     (collapsed ? (
-                      <span aria-hidden="true" className="absolute top-1 right-1.5 min-w-[18px] rounded-full bg-[var(--color-livery-red)] px-1 text-center text-[11px] leading-[18px] font-semibold text-white tabular">
+                      <span aria-hidden="true" className="absolute top-1 right-1.5 min-w-[18px] rounded-full bg-[var(--color-danger-strong)] px-1 text-center text-[11px] leading-[18px] font-semibold text-[var(--color-on-danger)] tabular">
                         {count > 99 ? "99+" : count}
                       </span>
                     ) : (
-                      <span className="ml-auto rounded-full bg-[var(--color-livery-red)] px-2 text-[13px] leading-5 font-medium text-white tabular">{count}</span>
+                      <span className="ml-auto rounded-full bg-[var(--color-danger-strong)] px-2 text-[13px] leading-5 font-medium text-[var(--color-on-danger)] tabular">{count}</span>
                     ))}
                 </Link>
               </li>
@@ -350,7 +350,7 @@ export default function AdminSidebar({ userEmail, companyName, logoUrl, unread, 
         <button
           type="button"
           onClick={() => setDraft(order)}
-          className="mt-2 flex items-center gap-3 rounded-[var(--radius-sm)] px-3 py-2 text-[14px] text-[var(--color-text-dim)] transition-colors hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]"
+          className="mt-2 flex items-center gap-3 rounded-[var(--radius-sm)] px-3 py-2 text-[14px] text-[var(--color-text-dim)] hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text)]"
         >
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M7 4v12M7 4L4 7M7 4l3 3M13 16V4M13 16l-3-3M13 16l3-3" />
@@ -365,7 +365,7 @@ export default function AdminSidebar({ userEmail, companyName, logoUrl, unread, 
             href="/admin/settings?tab=profile"
             aria-label={`Your profile and preferences, ${userEmail || "signed in"}`}
             title={collapsed ? userEmail || undefined : undefined}
-            className={`mb-1 flex items-center gap-2.5 rounded-[var(--radius-sm)] py-1.5 transition-colors hover:bg-[var(--color-bg-hover)] active:bg-[var(--color-bg-secondary)] ${collapsed ? "justify-center" : "px-2"}`}
+            className={`mb-1 flex items-center gap-2.5 rounded-[var(--radius-sm)] py-1.5 hover:bg-[var(--color-bg-hover)] active:bg-[var(--color-bg-secondary)] ${collapsed ? "justify-center" : "px-2"}`}
           >
             <UserAvatar email={userEmail} />
             {!collapsed && <span className="min-w-0 truncate text-[13px] text-[var(--color-text-muted)]">{userEmail || "Signed in"}</span>}

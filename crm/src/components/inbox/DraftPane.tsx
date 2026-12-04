@@ -50,7 +50,7 @@ export default function DraftPane({ draft, accounts, defaultAccountId, backHref,
           </blockquote>
         ) : (
           <p className="text-[16px] leading-relaxed text-[var(--color-text-muted)]">
-            {who} hasn&apos;t answered yet. This nudge goes on the same thread as your last email.
+            {`${who} hasn’t answered yet. This nudge goes on the same thread as your last email.`}
           </p>
         )}
       </div>

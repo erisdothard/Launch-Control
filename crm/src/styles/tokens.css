@@ -102,9 +102,10 @@
   --skeleton-shine: rgba(255, 255, 255, 0.075);
 
   /* People */
-  --avatar-sm: 28px;
-  --avatar-md: 36px;
+  --avatar-sm: 32px; /* the sidebar, a message */
+  --avatar-md: 40px; /* a row in a list of people */
   --avatar-lg: 48px;
+  --avatar-xl: 176px; /* the picture on Settings, You */
   /* Six quiet pairs (ground, ink); a person keeps theirs everywhere. */
   --avatar-1-bg: #2a1d14;
   --avatar-1-fg: #ffb36b;

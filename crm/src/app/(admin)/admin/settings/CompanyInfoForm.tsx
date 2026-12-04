@@ -75,7 +75,7 @@ export default function CompanyInfoForm({ company }: CompanyInfoFormProps) {
             <div className="flex h-14 items-center gap-2.5 rounded-[var(--radius-md)] bg-[var(--color-bg-sidebar)] px-4">
               {logoPreview ? (
                 <>
-                  <Image src={logoPreview} alt="" width={28} height={28} className="h-7 w-7 shrink-0 rounded-[2px] object-cover" unoptimized />
+                  <Image src={logoPreview} alt="" width={28} height={28} className="h-7 w-7 shrink-0 rounded-[var(--radius-sm)] object-cover" unoptimized />
                   <span className="truncate font-[family-name:var(--font-display)] text-[11px] tracking-[var(--tracking-signage)] text-[var(--color-steel)] uppercase">
                     {previewName || "Your company"}
                   </span>

@@ -53,7 +53,7 @@ export function Check({
       }}
       onChange={(e) => onChange(e.target.checked)}
       onClick={(e) => e.stopPropagation()}
-      className="h-[22px] w-[22px] shrink-0 cursor-pointer rounded-[5px] accent-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-40"
+      className="h-[22px] w-[22px] shrink-0 cursor-pointer rounded-[var(--radius-sm)] accent-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-40"
     />
   );
 }

@@ -185,7 +185,7 @@ export default function DraftPanel(p: DraftPanelProps) {
         {p.notice && <p className={styles.warn}>{p.notice}</p>}
         {sendable && sender && sender.status !== "active" && (
           <p className={styles.err}>
-            {sender.address} can&apos;t send right now. <a href="/admin/settings#email-accounts" className="underline underline-offset-2">Check it in Settings</a>
+            {`${sender.address} can’t send right now.`} <a href="/admin/settings#email-accounts" className="underline underline-offset-2">Check it in Settings</a>
           </p>
         )}
       </>

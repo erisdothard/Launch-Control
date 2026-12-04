@@ -413,7 +413,7 @@ export default function LeadGenClient({ prospects, runs, facets, filters, lastBr
                   type="button"
                   aria-pressed={active}
                   onClick={() => pushParam("min", opt.value ? String(opt.value) : undefined)}
-                  className={`h-full flex-1 rounded-[5px] px-3 text-sm tabular duration-150 ${
+                  className={`h-full flex-1 rounded-[var(--radius-sm)] px-3 text-sm tabular duration-150 ${
                     active ? "bg-[var(--color-steel)] font-medium text-[var(--color-on-steel)]" : "text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
                   }`}
                 >

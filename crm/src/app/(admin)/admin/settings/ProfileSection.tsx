@@ -92,7 +92,7 @@ export default function ProfileSection({ email, avatar, layout, avatarNote }: Pr
                 tabIndex={on ? 0 : -1}
                 onClick={() => choose(l.id)}
                 onKeyDown={(e) => onKey(e, i)}
-                className={`flex items-start gap-3.5 rounded-[var(--radius-md)] px-4 py-4 text-left transition-colors duration-[var(--duration-fast)] active:bg-[var(--color-bg-primary)] ${
+                className={`flex items-start gap-3.5 rounded-[var(--radius-md)] px-4 py-4 text-left duration-[var(--duration-fast)] active:bg-[var(--color-bg-primary)] ${
                   on
                     ? "bg-[var(--color-bg-secondary)] shadow-[inset_0_0_0_1.5px_var(--color-steel)]"
                     : "shadow-[inset_0_0_0_1px_var(--color-border-bright)] hover:bg-[var(--color-bg-hover)] hover:shadow-[inset_0_0_0_1px_var(--color-steel)]"

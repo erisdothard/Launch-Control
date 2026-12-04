@@ -141,7 +141,7 @@ export default function PipelineClient({ rows, view, nowMs, demo }: PipelineClie
                   >
                     <header className="px-2 pt-2 pb-4">
                       <div className="flex items-center gap-2.5">
-                        <i aria-hidden="true" className="h-2.5 w-2.5 rounded-[2px]" style={{ background: STAGE_COPY[stage].swatch }} />
+                        <i aria-hidden="true" className="h-2.5 w-2.5 rounded-[var(--radius-sm)]" style={{ background: STAGE_COPY[stage].swatch }} />
                         <h2 id={`stage-${stage}`} className="text-[15px] font-semibold text-[var(--color-text)]">
                           {STAGE_COPY[stage].label}
                         </h2>

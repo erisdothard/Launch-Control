@@ -144,9 +144,9 @@ export default async function SetupPage() {
               <li key={entry.key} className="border-t border-[var(--color-border)] first:border-t-0 md:[&:nth-child(2)]:border-t-0 md:odd:border-r">
                 <Link
                   href={entry.href}
-                  className="group flex h-full items-start gap-4 px-5 py-4 transition-colors duration-[var(--duration-fast)] hover:bg-[var(--color-bg-hover)] focus-visible:-outline-offset-2 active:bg-[var(--color-bg-secondary)] sm:px-7"
+                  className="group flex h-full items-start gap-4 px-5 py-4 duration-[var(--duration-fast)] hover:bg-[var(--color-bg-hover)] focus-visible:-outline-offset-2 active:bg-[var(--color-bg-secondary)] sm:px-7"
                 >
-                  <NavIcon name={entry.key} className="mt-0.5 shrink-0 text-[var(--color-text-dim)] transition-colors group-hover:text-[var(--color-steel)]" />
+                  <NavIcon name={entry.key} className="mt-0.5 shrink-0 text-[var(--color-text-dim)] group-hover:text-[var(--color-steel)]" />
                   <span className="min-w-0">
                     <span className="block text-[16px] font-medium text-[var(--color-text)]">{entry.label}</span>
                     <span className="mt-0.5 block text-[15px] text-[var(--color-text-muted)]">{SETUP_ABOUT[entry.key]}</span>
