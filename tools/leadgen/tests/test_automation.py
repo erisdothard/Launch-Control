@@ -47,7 +47,7 @@ def test_last_follow_up_leaves_the_door_open_without_pressure() -> None:
     assert "leave the door open" in w.prompts[0]
     assert "leave the door open" not in w.prompts[1]
     assert all("If it's not a fit" not in p and "No guilt, no pressure" in p for p in w.prompts)
-    assert all("easy way to say no" in p for p in w.prompts)
+    assert all("low-pressure invitation to talk" in p for p in w.prompts)
     assert all("Acme Freight" in p and "First email" in p for p in w.prompts)
 
 
@@ -326,3 +326,21 @@ def test_a_lead_sent_with_no_reminder_goes_quiet_after_the_whole_track() -> None
     q = seen[1]
     assert q["follow_up_on"] == "is.null" and q["follow_up_count"] == "eq.0" and q["status"] == "eq.contacted"
     assert q["last_contacted_at"].startswith("lt.2026-11-09")
+
+
+def test_follow_ups_only_top_the_queue_up_to_its_limit() -> None:
+    waiting = [f"w{i}" for i in range(automation.MAX_PENDING_FOLLOW_UPS - 1)]
+    leads = [{**LEAD, "id": f"n{i}", "follow_up_count": 0} for i in range(5)]
+    store = FakeStore(leads, pending=waiting)
+    made = automation.queue_follow_ups(store, RecordingWriter(), automation.Settings(True, 3, 7), date(2026, 10, 19))  # type: ignore[arg-type]
+    assert made == 1
+    full = FakeStore(leads, pending=[f"w{i}" for i in range(automation.MAX_PENDING_FOLLOW_UPS)])
+    assert automation.queue_follow_ups(full, RecordingWriter(), automation.Settings(True, 3, 7), date(2026, 10, 19)) == 0  # type: ignore[arg-type]
+
+
+def test_follow_up_prompt_bans_the_stock_closing_line() -> None:
+    writer = RecordingWriter()
+    automation._write_follow_up(writer, LEAD, list(MSGS), 1, last=False)
+    prompt = writer.prompts[-1]
+    assert "never a stock closing line" in prompt
+    assert "Never assume or hint at a problem" in prompt

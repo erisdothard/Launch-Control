@@ -52,6 +52,8 @@ CALENDAR_AHEAD = timedelta(days=60)
 # Messages of history given to the writer, newest last.
 THREAD_DEPTH = 12
 MAX_DRAFTS_PER_PASS = 20
+# Follow-up drafts waiting for a person at once. 146 piled up unreviewed by Dec 4; a short queue gets read.
+MAX_PENDING_FOLLOW_UPS = 20
 
 COMPANY = (
     "Launch Control builds the commercial system behind a business (brand, website, CRM, lead "
@@ -293,7 +295,8 @@ def write_reply(writer: Writer, lead: dict[str, Any], messages: list[dict[str, A
 # A run of this many words copied from one of our earlier emails counts as repeating it (Max, 2026-11-17:
 # "the language should not be redundant in respect to the initial outreach email").
 REPEAT_RUN = 8
-# The easy-out line the prompt asks for in every follow-up; saying it again is fine.
+# The stock easy-out line older follow-ups all ended on. The prompt now forbids it; repeating it is not
+# counted as copying an earlier email, so old threads that used it don't trigger rewrites.
 EASY_OUT = "If now isn't the right time, just let me know."
 FOLLOW_UP_TRIES = 3
 
@@ -334,7 +337,7 @@ def write_follow_up(writer: Writer, lead: dict[str, Any], messages: list[dict[st
     FOLLOW_UP_TRIES times. Every draft goes to a person before it is sent, so the last try is kept
     even if a line still repeats."""
     earlier = [m.get("body_text") or "" for m in messages if m.get("direction") == "out"]
-    avoid = trained.avoid if trained else ()
+    avoid = (*(trained.avoid if trained else ()), EASY_OUT)
     body = _write_follow_up(writer, lead, messages, number, last, style, trained=trained)
     for _ in range(FOLLOW_UP_TRIES - 1):
         repeats = repeated_lines(body, earlier)
@@ -354,13 +357,21 @@ def _write_follow_up(writer: Writer, lead: dict[str, Any], messages: list[dict[s
                      avoided: list[str] | None = None) -> str:
     tone = (
         "This is the last follow-up: thank them, say you won't keep filling their inbox, and leave the door open."
-        if last else "Add one new, specific reason it's worth a reply; don't repeat the first email. Keep it light."
+        if last else
+        "Give them one new reason to reply that the earlier emails did not: a different thing we can do for "
+        "them, a fuller version of one idea from the first email, or a more specific example. Don't repeat "
+        "the first email and never just check in."
     )
     prompt = (
         f"They haven't answered. Write follow-up number {number} as a reply on the same thread.\n\n"
         f"{_lead_brief(lead)}\n\nConversation so far:\n\n{_transcript(messages, lead)}\n\n"
-        f"{tone} No guilt, no pressure. Somewhere natural, give them an easy way to say no "
-        "(for example: \"If now isn't the right time, just let me know.\"). Under 70 words."
+        f"{tone}\n"
+        "Rules (Max, Nov 25): start \"Hey <first name>,\" when the contact's name is known, otherwise "
+        "\"Hey there,\". Never assume or hint at a problem they have (no \"could bring more of them back\", "
+        "no \"turn inquiries into booked work\"), never criticise their website or systems, and use only "
+        "facts from the brief and the thread. Mention Launch Control at most once. No compliments piled on, "
+        "no buzzwords, no em dashes. End with a natural, low-pressure invitation to talk, in your own words: "
+        f"never a stock closing line such as \"{EASY_OUT}\". No guilt, no pressure. Under 70 words."
     )
     if repeats:
         quoted = "\n".join(f"- {r}" for r in repeats[:5])
@@ -462,7 +473,9 @@ def queue_follow_ups(store: Store, writer: Writer, settings: Settings, today: da
         "order": "follow_up_on.asc", "limit": "200",
     }).json()
     pending = pending_draft_leads(store)
-    trained = training.load_cached(store) if leads else None
+    # A short queue a person clears, never a pile: only top it up to MAX_PENDING_FOLLOW_UPS.
+    limit = min(limit, MAX_PENDING_FOLLOW_UPS - len(pending_draft_leads(store, "follow_up")))
+    trained = training.load_cached(store) if leads and limit > 0 else None
     made = 0
     for lead in by_temperature(leads):
         if made >= limit:
