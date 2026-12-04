@@ -36,8 +36,8 @@ const MAX_PAGE_SATURATION = 0.6;
 const MIN_ACCENT_LIGHTNESS = 0.5;
 const MAX_ACCENT_LIGHTNESS = 0.82;
 
-/** Lightness of each surface relative to the page, from the designed four-step ladder. */
-const SURFACE_STEPS = { sidebar: -0.02, primary: 0, card: 0.033, secondary: 0.065 } as const;
+/** Lightness of each surface relative to the page, from the designed ladder (raised is menus and popovers). */
+const SURFACE_STEPS = { sidebar: -0.02, primary: 0, card: 0.033, secondary: 0.065, raised: 0.094 } as const;
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const INK_DARK = "#0a0b0c";
@@ -113,11 +113,11 @@ const inkOn = (colour: string) => (contrast(colour, INK_DARK) >= contrast(colour
 export function normalizeTheme(theme: Theme): Theme {
   const picked = toHsl(theme.background);
   let page: Hsl = { h: picked.h, s: clamp(picked.s, 0, MAX_PAGE_SATURATION), l: clamp(picked.l, MIN_PAGE_LIGHTNESS, MAX_PAGE_LIGHTNESS) };
-  // Darken until the faintest ink reads on the lightest surface (inputs and wells).
-  while (page.l > MIN_PAGE_LIGHTNESS && contrast(TEXT_DIM, surfaceOf(page, SURFACE_STEPS.secondary)) < MIN_TEXT_CONTRAST) {
+  // Darken until the faintest ink reads on the lightest surface (menus and popovers).
+  while (page.l > MIN_PAGE_LIGHTNESS && contrast(TEXT_DIM, surfaceOf(page, SURFACE_STEPS.raised)) < MIN_TEXT_CONTRAST) {
     page = { ...page, l: Math.max(MIN_PAGE_LIGHTNESS, page.l - STEP) };
   }
-  const lightest = surfaceOf(page, SURFACE_STEPS.secondary);
+  const lightest = surfaceOf(page, SURFACE_STEPS.raised);
 
   const pick = toHsl(theme.accent);
   let accent: Hsl = { h: pick.h, s: pick.s, l: clamp(pick.l, MIN_ACCENT_LIGHTNESS, MAX_ACCENT_LIGHTNESS) };
@@ -146,6 +146,7 @@ export function themeVars(theme: Theme): Record<string, string> {
     "--color-bg-primary": surface(SURFACE_STEPS.primary),
     "--color-bg-card": surface(SURFACE_STEPS.card),
     "--color-bg-secondary": surface(SURFACE_STEPS.secondary),
+    "--color-bg-raised": surface(SURFACE_STEPS.raised),
     "--color-accent": t.accent,
     "--color-on-accent": inkOn(t.accent),
     "--color-accent-border": `rgba(${r}, ${g}, ${b}, 0.35)`,

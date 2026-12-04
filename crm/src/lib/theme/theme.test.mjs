@@ -9,7 +9,7 @@ const TEXT_MUTED = "#c3c9cf";
 const TEXT_DIM = "#9aa2ab";
 const AA = 4.5;
 
-const everySurface = (vars) => ["--color-bg-sidebar", "--color-bg-primary", "--color-bg-card", "--color-bg-secondary"].map((k) => vars[k]);
+const everySurface = (vars) => ["--color-bg-sidebar", "--color-bg-primary", "--color-bg-card", "--color-bg-secondary", "--color-bg-raised"].map((k) => vars[k]);
 
 test("the default theme reproduces the designed page and highlight", () => {
   const vars = themeVars(DEFAULT_THEME);
@@ -18,7 +18,7 @@ test("the default theme reproduces the designed page and highlight", () => {
   assert.equal(vars["--color-on-accent"], "#0a0b0c");
 });
 
-test("every preset keeps all three ink colours at AA on all four surfaces", () => {
+test("every preset keeps all three ink colours at AA on all five surfaces", () => {
   for (const bg of BACKGROUND_PRESETS) {
     for (const surface of everySurface(themeVars({ background: bg.value, accent: DEFAULT_THEME.accent }))) {
       for (const ink of [TEXT, TEXT_MUTED, TEXT_DIM]) {

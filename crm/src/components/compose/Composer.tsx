@@ -483,8 +483,8 @@ export default function Composer({ leads, suppressed, accounts, templates: initi
       </div>
 
       {confirming && (
-        <div className="fixed inset-0 z-[200] grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
-          <div className="card w-full max-w-md p-6 shadow-[0_24px_80px_rgba(0,0,0,0.6)] sm:p-7">
+        <div className="fixed inset-0 z-[200] grid place-items-center bg-[var(--color-scrim)] p-4" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+          <div className="overlay w-full max-w-md p-6 sm:p-7">
             <h2 id="confirm-title" className="text-[22px] font-semibold tracking-[-0.02em] text-[var(--color-text)]">
               Send to {people}
               {from ? ` from ${from}` : ""}?

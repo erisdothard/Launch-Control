@@ -240,7 +240,7 @@ function AccountRow({ account, phone: savedPhone, appOnly, appMailbox }: { accou
           <p className={labelClass}>What they see</p>
           {/* Phones scroll the email sideways instead of shrinking the signature to unreadable. */}
           <div className="-mx-1 overflow-x-auto px-1 pb-1">
-          <div className="min-w-[440px] overflow-hidden rounded-[var(--radius-md)] bg-white text-[#1f2328] shadow-[0_12px_40px_-16px_rgba(0,0,0,0.8)]">
+          <div className="min-w-[440px] overflow-hidden rounded-[var(--radius-md)] bg-white text-[#1f2328] shadow-[var(--shadow-2)]">
             <div className="flex items-center gap-3 border-b border-[#e6e8eb] px-4 py-3">
               <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#e9ecef] text-[12px] font-semibold text-[#4a5159]">
                 {initials(fromName, account.address)}

@@ -43,7 +43,7 @@ function Row({ item, index, count, order, onChange, large }: { item: ReorderItem
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={`relative flex items-center gap-1.5 rounded-[var(--radius-sm)] bg-[var(--color-bg-card)] py-1 pr-1 pl-1 ${large ? "min-h-[56px]" : "min-h-[46px]"} ${
-        isDragging ? "z-10 shadow-[inset_0_0_0_1px_var(--color-steel),0_10px_30px_rgba(0,0,0,0.5)]" : "shadow-[inset_0_0_0_1px_var(--color-border)]"
+        isDragging ? "z-10 shadow-[inset_0_0_0_1px_var(--color-steel),var(--shadow-2)]" : "shadow-[inset_0_0_0_1px_var(--color-border)]"
       }`}
     >
       <button

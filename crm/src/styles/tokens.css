@@ -18,7 +18,11 @@
   --color-bg-primary: #0a0c0e; /* page */
   --color-bg-card: #111418; /* cards, the hero, panels */
   --color-bg-secondary: #181c21; /* inputs, wells inside cards (drafted reply box), hover */
+  --color-bg-raised: #1e242a; /* fifth step: menus, popovers and anything that floats over a card */
   --color-bg-hover: rgba(255, 255, 255, 0.04);
+  --color-bg-hover-strong: rgba(255, 255, 255, 0.07); /* icon buttons, menu items, neutral chips */
+  --color-bg-selected: color-mix(in srgb, var(--color-accent) 6%, transparent); /* the row you are on */
+  --color-scrim: rgba(0, 0, 0, 0.45); /* behind a slide-over or dialog */
 
   /* Ink */
   --color-text: #f1f3f5;
@@ -44,11 +48,54 @@
   --color-warm: #ffb36b; /* due today */
   --color-success: #8fdc9a;
   --color-danger: #e3261d;
+  /* The same meanings as a tint behind a chip or a badge, and as a hairline round one. They are
+     mixed from the colours above, so a theme or a scheme only has to move the solid colour. */
+  --color-hot-soft: color-mix(in srgb, var(--color-hot) 12%, transparent);
+  --color-warm-soft: color-mix(in srgb, var(--color-warm) 12%, transparent);
+  --color-warm-line: color-mix(in srgb, var(--color-warm) 30%, transparent);
+  --color-success-soft: color-mix(in srgb, var(--color-success) 12%, transparent);
+  --color-accent-soft: color-mix(in srgb, var(--color-accent) 14%, transparent);
 
-  /* Shape */
-  --radius-sm: 7px; /* buttons, inputs, nav items */
-  --radius-md: 10px; /* wells */
-  --radius-lg: 12px; /* cards */
+  /* Shape (2026-12-03: one notch rounder all round) */
+  --radius-sm: 8px; /* nav items, chips, small controls */
+  --radius-md: 12px; /* buttons, inputs, wells */
+  --radius-lg: 16px; /* cards and panels */
+  --radius-xl: 20px; /* dialogs, slide-overs, the largest surfaces */
+  --radius-pill: 999px;
+
+  /* Depth. Light comes from above: a raised thing has a lit top edge and a shaded bottom edge, then
+     a tight contact shadow and a soft ambient one. No blur behind anything (no backdrop-filter). */
+  --edge-highlight: rgba(255, 255, 255, 0.08);
+  --edge-highlight-strong: rgba(255, 255, 255, 0.34); /* on the accent, which is already bright */
+  --edge-shade: rgba(0, 0, 0, 0.36);
+  --shadow-card: 0 -1px 0 var(--edge-highlight), 0 1px 0 var(--edge-shade); /* cards: an edge, not a lift */
+  --shadow-1: inset 0 1px 0 var(--edge-highlight), 0 1px 1px rgba(0, 0, 0, 0.3), 0 4px 10px -4px rgba(0, 0, 0, 0.5); /* buttons, chips */
+  --shadow-2: inset 0 1px 0 var(--edge-highlight), 0 2px 4px rgba(0, 0, 0, 0.34), 0 16px 36px -12px rgba(0, 0, 0, 0.66); /* menus, popovers, a lifted card */
+  --shadow-3: inset 0 1px 0 var(--edge-highlight), 0 4px 10px rgba(0, 0, 0, 0.38), 0 36px 80px -18px rgba(0, 0, 0, 0.74); /* dialogs, slide-overs */
+  --shadow-well: inset 0 1px 2px var(--edge-shade), 0 1px 0 var(--edge-highlight); /* pressed in: inputs, wells */
+  --shadow-pressed: inset 0 2px 4px rgba(0, 0, 0, 0.42); /* a button while it is held down */
+  --shadow-accent: inset 0 1px 0 var(--edge-highlight-strong), inset 0 -1px 0 rgba(0, 0, 0, 0.2), 0 1px 2px rgba(0, 0, 0, 0.45), 0 8px 18px -8px rgba(0, 0, 0, 0.7);
+  --surface-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.04) 48%, rgba(0, 0, 0, 0.07) 100%); /* over the accent */
+  --surface-sheen-quiet: linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.015) 100%); /* over a dark surface */
+  --hover-veil: rgba(255, 255, 255, 0.2); /* fades in over the accent on hover */
+  --focus-halo: rgba(198, 204, 211, 0.16); /* soft ring round a focused input */
+  --press-scale: 0.98;
+  --press-shift: 1px;
+
+  /* Panels you can drag wider or narrower */
+  --resizer-size: 16px; /* the grab area; the visible line is 2px */
+  --color-resizer: rgba(255, 255, 255, 0.16);
+  --color-resizer-active: var(--color-accent);
+  --panel-min: 280px;
+
+  /* Loading placeholders */
+  --skeleton-base: rgba(255, 255, 255, 0.055);
+  --skeleton-shine: rgba(255, 255, 255, 0.075);
+
+  /* People */
+  --avatar-sm: 28px;
+  --avatar-md: 36px;
+  --avatar-lg: 48px;
 
   /* Typography scale */
   --text-heading: clamp(1.75rem, 1.2rem + 2vw, 2.75rem);
@@ -60,4 +107,5 @@
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --duration-fast: 120ms;
   --duration-normal: 220ms;
+  --duration-shimmer: 1600ms; /* one pass of the loading sheen */
 }

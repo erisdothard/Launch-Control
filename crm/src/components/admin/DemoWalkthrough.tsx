@@ -173,7 +173,7 @@ export function DemoCard({ step }: { step: number }) {
       {/* The pill: one line, docked above the bottom tab bar (68px) on phones, out of the way of the page. */}
       <aside
         aria-label="Demo walkthrough"
-        className={`card fixed right-4 bottom-20 left-4 z-40 items-center gap-2 py-2 pr-2 pl-1 shadow-[0_12px_32px_rgba(0,0,0,0.55)] sm:left-auto sm:max-w-[min(36rem,calc(100vw-2rem))] shell:right-6 shell:bottom-6 ${showPill}`}
+        className={`card fixed right-4 bottom-20 left-4 z-40 items-center gap-2 py-2 pr-2 pl-1 shadow-[var(--shadow-2)] sm:left-auto sm:max-w-[min(36rem,calc(100vw-2rem))] shell:right-6 shell:bottom-6 ${showPill}`}
       >
         <button
           ref={pillToggle}
@@ -204,7 +204,7 @@ export function DemoCard({ step }: { step: number }) {
       <aside
         aria-label="Demo walkthrough"
         onKeyDown={(e) => { if (e.key === "Escape") collapse(); }}
-        className={`card fixed right-4 bottom-20 left-4 z-40 max-h-[calc(100dvh-6rem)] overflow-y-auto p-5 shadow-[0_18px_48px_rgba(0,0,0,0.55)] sm:left-auto sm:w-[420px] shell:right-8 shell:bottom-8 shell:max-h-[calc(100dvh-4rem)] ${showCard}`}
+        className={`card fixed right-4 bottom-20 left-4 z-40 max-h-[calc(100dvh-6rem)] overflow-y-auto p-5 shadow-[var(--shadow-3)] sm:left-auto sm:w-[420px] shell:right-8 shell:bottom-8 shell:max-h-[calc(100dvh-4rem)] ${showCard}`}
       >
         <div className="flex items-start justify-between gap-3">
           <p className="font-mono text-[13px] text-[var(--color-text-dim)]">{where}</p>
