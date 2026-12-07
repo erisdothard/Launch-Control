@@ -1,6 +1,7 @@
 {
   "permissions": {
     "allow": [
+      "Bash",
       "mcp__Supabase__execute_sql",
       "mcp__Supabase__apply_migration",
       "mcp__Supabase__list_tables",
@@ -10,6 +11,8 @@
       "mcp__Gmail__search_threads",
       "mcp__Gmail__get_thread",
       "mcp__Google_Drive__read_file_content",
+      "mcp__Microsoft_365__outlook_email_search",
+      "mcp__Microsoft_365__get_me",
       "WebSearch",
       "WebFetch"
     ]
