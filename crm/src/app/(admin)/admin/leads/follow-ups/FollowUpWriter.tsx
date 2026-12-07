@@ -130,10 +130,29 @@ export default function FollowUpWriter({ rows, today, backHref }: { rows: Follow
     };
   }, [save]);
 
+  // Two leads can share one address (a duplicate record). Send all sends that address once: the
+  // first written one goes, the others are held and say so, so nobody gets two emails at once.
+  const addr = (r: FollowUpRow) => r.email.trim().toLowerCase();
+  const namesByAddress = new Map<string, string[]>();
+  for (const r of rows) if (r.email) namesByAddress.set(addr(r), [...(namesByAddress.get(addr(r)) ?? []), r.name]);
+  const seen = new Set<string>();
   const ready = rows.filter((r) => {
     const s = state[r.leadId];
-    return s && r.email && written(s) && s.status !== "sent" && s.status !== "gone";
+    if (!s || !r.email || !written(s) || s.status === "sent" || s.status === "gone") return false;
+    if (seen.has(addr(r))) return false;
+    seen.add(addr(r));
+    return true;
   });
+  const readyIds = new Set(ready.map((r) => r.leadId));
+  function sharedNote(r: FollowUpRow): string {
+    const others = (namesByAddress.get(addr(r)) ?? []).filter((n) => n !== r.name);
+    if (!r.email || others.length === 0) return "";
+    const s = state[r.leadId];
+    const held = s && written(s) && s.status !== "sent" && !readyIds.has(r.leadId);
+    return held
+      ? `Same address as ${others.join(", ")}, which gets the email. This one won't be sent.`
+      : `Same address as ${others.join(", ")}. Only one email goes to ${r.email}.`;
+  }
 
   async function sendAll() {
     setConfirming(false);
@@ -216,6 +235,7 @@ export default function FollowUpWriter({ rows, today, backHref }: { rows: Follow
                       {due && ` · ${due.label === "Due today" || due.label === "Overdue" ? due.label : `Due ${due.label}`}`}
                     </div>
                     {r.nextAction && <div className="mt-1 text-[14px] text-[var(--color-text-muted)]">{r.nextAction}</div>}
+                    {sharedNote(r) && <div className="mt-1 text-[14px] font-medium text-[var(--color-warm)]">{sharedNote(r)}</div>}
                   </div>
                   <SaveNote status={s.status} message={s.message} savedAt={s.savedAt} hasEmail={!!r.email} />
                 </div>
