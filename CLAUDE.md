@@ -7,24 +7,24 @@ lead gen worker (`tools/leadgen/`).
 ## The business (read before any sales, outreach or copy work)
 
 Sources: Max's "Company Branding" email (2026-10-02), `web/src/content/site.ts`, `docs/agents/WHY.md`,
-the Hyper Racer invoice threads in Eris's Gmail.
+the Hyper Racer threads in Eris's Gmail. This repo is public: no client contacts, rates, invoices or lead data here.
 
 - **What it is.** A business development firm that builds the commercial engine behind a company (CRM,
   website, lead gen, outreach) and then runs it with them. Not a marketing agency. Formula: find the
   market, find the people, build the system, contact them, track them, follow up, create opportunities.
 - **Who.** Eris Dothard (technical: site, CRM, systems) and Maxwell Hartmann (business development, owns
-  the client). Eris bills client build work through Syntra (syntraai.tech), e.g. invoice HR-USA-005.
-- **The proof: Hyper Racer USA** (contact Lou Werner, lou@x1racer.com), the only paying client and the
+  the client). Eris bills client build work through Syntra (syntraai.tech).
+- **The proof: Hyper Racer USA**, the only paying client and the
   prototype. A race car maker (the X1) entering the US. We built its US site, CRM and event/inquiry forms,
-  then extra scope such as the D1 deposit flow at $140/hr with a cap (Max, "Payment Structure", 2026-08-26).
+  then extra scoped work such as the D1 deposit flow. Rates and invoices live in Eris's Gmail, never in this public repo.
   Max also runs its US sales and dealer/partner development. Launch Control is that model made repeatable.
 - **Ideal client (Max's words).** A legitimate product, money to grow, no real business development team,
   doesn't know who to contact, leads scattered, weak follow-up, weak website. Motorsport/automotive first.
   Best fit: brands and makers selling a high-ticket product that need dealers, partners or buyers
-  (Hyper Racer; warm Explee leads Radical Arizona and Raft Tiger, $100k+ camper vans). Small single-site
+  (Hyper Racer, and both warm Explee conversations fit this profile). Small single-site
   operators (sim racing, karting, HPDE) rarely fit the engagement size.
 - **Pricing.** Consulting, scoped per client. Never lead with a price in outreach. Internal ranges from
-  Max's Oct 2 email: launch package $10-15k one-time, retainer $5-10k/month, full growth partner $10-15k+.
+  Max's Oct 2 "Company Branding" email (Eris's Gmail). Keep prices out of this public repo.
 - **Sales status (Dec 7, 2026).** CRM cold email: 238 leads, 3 human replies, 0 deals, most of it to small
   operators. Only 7 manufacturer/parts leads ever emailed. The live conversations came via Explee.
   Current plan and evidence: `docs/plans/2026-12-sales-loop-handoff.md`.
