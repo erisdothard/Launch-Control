@@ -49,6 +49,8 @@ export async function POST(request: NextRequest) {
     .select("id, lead_id, to_address, subject, body_text, leads(awaiting, do_not_contact, status)")
     .eq("status", "pending")
     .eq("kind", "follow_up")
+    // A person wrote it on the Leads page: it waits for their "Send all", never goes out on its own.
+    .is("written_by", null)
     // Someone edited it recently (edits save as they type): leave it until they've finished.
     .lt("updated_at", new Date(Date.now() - EDIT_QUIET_MS).toISOString())
     .order("created_at", { ascending: true })

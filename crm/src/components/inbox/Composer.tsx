@@ -333,10 +333,9 @@ export default function Composer({
         send();
       }}
       onKeyDown={(e) => {
-        if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-          e.preventDefault();
-          send();
-        }
+        // Enter never sends (Max, Dec 6): in the body it starts a new line; in To, Cc or Subject
+        // it would submit the form, so it does nothing there. Only the Send button sends.
+        if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") e.preventDefault();
       }}
     >
       <div className="space-y-2.5 px-5 pt-5 sm:px-6">
@@ -503,7 +502,6 @@ export default function Composer({
             e.target.value = "";
           }}
         />
-        {!draftId && <span className="ml-auto hidden font-mono text-[14px] text-[var(--color-text-muted)] sm:inline">⌘↵ to send</span>}
       </div>
       {toast}
     </form>

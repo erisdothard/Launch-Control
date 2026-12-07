@@ -506,6 +506,7 @@ export type Database = {
           subject: string
           to_address: string
           updated_at: string
+          written_by: string | null
         }
         Insert: {
           body_text: string
@@ -522,6 +523,7 @@ export type Database = {
           subject: string
           to_address: string
           updated_at?: string
+          written_by?: string | null
         }
         Update: {
           body_text?: string
@@ -538,6 +540,7 @@ export type Database = {
           subject?: string
           to_address?: string
           updated_at?: string
+          written_by?: string | null
         }
         Relationships: [
           {

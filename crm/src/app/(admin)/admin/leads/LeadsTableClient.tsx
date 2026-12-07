@@ -119,6 +119,16 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
     });
   }
 
+  // The follow-up writer opens on the same filters as this list.
+  function followUpParams(): string {
+    const sp = new URLSearchParams();
+    for (const key of ["search", "has", "due", "temp"]) {
+      const value = searchParams.get(key);
+      if (value) sp.set(key, value);
+    }
+    return sp.toString();
+  }
+
   // Short lists ride in the URL; long ones in sessionStorage so the address never gets too long.
   function emailSelected() {
     const ids = [...selected];
@@ -210,8 +220,14 @@ export default function LeadsTableClient({ leads, view, counts, searchQuery, tod
         </div>
       </div>
 
-      <div className="mb-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <DueFilterChips active={due} counts={dueCounts} />
+        {/* Max, Dec 6: write each follow-up in turn, saved as you go, then send them together. */}
+        {view === "follow-up" && leads.length > 0 && (
+          <Link href={`/admin/leads/follow-ups?${followUpParams()}`} className="btn btn-primary btn-sm">
+            Write follow-ups ({leads.length})
+          </Link>
+        )}
       </div>
 
       {/* Columns follow the card's own width, not the screen's: beside the sidebar on a narrow

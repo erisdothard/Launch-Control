@@ -195,7 +195,7 @@ export default function TodayBoard({ title, items, stats, demo, accounts, approv
     [byKey, router, remove, schedule, restore, openRow]
   );
 
-  // Keyboard: Esc closes, ⌘/Ctrl+Enter sends, ←/→ (or j/k) step through the panel.
+  // Keyboard: Esc closes (Enter never sends; only the Send button does), ←/→ (or j/k) step through the panel.
   const keys = useRef({ panel, current, editing, send, step, closePanel });
   useEffect(() => {
     keys.current = { panel, current, editing, send, step, closePanel };
@@ -209,11 +209,6 @@ export default function TodayBoard({ title, items, stats, demo, accounts, approv
       if (e.key === "Escape" && !inMenu) {
         e.preventDefault();
         k.closePanel();
-        return;
-      }
-      if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
-        e.preventDefault();
-        if (!e.repeat && k.current) k.send(k.current.key);
         return;
       }
       if (k.editing || inMenu || el?.tagName === "INPUT" || el?.tagName === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;

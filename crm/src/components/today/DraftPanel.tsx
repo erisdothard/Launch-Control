@@ -319,10 +319,7 @@ export default function DraftPanel(p: DraftPanelProps) {
             <span className={styles.spacer} />
             {sendable ? (
               <>
-                <span className={styles.kbd} aria-hidden="true">
-                  ⌘↵
-                </span>
-                <button type="button" className={`${styles.btn} ${styles.primary}`} aria-keyshortcuts="Meta+Enter" onClick={p.onSend} disabled={p.busy}>
+                <button type="button" className={`${styles.btn} ${styles.primary}`} onClick={p.onSend} disabled={p.busy}>
                   Send
                 </button>
               </>
