@@ -15,6 +15,18 @@
       "mcp__Microsoft_365__get_me",
       "WebSearch",
       "WebFetch"
+      "Edit",
+"Write",
+"Agent",
+"Workflow",
+"Skill",
+"ToolSearch",
+"TaskCreate",
+"TaskUpdate",
+"mcp__Supabase__get_publishable_keys",
+"mcp__Supabase__get_project_url",
+"mcp__claude-code-remote__list_repos",
+"mcp__Microsoft_365__read_resource"
     ]
   }
 }
