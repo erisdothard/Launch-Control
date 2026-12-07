@@ -117,13 +117,18 @@ COMPANY = (
     "it with Max's direct business development."
 )
 
-# Best buyers first: businesses that sell bookings to drivers. Max marked parts sellers and street
-# tuning shops "not a fit" (13 of 13 lost on the 2026-10-17 and 11-08 runs); race prep shops were half
-# the first sends and the scorer rates them partial motorsport. Labels as in config.yaml segments.
+# Best buyers first: brands and makers like Hyper Racer that sell a high-ticket product and need US
+# dealers, partners or buyers (Max's Oct 2 "Company Branding" email; training ICP updated Dec 7).
+# Booking businesses come second: 238 cold emails to them got 3 human replies, all declining (CRM,
+# Dec 7). Max marked parts sellers and street tuning shops "not a fit" (13 of 13 lost on the
+# 2026-10-17 and 11-08 runs), so parts stays last. Labels as in config.yaml segments plus the
+# icp-research segments.
 SEGMENT_TIER = {
-    "Arrive & drive": 0, "Endurance team": 0, "Racing school": 0, "Driver development": 0,
-    "HPDE / track day": 0, "Driving experience": 0, "Rental fleet": 0,
-    "Motorsport club": 1, "Karting": 1, "Sim racing": 1, "Race car manufacturer": 1,
+    "Race car manufacturer": 0, "Specialty vehicle builder": 0, "Dealer / importer": 0,
+    "EV / powersports": 0,
+    "Arrive & drive": 1, "Endurance team": 1, "Racing school": 1, "Driver development": 1,
+    "Driving experience": 1, "Rental fleet": 1, "Motorsport club": 1,
+    "HPDE / track day": 2, "Karting": 2, "Sim racing": 2,
     "Other": 2, "Trackside services": 2, "Transport & logistics": 2,
     "Race prep shop": 3, "Parts manufacturer": 3,
 }
