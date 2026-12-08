@@ -108,8 +108,8 @@ UNTRUSTED_CLOSE = "</untrusted_data>"
 COMPANY = (
     "Launch Control helps motorsport businesses bring in customers. It designs and builds or redesigns "
     "websites, landing pages and inquiry forms; implements and customizes a CRM made for motorsport "
-    "businesses (every inquiry, driver, booking, deposit and payment in one place, with follow-ups "
-    "handled by the system) and connects it to the website; and runs automated lead generation and "
+    "businesses (every inquiry and conversation in one place, with follow-up emails drafted for "
+    "the team) and connects it to the website; and runs automated lead generation and "
     "prospect research, personalized outreach and follow-up, customer acquisition and pipeline "
     "management, partnership and dealer development, and custom integrations and automation. Max also "
     "does hands-on business development himself; he has done US market development for Hyper Racer. "
@@ -139,9 +139,9 @@ def fit_order(lead: dict[str, Any]) -> tuple[int, float]:
 FALLBACK_SUBJECT = "An idea for {{company|your team}}"
 FALLBACK_BODY = (
     "Hi {{first_name|there}},\n\n"
-    "We build a CRM for motorsport businesses: every inquiry, driver, booking and deposit in one "
-    "place, with follow-ups that send themselves.\n\n"
-    f"If that's worth a conversation, you can pick a slot here: {BOOKING_URL}"
+    "We build a CRM for motorsport businesses: every inquiry in one place, with "
+    "follow-ups drafted for you.\n\n"
+    f"If that's worth a conversation, reply here or send a note through the form: {BOOKING_URL}"
 )
 
 # --- the copy rules, as code ---------------------------------------------------------------------
@@ -173,6 +173,14 @@ PRESUMES = re.compile(
     r"los(e|ing)\s+(leads|bookings|drivers|seats|track of)|pain\s*points?|headaches?|struggl\w*|"
     r"chasing\s+(down\s+)?(drivers|deposits|payments)|leaving\s+money|missed\s+(leads|bookings|inquiries)|"
     r"spreadsheets?\s+(and|or)\s+(email|texts)|you('re|\s+are)\s+(probably|likely)|I\s+bet\s+you)",
+    re.I,
+)
+
+# Claims that are not true (harness run 2026-12-08b): Hyper Racer has its own CRM, and the CRM takes
+# no payments or deposits and sends nothing on its own. Rejected even if the model ignores rule 4.
+FALSE_CLAIMS = re.compile(
+    r"(same\s+(crm|system|platform|software)\s+(that\s+)?hyper\s*racer|hyper\s*racer\s+(runs|uses|is\s+on|relies)\b[^.\n]{0,40}\b(crm|system|platform|software)|"
+    r"(deposits?|payments?)\s+(and\s+\w+\s+)?in\s+one\s+place|follow-?ups?\s+(that\s+)?send\s+themselves)",
     re.I,
 )
 
@@ -231,6 +239,10 @@ def copy_problems(subject: str, body: str, business_name: str = "", fact_index: 
         problems.append(f"body is {word_count(body)} words; write at least {MIN_WORDS}, a real email, not a snippet")
     if not body.lstrip().lower().startswith("hi "):
         problems.append('the body must start with a greeting line: "Hi <first name>," or "Hi there,"')
+    false_claims = sorted({m.group(0).lower() for m in FALSE_CLAIMS.finditer(text)})
+    if false_claims:
+        problems.append(f"makes a claim that is not true ({', '.join(false_claims)}); Hyper Racer has its own CRM, "
+                        "and ours takes no payments or deposits and sends nothing by itself. Remove it")
     presumes = sorted({m.group(0).lower() for m in PRESUMES.finditer(text)})
     if presumes:
         problems.append(f"presumes a problem in their business ({', '.join(presumes)}); talk about what they do, "
@@ -320,8 +332,10 @@ _SYSTEM_RULES = (
     "email to book, a long form, no online booking): a website refresh connected to the CRM, plus "
     "outbound lead generation. A strong website already: lead generation, outreach and pipeline "
     "management, mentioning web work only lightly. Offer Max's own business development where growth, "
-    "partners, dealers or new markets fit. Never list every service. He may say Hyper Racer runs on "
-    "the same CRM and that he did Hyper Racer's US market development, never naming any other client. "
+    "partners, dealers or new markets fit. Never list every service. Never say Hyper Racer runs on "
+    "the same CRM. He may say Launch Control built the website, inquiry forms and CRM for Hyper Racer's "
+    "US launch and that he did Hyper Racer's US market development, claiming no results and never "
+    "naming any other client. "
     "Say what it does, not what it fixes.\n"
     "5. Close with a curious, low-pressure ask: Max would like to hear how they bring in and handle "
     "customers today and whether something like this would be useful to them, with this booking link "

@@ -94,7 +94,7 @@ Write your full findings, with every source, to ${RUN}/${a.key}.md. Mark a claim
 
 const review = (f, round) => agent(`You review the "${f.key}" investigator's work, round ${round}. ${RULES}
 ${AIM}
-Do not trust it. Re-check at least 5 of its most load-bearing "checked" claims yourself against the primary source, and check that its crew_changes would actually aim the crew at the buyer without breaking anything. Score 1 to 10. If anything is wrong or unbacked, put the exact problem in rework; otherwise leave rework empty.
+Do not trust it. Re-check at least 5 of its most load-bearing "checked" claims yourself against the primary source, and check that its crew_changes would actually aim the crew at the buyer without breaking anything. Score 1 to 10. Also send it back (in rework) if the report is over 700 words, or if it reports on, chases or lists any single existing lead, thread or deal instead of totals. If anything is wrong or unbacked, put the exact problem in rework; otherwise leave rework empty.
 FINDING:\n${JSON.stringify(f, null, 1)}`,
   { label: `review: ${f.key} r${round}`, phase: 'Investigate', model: 'opus', schema: REVIEW })
 
@@ -124,7 +124,7 @@ phase('Decide')
 const final = await agent(`You lead this team. ${RULES}
 ${AIM}
 Write two files.
-1. ${RUN}/report.md, in plain words for an owner who will not read long text: one line on where things stand; whether the product and buyer still hold (advisor: ${JSON.stringify(product)}); what the results since the last run show; the top things to do next, each tied to evidence; the few things only Eris or Max must decide; a "Proof" section listing every investigator file, each reviewer's score and every claim the reviewers re-checked with the result. Leave out anything a reviewer marked wrong unless it was corrected.
+1. ${RUN}/report.md, in plain words for an owner who will not read long text: one line on where things stand; whether the product and buyer still hold (advisor: ${JSON.stringify(product)}); what the results since the last run show; the top things to do next, each tied to evidence; the few things only Eris or Max must decide (never a single existing lead, thread or deal: those are out of scope); a "Proof" section listing every investigator file, each reviewer's score and every claim the reviewers re-checked with the result. Leave out anything a reviewer marked wrong unless it was corrected.
 2. ${RUN}/crew-update.md: every crew change the investigators proposed that their reviewer did not reject, merged and de-duplicated, grouped by file, each with the exact change and why. This is a proposal for Eris to approve; nothing is applied.
 FINDINGS AND REVIEWS:\n${JSON.stringify(done, null, 1)}`,
   { label: 'lead: decide', model: 'fable', schema: FINAL })

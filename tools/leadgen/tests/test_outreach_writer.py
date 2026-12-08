@@ -17,8 +17,8 @@ GOOD_BODY = (
     "Hi Mike,\n\nI saw that Apex runs arrive-and-drive seats in Spec Miata and coaching at Road Atlanta, "
     "and that mix of seat time and coaching stood out to me. It is the kind of program I like seeing "
     "in club racing.\n\nI work with motorsport businesses on a CRM built around their own events, "
-    "cars and drivers: every inquiry, booking and deposit in one place. It is the same system Hyper "
-    "Racer runs on, set up for each business.\n\nI'd love to hop on a call, hear how you run your "
+    "cars and drivers: every inquiry and conversation in one place, set up for "
+    "each business, so nothing a customer sends gets lost.\n\nI'd love to hop on a call, hear how you run your "
     f"bookings, and see whether something like this would be useful for Apex: {ow.BOOKING_URL}"
 )
 
@@ -683,7 +683,7 @@ def test_a_snippet_is_too_short() -> None:
 
 
 def test_presuming_a_problem_is_rejected() -> None:
-    body = GOOD_BODY.replace("every inquiry, booking and deposit in one place", "so no interested driver goes cold")
+    body = GOOD_BODY.replace("every inquiry and conversation in one place", "so no interested driver goes cold")
     assert any("presumes a problem" in p for p in ow.copy_problems("Booking at Apex", body, "Apex"))
 
 
@@ -1016,3 +1016,11 @@ def test_rewrite_requests_are_still_read_when_the_note_column_is_missing(store: 
         rows = ow.redraft_requests(store)
     assert [r["id"] for r in rows] == ["r1"]
     assert selects == [ow.REDRAFT_SELECT, ow.REDRAFT_SELECT_PLAIN]
+
+
+def test_false_claims_are_rejected():
+    for bad in ("It is the same system Hyper Racer runs on.", "Hyper Racer runs on this CRM too.",
+                "every inquiry, booking and deposit in one place", "follow-ups that send themselves"):
+        body = GOOD_BODY.replace("so nothing a customer sends gets lost.", bad)
+        assert any("not true" in p for p in ow.copy_problems("A note for Apex", body, "Apex")), bad
+    assert not any("not true" in p for p in ow.copy_problems("A note for Apex", GOOD_BODY, "Apex"))

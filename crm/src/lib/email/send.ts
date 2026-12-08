@@ -20,6 +20,8 @@ import { findOptOut, optOutMessage } from "./optOut";
 import { leakedInstruction } from "./contentCheck";
 import { outboundHalt } from "@/lib/agents/halt";
 import { adminOrDemoClient } from "@/lib/demo/client";
+import { capToday, getMailboxLimits } from "@/lib/store/sendSettings";
+import { startOfTeamDay } from "./teamDay";
 
 export { ATTACHMENT_BUCKET, validAttachment, type EmailAttachment };
 
@@ -215,6 +217,29 @@ export async function sendEmail(input: OutboundEmail): Promise<SendResult> {
   }
   if (block) return { ok: false, code: "opted_out", error: optOutMessage(block) };
   const thread = lead && !reply ? await getThread(lead.id, supabase) : [];
+  // Mail to someone who has never written to us (cold email, follow-ups to it) is what a new
+  // domain's reputation rides on, so it counts toward the address's own daily limit whoever sends
+  // it, and carries no signature images. Replies to people who wrote to us are never held back.
+  const theyWrote = Boolean(reply) || thread.some((m) => m.direction === "in");
+  const coldMail = input.cold === true || (Boolean(lead) && !theyWrote);
+  if (coldMail && !isDemoMode()) {
+    const { count, error: countError } = await supabase
+      .from("email_messages")
+      .select("id", { count: "exact", head: true })
+      .eq("account_id", account.id)
+      .eq("direction", "out")
+      .eq("status", "sent")
+      .gte("created_at", startOfTeamDay(new Date()));
+    if (countError) return { ok: false, error: "Couldn't check today's sending limit. Try again in a minute." };
+    const cap = capToday(await getMailboxLimits(supabase), account.id);
+    if ((count ?? 0) >= cap) {
+      return {
+        ok: false,
+        code: "daily_cap",
+        error: `${account.address} has sent ${count} emails today, its limit of ${cap} for a new sending address. Nothing was sent; it can go tomorrow.`,
+      };
+    }
+  }
 
   let outbound: OutboundFile[];
   try {
@@ -239,7 +264,7 @@ export async function sendEmail(input: OutboundEmail): Promise<SendResult> {
   // Mass email keeps the signature's layout but carries no images. Measured in Gmail 2026-11-10/11:
   // the List-Unsubscribe header together with the logo and name images lands in Promotions; the
   // same signature without images, or the images without the header, lands in Primary.
-  const designed = sign && !input.unsubscribeBaseUrl;
+  const designed = sign && !input.unsubscribeBaseUrl && !coldMail;
   const signed = sign ? { text: emailText(body, signature), html: emailHtml(body, signature, designed ? "url" : "none") } : { text: body, html: null };
   const toLine = to.join(", ");
   const headers = input.unsubscribeBaseUrl ? listUnsubscribe(to[0], lead?.id ?? null, input.unsubscribeBaseUrl, account.address) : undefined;
