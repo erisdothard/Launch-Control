@@ -53,6 +53,9 @@ class Enrichment(BaseModel):
     email_kind: str = ""  # personal | role | offsite | freemail | gmaps
     phone: str = ""  # first phone on the site, national format; used when Google has none
     people: tuple[Contact, ...] = ()
+    # The home page render hit a 403 or challenge page: whether it runs a chat tool is unknown, so the
+    # lead goes to the call list rather than being scored as "no chat" (filters.is_blind).
+    render_blocked: bool = False
 
 
 class FactorRating(BaseModel):

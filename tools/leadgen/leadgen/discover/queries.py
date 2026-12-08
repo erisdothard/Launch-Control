@@ -7,7 +7,7 @@ import math
 from dataclasses import dataclass
 from itertools import zip_longest
 
-from leadgen.config import Config
+from leadgen.config import Config, Segment
 from leadgen.overrides import norm
 
 
@@ -24,6 +24,15 @@ class Query:
         return hashlib.sha1(self.text.lower().encode()).hexdigest()[:16]
 
 
+def _segment_places(seg: Segment, state: str, places: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """The segment's own towns in this state ("Town, ST") replace the state's metros; tracks stay."""
+    if not seg.places:
+        return places
+    towns = [p.strip() for p in seg.places if p.strip().upper().endswith(f", {state}")]
+    tracks = [(name, suffix) for name, suffix in places if suffix.startswith("near ")]
+    return tracks + [(town.rsplit(",", 1)[0].strip(), f"in {town}") for town in towns]
+
+
 def _state_queries(cfg: Config, state: str, segment_keys: list[str]) -> list[Query]:
     """All queries for one state, interleaved so any prefix covers many segments and places."""
     places: list[tuple[str, str]] = [(t.name, f"near {t.name}") for t in cfg.tracks if t.state == state]
@@ -32,11 +41,13 @@ def _state_queries(cfg: Config, state: str, segment_keys: list[str]) -> list[Que
     per_segment: list[list[Query]] = []
     for key in segment_keys:
         seg = cfg.segments[key]
+        seg_places = _segment_places(seg, state, places)
         rows = [
             Query(text=f"{kw} {suffix}", segment_key=key, state=state, place=name)
             for kw in seg.keywords
             if norm(kw) not in paused
-            for name, suffix in places
+            for name, suffix in seg_places
+            if seg.near_tracks or suffix.startswith("in ")
         ]
         if rows:
             per_segment.append(rows)

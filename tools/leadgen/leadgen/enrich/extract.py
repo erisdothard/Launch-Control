@@ -61,6 +61,7 @@ PHRASES: dict[str, re.Pattern[str]] = {
         "rentals available": r"\brentals? (are )?(now )?available\b|\bavailable for rent\b",
         "inquire": r"\binquire (for|about|today|now)\b",
         "sold out": r"\bsold out\b",
+        "text us": r"\btext us\b",
     }.items()
 }
 
@@ -241,6 +242,10 @@ def count_forms(html: str) -> int:
     return len(HTMLParser(html).css("form"))
 
 
+def find_sms_links(html: str) -> list[str]:
+    return [a.attributes.get("href") or "" for a in HTMLParser(html).css('a[href^="sms:"], a[href^="SMS:"]')]
+
+
 def build_page_text(pages: list[tuple[str, list[str]]], max_chars: int) -> str:
     """Per-page text with nav/footer lines that repeat across pages removed."""
     seen: set[str] = set()
@@ -292,6 +297,14 @@ def build_enrichment(crawl: CrawlResult, gmaps_emails: tuple[str, ...], today: d
                 people.append(c)
 
     tech = fingerprints.detect([p.html for p in crawl.pages])
+    phrases = find_phrases(all_text)
+    # Chat and texting tools: hosts a rendered page requested when the crawl has them, plus script hosts
+    # in the raw HTML (fingerprints.py says why page text is never matched).
+    hosts = set(crawl.hosts).union(*(fingerprints.script_hosts(p.html) for p in crawl.pages))
+    sms_link = bool(crawl.sms_links) or any(find_sms_links(p.html) for p in crawl.pages)
+    texting = sms_link or "text us" in phrases
+    chat_tech = fingerprints.detect_chat_hosts(hosts, texting)
+    form_count = sum(count_forms(p.html) for p in crawl.pages)
     dates = find_dates(all_text, today)
     one_year_ago = shift_years(today, -1)
     recent = [d for d in dates if d >= one_year_ago]
@@ -303,7 +316,7 @@ def build_enrichment(crawl: CrawlResult, gmaps_emails: tuple[str, ...], today: d
         "booking_tech": tech["booking"],
         "crm_tech": tech["crm"],
         "site_builder": fingerprints.primary_builder(tech),
-        "phrases": find_phrases(all_text),
+        "phrases": phrases,
         "emails": emails[:10],
         "site_phones": phones[:5],
         "socials": find_socials(" ".join(p.html for p in crawl.pages)),
@@ -313,8 +326,13 @@ def build_enrichment(crawl: CrawlResult, gmaps_emails: tuple[str, ...], today: d
         "recent_dates_count": len(recent),
         "ecommerce_tech": tech["ecommerce"],
         "form_tech": tech["forms"],
-        "chat_tech": tech["chat"],
-        "form_count": sum(count_forms(p.html) for p in crawl.pages),
+        "chat_tech": chat_tech,
+        "chat_check": fingerprints.chat_needs_check(hosts, texting),
+        "sms_link": sms_link,
+        "dealer_platform": tech["dealer_platform"],
+        "form_only": bool(form_count) and not (chat_tech or sms_link or tech["booking"]),
+        "render_blocked": crawl.render_blocked,
+        "form_count": form_count,
         "https": home.url.startswith("https://"),
         "viewport_meta": home_tree.css_first('meta[name="viewport"]') is not None,
         "home_bytes": len(home.html.encode("utf-8", errors="ignore")),
@@ -333,4 +351,5 @@ def build_enrichment(crawl: CrawlResult, gmaps_emails: tuple[str, ...], today: d
         email_kind=kind,
         phone=phones[0] if phones else "",
         people=tuple(people[:5]),
+        render_blocked=crawl.render_blocked,
     )

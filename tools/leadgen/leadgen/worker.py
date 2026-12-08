@@ -44,7 +44,16 @@ from leadgen import (
     qualify,
     strategist,
 )
-from leadgen.config import Config, supabase_env
+from leadgen.config import PACKAGE_ROOT, Config, load_config, supabase_env
+
+# A run request can name a search profile (params.profile). "dealers" = independent powersports, RV
+# and boat dealers (config.dealers.yaml); anything else = the motorsport profile the worker started with.
+PROFILES = {"dealers": PACKAGE_ROOT / "config.dealers.yaml"}
+
+
+def config_for(params: dict[str, Any], cfg: Config) -> Config:
+    path = PROFILES.get(str(params.get("profile") or ""))
+    return load_config(path) if path else cfg
 from leadgen.filters import CONTACT_FIELDS
 from leadgen.gmail_sync import start_background_sync
 from leadgen.pipeline import RunCancelled, RunOptions, run
@@ -111,6 +120,10 @@ def process_one(cfg: Config, store: Store) -> bool:
     if job is None:
         return False
     run_id = str(job["id"])
+    try:
+        cfg = config_for(job.get("params") or {}, cfg)
+    except Exception:
+        log.exception("run %s: could not load its search profile; using the default", run_id)
     opts = options_from_params(job.get("params") or {}, cfg)
     log.info("claimed run %s: %s", run_id, opts)
     progress = _progress(store, run_id)

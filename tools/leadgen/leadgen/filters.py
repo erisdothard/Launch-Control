@@ -33,8 +33,9 @@ def pre_crawl_reasons(lead: Lead, cfg: FilterCfg) -> list[str]:
     return reasons
 
 
-def post_crawl_reasons(lead: Lead, cfg: FilterCfg, today: date) -> list[str]:
-    """Staleness / dead-site checks that need the crawl."""
+def post_crawl_reasons(lead: Lead, cfg: FilterCfg, today: date, buyer: str = "motorsport") -> list[str]:
+    """Staleness / dead-site checks that need the crawl. On a dealer run (score.buyer: dealer), a site
+    that already runs a chat or texting tool is out: the offer is the thing they already bought."""
     e = lead.enrichment
     if e is None:
         return []
@@ -49,13 +50,18 @@ def post_crawl_reasons(lead: Lead, cfg: FilterCfg, today: date) -> list[str]:
     live_tech = e.signals.get("ecommerce_tech") or e.signals.get("booking_tech")
     if isinstance(year, int) and year < today.year - cfg.stale_years and not recent and not live_tech:
         reasons.append(f"stale_site:copyright_{year}_no_recent_dates")
+    if buyer == "dealer":
+        chat = e.signals.get("chat_tech") or []
+        if chat or e.signals.get("sms_link"):
+            reasons.append(f"has_chat:{', '.join(chat) or 'sms'}")
     return reasons
 
 
 def is_blind(lead: Lead) -> bool:
-    """No website we could read: scoring it would be guesswork, so it goes to the call list instead."""
+    """No website we could read: scoring it would be guesswork, so it goes to the call list instead.
+    A home page whose render was blocked counts as unread: no chat seen is not the same as no chat."""
     e = lead.enrichment
-    return not lead.domain or e is None or not e.ok or not e.pages
+    return not lead.domain or e is None or not e.ok or not e.pages or e.render_blocked
 
 
 def call_list_reasons(lead: Lead) -> list[str]:

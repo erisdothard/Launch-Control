@@ -1,0 +1,149 @@
+# Launch Control lead-gen config: the dealer profile. Independent powersports, RV and marine dealers
+# (not franchise car dealers). Approved by Eris 2026-12-08; crew update 2026-12-08b, Version A.
+# config.yaml (the motorsport profile) is untouched and stays what the CRM worker runs.
+#
+# Use:  leadgen run --config config.dealers.yaml --dry-run --seed <csv>
+#       leadgen run --config config.dealers.yaml --dry-run --states MO,FL --max-queries 25
+# score.buyer: dealer switches the scorer text and caps (prompt.py, score.py), the qualifier's offer
+# (qualify.py) and the chat screen (filters.py: a dealer already on a chat or texting tool is dropped).
+# Secrets are NOT here: see .env.example.
+
+# The crawler User-Agent carries this so site owners can reach us. This repo is public, so the real
+# monitored inbox comes from LEADGEN_CONTACT_EMAIL (tools/leadgen/.env or the worker env), as for config.yaml.
+contact_email: hello@launchcontrol.example
+bot_url: https://launch-control-flame.vercel.app
+out_dir: out
+
+max_queries: 200
+
+# Keys and labels match the writer's planned tiers (crew update 3.1). near_tracks: false = never
+# "<keyword> near <race track>"; dealer searches are "<keyword> in <town>, <ST>" only.
+segments:
+  dealer_powersports:
+    label: Powersports dealer
+    near_tracks: false
+    keywords: [powersports dealer, motorcycle dealer, ATV dealer, UTV dealer, used motorcycle dealer, motorcycle consignment]
+  dealer_rv:
+    label: RV dealer
+    near_tracks: false
+    keywords: [RV dealer, camper dealer, travel trailer dealer, used rv dealer, rv consignment]
+  dealer_marine:
+    label: Boat dealer
+    near_tracks: false
+    keywords: [boat dealer, marine dealer, pontoon boat dealer, used boat dealer]
+  other:
+    label: Other
+    keywords: []
+
+# A state with no metros makes no searches here (there are no tracks). Towns where boat, RV and
+# powersports stores sit outside racing metros (crew update 2.1, judgment; the dry run corrects them),
+# plus the live config's metros. Weights are even: no evidence yet for favouring a state.
+states:
+  FL: {metros: [Ocala, Fort Myers, Orlando, Tampa, Miami, Jacksonville, Fort Lauderdale]}
+  GA: {metros: [Gainesville, Atlanta, Savannah]}
+  NC: {metros: [Mooresville, Charlotte, Raleigh]}
+  SC: {metros: [Greenville, Columbia, Charleston]}
+  TN: {metros: [Johnson City, Nashville, Knoxville, Chattanooga]}
+  VA: {metros: [Richmond, Virginia Beach]}
+  TX: {metros: [Lubbock, Dallas, Houston, Austin, San Antonio]}
+  AZ: {metros: [Lake Havasu City, Phoenix, Tucson]}
+  CA: {metros: [Los Angeles, San Diego, Sacramento]}
+  MO: {metros: [Osage Beach, Branson, Lake Ozark]}
+  OR: {metros: [Grants Pass]}
+  MI: {metros: [Traverse City, Grand Rapids, Detroit]}
+  OH: {metros: [Columbus, Cleveland]}
+  IN: {metros: [Elkhart, Indianapolis]}
+  IL: {metros: [Chicago]}
+  WI: {metros: [Green Bay, Milwaukee]}
+  MN: {metros: [Minneapolis]}
+  AL: {metros: [Birmingham]}
+  KY: {metros: [Louisville]}
+  PA: {metros: [Pittsburgh]}
+
+tracks: []
+
+gmaps:
+  image: gosom/google-maps-scraper:v1.12.1
+  platform: linux/amd64
+  driver_path: /opt/ms-playwright-go/1.57.0
+  depth: 1
+  lang: en
+  concurrency: 2
+  exit_on_inactivity: 2m
+  timeout_minutes: 45
+  batch_size: 25
+
+directories: []
+# ChampCar entry lists are racing teams: off for dealers (the default).
+
+enrich:
+  max_pages: 6
+  per_host_delay_s: 1.0
+  timeout_s: 15
+  max_bytes: 2000000
+  concurrency: 8
+
+filters:
+  # More Google reviews than this = chain / national scale. Unverified for busy single-store dealers
+  # (crew update 5.3): check the dry run's chain_scale exclusions before trusting it.
+  max_review_count: 1500
+  stale_years: 2
+  # Case-insensitive substrings matched against business name and domain. National chains and big
+  # groups (crew update 2.1, names are judgment), plus the live config's chain names that apply.
+  blocklist:
+    - camping world
+    - gander rv
+    - lazydays
+    - marinemax
+    - ridenow
+    - rumbleon
+    - general rv
+    - tracker boating center
+    - bass pro
+    - carmax
+    - autonation
+    - enterprise rent
+    - hertz
+    - turo
+  # The dealer scoring text redefines both factors (prompt.DEALER_FACTOR_RUBRIC), so these floors drop
+  # franchise car dealers, makers and parts-only sellers, not dealers.
+  factor_floors:
+    booking_need: 1
+    niche_fit: 1
+  out_of_state: keep
+  paused_keywords: []
+  # Powersports, RV and boat dealers list as Motorcycle dealer, RV dealer, Boat dealer, Motorcycle shop,
+  # Motorsports store (checked 2026-12-08), so the car dealer exclusions do not drop them.
+  excluded_categories:
+    - Gas station
+    - Truck stop
+    - Convenience store
+    - Car wash
+    - Hotel
+    - Restaurant
+    - Bar
+    - Hobby store
+    - Auto body shop
+    - Car dealer
+    - Used car dealer
+
+score:
+  buyer: dealer
+  model: claude-sonnet-5-5
+  effort: medium
+  concurrency: 4
+  max_text_chars: 6000
+  max_tokens: 4000
+  use_fallbacks: true
+  weights:
+    high_ticket_value: 1.5
+    booking_need: 1.5
+    decision_maker_size: 1.0
+    owner_accessible: 1.0
+    recent_activity: 1.0
+    niche_fit: 1.5
+    repeat_potential: 1.0
+    weak_backend: 1.5
+    regional_expansion: 0.5
+    partnership_potential: 0.5
+    contact_findable: 1.0

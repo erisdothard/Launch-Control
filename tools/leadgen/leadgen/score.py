@@ -16,7 +16,7 @@ from pydantic import BaseModel, ValidationError
 
 from leadgen.config import FACTOR_KEYS, ScoreCfg
 from leadgen.models import Contact, FactorRating, Lead, ScoreResult
-from leadgen.prompt import PROMPT_VERSION, SYSTEM_PROMPT, output_schema, user_payload
+from leadgen.prompt import PROMPT_VERSION, output_schema, system_prompt, user_payload
 
 log = logging.getLogger(__name__)
 
@@ -52,7 +52,9 @@ def weighted_score(breakdown: dict[str, FactorRating], weights: dict[str, float]
 # Dealbreakers: a weighted average lets strong factors paper over one that rules the lead out
 # (a big venue already on HubSpot, a street-tuning shop). (factor, rating at or below, score cap, why).
 # The CRM bands are Hot 80 / Strong 65 / Possible 50, so 64 keeps a lead out of Strong and 49 out of Possible.
-SCORE_CAPS: tuple[tuple[str, int, int, str], ...] = (
+Cap = tuple[str, int, int, str]
+
+MOTORSPORT_CAPS: tuple[Cap, ...] = (
     ("niche_fit", 1, 40, "not a motorsport business"),
     ("niche_fit", 2, 64, "only partly motorsport"),
     ("decision_maker_size", 1, 49, "too big for one decision-maker"),
@@ -60,20 +62,39 @@ SCORE_CAPS: tuple[tuple[str, int, int, str], ...] = (
     ("weak_backend", 1, 64, "already runs a CRM or booking system"),
     ("high_ticket_value", 1, 64, "low-ticket customers"),
 )
+SCORE_CAPS = MOTORSPORT_CAPS  # backfill.py and older callers
+
+# The dealer profile: a dealer website platform with no responder still rates weak_backend high, so only
+# a dealer already running an AI reply or texting tool is held down by it.
+DEALER_CAPS: tuple[Cap, ...] = (
+    ("niche_fit", 1, 40, "not an independent powersports, RV or marine dealer"),
+    ("niche_fit", 2, 64, "only partly a dealer fit"),
+    ("decision_maker_size", 1, 49, "too big for one decision-maker"),
+    ("decision_maker_size", 2, 64, "larger than the ideal size"),
+    ("weak_backend", 1, 64, "already runs an AI reply or texting tool"),
+    ("high_ticket_value", 1, 64, "low-ticket customers"),
+)
 
 
-def final_score(breakdown: dict[str, FactorRating], weights: dict[str, float]) -> tuple[int, list[str]]:
-    """Weighted score, then capped by any dealbreaker. Returns (score, reasons for the caps that bit)."""
+def caps_for(buyer: str = "motorsport") -> tuple[Cap, ...]:
+    return DEALER_CAPS if buyer == "dealer" else MOTORSPORT_CAPS
+
+
+def final_score(breakdown: dict[str, FactorRating], weights: dict[str, float],
+                caps: tuple[Cap, ...] = MOTORSPORT_CAPS) -> tuple[int, list[str]]:
+    """Weighted score, then capped by any dealbreaker. Returns (score, reasons for the caps that bit).
+    Caps are listed strictest first per factor; only the first one that bites gives its reason."""
     raw = weighted_score(breakdown, weights)
     score = raw
     capped_by: list[str] = []
-    for key, at_or_below, cap, why in SCORE_CAPS:
+    reasoned: set[str] = set()
+    for key, at_or_below, cap, why in caps:
         rating = breakdown[key].rating if key in breakdown else None
         if rating is not None and rating <= at_or_below and raw > cap:
             score = min(score, cap)
-            if not (key == "niche_fit" and "not a motorsport business" in capped_by) and \
-                    not (key == "decision_maker_size" and "too big for one decision-maker" in capped_by):
+            if key not in reasoned:
                 capped_by.append(why)
+                reasoned.add(key)
     return score, capped_by
 
 
@@ -91,7 +112,7 @@ def to_result(parsed: LLMScore, lead: Lead, cfg: ScoreCfg, segment_labels: list[
     dm = parsed.decision_maker
     contact = Contact(name=dm.name.strip(), title=dm.title.strip()) if _name_in_evidence(dm.name.strip(), lead) else None
     segment = parsed.segment if parsed.segment in segment_labels else "Other"
-    score, capped_by = final_score(breakdown, cfg.weights)
+    score, capped_by = final_score(breakdown, cfg.weights, caps_for(cfg.buyer))
     return ScoreResult(
         score=score,
         capped_by=tuple(capped_by),
@@ -113,11 +134,11 @@ def _cache_path(cache_dir: Path, lead: Lead) -> Path:
 
 
 def _input_hash(payload: str, cfg: ScoreCfg) -> str:
-    return hashlib.sha256(f"{PROMPT_VERSION}|{cfg.model}|{payload}".encode()).hexdigest()[:20]
+    return hashlib.sha256(f"{PROMPT_VERSION}|{cfg.buyer}|{cfg.model}|{payload}".encode()).hexdigest()[:20]
 
 
 def _cache_tag(cfg: ScoreCfg) -> str:
-    return f"{PROMPT_VERSION}|{cfg.model}"
+    return f"{PROMPT_VERSION}|{cfg.buyer}|{cfg.model}"
 
 
 class Scorer:
@@ -145,7 +166,7 @@ class Scorer:
                 return None
             cached = ScoreResult.model_validate(data["result"])
             # Weights or caps may have changed since caching: the score is always recomputed.
-            score, capped_by = final_score(cached.breakdown, self.cfg.weights)
+            score, capped_by = final_score(cached.breakdown, self.cfg.weights, caps_for(self.cfg.buyer))
             return cached.model_copy(update={"score": score, "capped_by": tuple(capped_by)})
         except (json.JSONDecodeError, KeyError, ValidationError):
             return None
@@ -158,7 +179,7 @@ class Scorer:
         kwargs: dict[str, Any] = {
             "model": self.cfg.model,
             "max_tokens": self.cfg.max_tokens,
-            "system": [{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
+            "system": [{"type": "text", "text": system_prompt(self.cfg.buyer), "cache_control": {"type": "ephemeral"}}],
             "messages": [{"role": "user", "content": user}],
             "output_config": {"effort": self.cfg.effort, "format": {"type": "json_schema", "schema": self.schema}},
         }

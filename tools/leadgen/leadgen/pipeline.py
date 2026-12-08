@@ -242,7 +242,8 @@ async def _run(cfg: Config, opts: RunOptions, today: date, out_root: Path, summa
 
     enriched = await enrich_all(cfg, candidates, today)
     c["enriched"] = sum(1 for lead in enriched if lead.enrichment and lead.enrichment.ok)
-    enriched = [with_reasons(lead, post_crawl_reasons(lead, cfg.filters, today)) for lead in enriched]
+    enriched = [with_reasons(lead, post_crawl_reasons(lead, cfg.filters, today, cfg.score.buyer))
+                for lead in enriched]
     enriched = [with_reasons(lead, contact_reasons(lead, opts.require)) for lead in enriched]
     enriched = [with_reasons(lead, call_list_reasons(lead)) for lead in enriched]
 
@@ -265,7 +266,7 @@ async def _run(cfg: Config, opts: RunOptions, today: date, out_root: Path, summa
         qualifier = None
         if asker is not None:
             rejections = qualify.human_rejections(store) if store else []
-            qualifier = qualify.Qualifier(asker, opts.criteria, rejections, cfg.segment_labels)
+            qualifier = qualify.Qualifier(asker, opts.criteria, rejections, cfg.segment_labels, cfg.score.buyer)
         check_prior = (opts.criteria or {}).get("exclude_prior_contacts", True) is not False
         judged = await qualify_all(qualifier, to_qualify, store, include_crm=not opts.refresh_existing,
                                    check_prior=check_prior)

@@ -32,6 +32,11 @@ PACKAGE_ROOT = Path(__file__).resolve().parent.parent  # tools/leadgen
 class Segment(BaseModel):
     label: str
     keywords: list[str]
+    # False: never search "<keyword> near <race track>" (a boat or RV dealer has nothing to do with a track).
+    near_tracks: bool = True
+    # Towns as "Town, ST". When set, a state's searches for this segment use the towns in that state
+    # in place of the state's metros.
+    places: list[str] = Field(default_factory=list)
 
 
 class StateCfg(BaseModel):
@@ -116,7 +121,13 @@ class FilterCfg(BaseModel):
         return v
 
 
+Buyer = Literal["motorsport", "dealer"]
+
+
 class ScoreCfg(BaseModel):
+    # Which buyer profile the scorer and qualifier judge against (prompt.py, score.py, qualify.py).
+    # "dealer" is the independent powersports, RV and marine dealer profile (config.dealers.yaml).
+    buyer: Buyer = "motorsport"
     model: str = "claude-sonnet-5-5"
     effort: str = "medium"
     concurrency: int = 4

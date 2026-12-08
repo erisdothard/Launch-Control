@@ -45,6 +45,12 @@ class CrawlResult:
     start_url: str
     pages: tuple[Page, ...] = ()
     error: str | None = None
+    # From a rendered home page, when one was made: every host it requested (script and iframe sources
+    # included), its sms: links, and whether the render hit a 403 or challenge page ("unreadable",
+    # never "no chat"). Empty/False when no render ran; extract.py then reads script hosts from raw HTML.
+    hosts: tuple[str, ...] = ()
+    sms_links: tuple[str, ...] = ()
+    render_blocked: bool = False
 
 
 @dataclass

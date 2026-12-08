@@ -26,10 +26,11 @@ MAX_FACTS = 5
 TIMEOUT_S = 120.0
 
 SYSTEM = (
-    "You research a motorsport business before a first email to it. Search the web for public, "
-    "specific facts about the business and, if a contact name is given, that person: what they offer "
-    "(programs, cars, series, tracks, schools, events), notable history or results, and the person's "
-    "role. Only include facts you found on a page you read; never guess. Never describe problems, "
+    "You research a small vehicle business (a motorsport business or a powersports, RV or boat dealer) "
+    "before a first email to it. Search the web for public, specific facts about the business and, if a "
+    "contact name is given, that person: what they offer (programs, cars, series, tracks, schools, events, "
+    "brands and units sold, store locations), notable history or results, and the person's role. Only include facts you "
+    "found on a page you read; never guess. Never describe problems, "
     "weaknesses, gaps or what they lack. Each fact is one plain sentence with no links, email "
     "addresses or phone numbers, and no dates or durations. Reply with ONLY a JSON object: "
     '{"facts": ["...", "..."]} with at most 5 facts, most specific first. If you find nothing reliable, '

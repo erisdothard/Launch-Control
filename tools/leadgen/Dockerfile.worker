@@ -14,7 +14,7 @@ WORKDIR /app
 COPY .python-version pyproject.toml uv.lock README.md ./
 RUN uv python install && uv sync --frozen --no-dev --no-install-project
 COPY leadgen ./leadgen
-COPY config.yaml ./
+COPY config.yaml config.dealers.yaml ./
 COPY seeds ./seeds
 # Pit Report: rendered garage plates and the fonts the cards are set in.
 COPY assets ./assets
