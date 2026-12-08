@@ -60,10 +60,14 @@ export const TEAM_BLOCK_REASON = "Blocked by the team";
 // Source on leads created by the marketing site's booking form (src/app/api/inquiry/route.ts).
 export const WEBSITE_LEAD_SOURCE = "Website";
 
-/** A lead that came in by itself (the website form), as opposed to one we found. */
+// Source prefix on leads made from a dealer's lead feeds ("Dealer lead: Boats Group (boats.com)"),
+// written by lib/leads/intake.ts. Same text as DEALER_LEAD_SOURCE_PREFIX in lib/leads/inboundCore.ts.
+const DEALER_LEAD_SOURCE = "dealer lead";
+
+/** A lead that came in by itself (the website form, a dealer lead feed), as opposed to one we found. */
 export function isInquiry(lead: Pick<Lead, "source">): boolean {
   const source = lead.source.trim().toLowerCase();
-  return source === WEBSITE_LEAD_SOURCE.toLowerCase() || source === "inquiry";
+  return source === WEBSITE_LEAD_SOURCE.toLowerCase() || source === "inquiry" || source.startsWith(`${DEALER_LEAD_SOURCE}:`);
 }
 
 // A website inquiry nobody has answered stays a new inquiry, whatever date is on it.

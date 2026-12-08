@@ -6,7 +6,7 @@ import SendingLimits from "./SendingLimits";
 import AppearanceSection from "./AppearanceSection";
 import { getTheme } from "@/lib/store/theme";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { BACKGROUND_PRESETS, SCHEME_COOKIE, parseScheme } from "@/lib/theme/theme";
 import SettingsTabs, { type SettingsTab } from "./SettingsTabs";
 import { getAutomationSettings, getAutopilotPulse } from "@/lib/store/drafts";
@@ -20,12 +20,23 @@ import { navLayoutOf } from "@/lib/prefs/uiPrefs";
 import { avatarUrl } from "@/lib/profile/avatar";
 import { getMyPrefs } from "@/lib/store/prefs";
 import { getTeam, memberOf } from "@/lib/store/team";
+import { getIntakeEndpoints, type IntakeEndpoint } from "@/lib/store/leadIntake";
+import LeadIntakeSection from "./LeadIntakeSection";
 
 interface SettingsPageProps {
   searchParams: Promise<{ gmail?: string; outlook?: string; tab?: string }>;
 }
 
-const TABS: SettingsTab[] = ["signatures", "autopilot", "company", "appearance", "profile"];
+const TABS: SettingsTab[] = ["signatures", "autopilot", "intake", "company", "appearance", "profile"];
+
+/** Where lead sources reach this CRM: CRM_PUBLIC_URL when set, else the address this page was opened on. */
+async function publicOrigin(): Promise<string> {
+  if (process.env.CRM_PUBLIC_URL) return process.env.CRM_PUBLIC_URL.replace(/\/+$/, "");
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3101";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
+}
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
   const supabase = await createServerSupabaseClient();
@@ -44,6 +55,15 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   const scheme = theme?.scheme ?? parseScheme((await cookies()).get(SCHEME_COOKIE)?.value);
 
   const pulse = await getAutopilotPulse(automation.followUpDays.length);
+  const origin = await publicOrigin();
+  let intake: IntakeEndpoint[] = [];
+  let intakeError: string | null = null;
+  try {
+    intake = await getIntakeEndpoints();
+  } catch {
+    intakeError = "The intake addresses couldn't be read just now. If this keeps happening, the lead intake migration may not be applied yet.";
+  }
+  const receiving = intake.filter((e) => e.active).length;
   const live = accounts.filter((a) => a.status !== "disabled");
   const broken = live.some((a) => a.status !== "active");
   const signers = live.filter((a) => a.signatureName.trim()).length;
@@ -68,6 +88,11 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               id: "autopilot",
               label: "Autopilot",
               status: autopilotStatus ? autopilotStatus.charAt(0).toUpperCase() + autopilotStatus.slice(1) : "Everything waits for you",
+            },
+            {
+              id: "intake",
+              label: "Lead intake",
+              status: intakeError ? "Couldn't be read" : receiving === 0 ? "No addresses yet" : receiving === 1 ? "1 address receiving" : `${receiving} addresses receiving`,
             },
             { id: "company", label: "Company", status: company.name || "Name and logo" },
             { id: "appearance", label: "Colours", status: `${BACKGROUND_PRESETS.find((p) => p.value === theme?.background)?.name ?? (theme ? "Your own" : "Graphite")}, ${scheme}` },
@@ -94,6 +119,13 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                 <AutomationSection settings={automation} pulse={pulse} />
                 <SendingLimits />
               </>
+            ),
+            intake: (
+              <LeadIntakeSection
+                endpoints={intake.map((e) => ({ id: e.id, label: e.label, url: `${origin}/api/leads/intake/${e.token}`, active: e.active, createdAt: e.createdAt, received: e.received, failed: e.failed, lastReceivedAt: e.lastReceivedAt }))}
+                loadError={intakeError}
+                demo={isDemoMode()}
+              />
             ),
             company: <CompanyInfoForm company={company} />,
             appearance: <AppearanceSection saved={theme} scheme={scheme} />,

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-export type SettingsTab = "signatures" | "autopilot" | "company" | "appearance" | "profile";
+export type SettingsTab = "signatures" | "autopilot" | "intake" | "company" | "appearance" | "profile";
 
 interface TabInfo {
   id: SettingsTab;
@@ -27,6 +27,13 @@ export const TAB_ICONS: Record<SettingsTab, React.ReactNode> = {
       <path d="M12 3v3M12 18v3M3 12h3M18 12h3" />
       <circle cx="12" cy="12" r="5" />
       <path d="m12 12 2.5-2.5" />
+    </svg>
+  ),
+  intake: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={ICON} aria-hidden="true">
+      <path d="M4 13h4l1.5 3h5L16 13h4" />
+      <path d="M4 13l2.5-7h11L20 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" />
+      <path d="M12 3v7M9.5 7.5 12 10l2.5-2.5" />
     </svg>
   ),
   company: (
@@ -82,7 +89,7 @@ export default function SettingsTabs({
 
   return (
     <div>
-      <div role="tablist" aria-label="Settings" className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-5">
+      <div role="tablist" aria-label="Settings" className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
         {tabs.map((tab, i) => {
           const on = tab.id === active;
           return (

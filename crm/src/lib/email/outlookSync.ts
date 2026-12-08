@@ -5,6 +5,7 @@ import { stripQuotedReply } from "./text";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/types";
 import { getSendSettings } from "@/lib/store/sendSettings";
+import { sweepMailboxLeads } from "@/lib/leads/intake";
 
 // Pulls new mail from the shared Outlook mailbox into email_messages, from the CRM itself.
 // A port of tools/leadgen/leadgen/outlook_sync.py (app-only mode) so incoming mail doesn't depend
@@ -260,7 +261,15 @@ export async function syncOutlookIfDue(minGapMs: number = MIN_GAP_MS): Promise<n
     if (error) throw error;
     let seen = 0;
     for (const box of boxes) seen += await syncMailbox(db, box);
-    await db.from("worker_heartbeats").upsert({ name: HEARTBEAT, beat_at: new Date().toISOString(), detail: { every_s: MIN_GAP_MS / 1000, last_pass: { seen } } });
+    // ADF / LeadFlow emails that landed in the mailbox become leads (lib/leads/intake.ts). Its own
+    // failure must not count as a failed sync: the mail itself is stored either way.
+    let dealerLeads: number | null = null;
+    try {
+      dealerLeads = await sweepMailboxLeads(db, await appOnlyToken("graph"), emailConfig.msAppMailbox);
+    } catch (err) {
+      console.error("[outlook-sync] dealer lead sweep failed:", err instanceof Error ? err.message : err);
+    }
+    await db.from("worker_heartbeats").upsert({ name: HEARTBEAT, beat_at: new Date().toISOString(), detail: { every_s: MIN_GAP_MS / 1000, last_pass: { seen, dealer_leads: dealerLeads } } });
     return seen;
   } catch (err) {
     console.error("[outlook-sync] failed:", err instanceof Error ? err.message : err);

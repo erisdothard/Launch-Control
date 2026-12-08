@@ -312,6 +312,29 @@ export async function findDuplicateLead(keys: DuplicateKeys, client?: StoreClien
   return null;
 }
 
+/** Digits of a phone number with a US country code dropped ("+1 (615) 555-0142" -> "6155550142"). */
+function phoneDigitsOf(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  return digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
+}
+
+// The lead already in the CRM with this phone number, however either side formatted it. Phones are
+// stored as typed, so the lookup narrows by the last four digits and compares the digits here.
+export async function findLeadByPhone(phone: string, client?: StoreClient): Promise<Lead | null> {
+  const digits = phoneDigitsOf(phone);
+  if (digits.length < 7) return null;
+  const supabase = await getStoreClient(client);
+  const { data, error } = await supabase
+    .from("leads")
+    .select("*")
+    .ilike("phone", `%${digits.slice(-4)}%`)
+    .order("created_at", { ascending: true })
+    .limit(200);
+  if (error) throw error;
+  const match = (data as LeadRow[]).find((r) => r.phone && phoneDigitsOf(r.phone) === digits);
+  return match ? rowToLead(match) : null;
+}
+
 export async function createLead(input: CreateLeadInput, client?: StoreClient): Promise<Lead> {
   const supabase = await getStoreClient(client);
   const { data, error } = await supabase
