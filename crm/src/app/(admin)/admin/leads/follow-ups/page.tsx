@@ -40,6 +40,7 @@ export default async function FollowUpsPage({ searchParams }: FollowUpsPageProps
       subject: draft?.subject ?? subjects[lead.id] ?? "",
       body: draft?.body ?? "",
       error: draft?.error ?? null,
+      queuedAt: draft?.queuedAt ?? null,
     };
   });
 

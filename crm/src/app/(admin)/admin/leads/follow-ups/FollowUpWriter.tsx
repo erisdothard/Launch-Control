@@ -4,12 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import LocalDate from "@/components/admin/LocalDate";
 import { followUpState } from "@/lib/leads/followUp";
-import { sendDraftAction } from "@/app/(admin)/admin/drafts/actions";
-import { saveFollowUpAction } from "./actions";
+import { queueFollowUpAction, saveFollowUpAction } from "./actions";
 
 // One follow-up per lead, written in turn down the list (Max, Dec 6). Each one saves a moment after
 // typing stops, again every minute while anything is unsaved, and when you leave the box. Nothing
 // goes out until "Send all". Enter only starts a new line; the Send all button is the only way to send.
+// Send all queues them: the CRM sends them spread across the sending hours, within the address's
+// daily limit, never all at once (Dec 7: 89 went out in two minutes).
 
 export interface FollowUpRow {
   leadId: string;
@@ -23,9 +24,10 @@ export interface FollowUpRow {
   subject: string;
   body: string;
   error: string | null;
+  queuedAt: string | null;
 }
 
-type Status = "idle" | "saving" | "saved" | "error" | "gone" | "sending" | "sent" | "failed";
+type Status = "idle" | "saving" | "saved" | "error" | "gone" | "sending" | "queued" | "failed";
 
 interface RowState {
   draftId: string | null;
@@ -48,7 +50,7 @@ export default function FollowUpWriter({ rows, today, backHref }: { rows: Follow
     Object.fromEntries(
       rows.map((r) => [
         r.leadId,
-        { draftId: r.draftId, subject: r.subject, body: r.body, status: r.error ? "failed" : "idle", message: r.error ?? "", savedAt: null } satisfies RowState,
+        { draftId: r.draftId, subject: r.subject, body: r.body, status: r.queuedAt ? "queued" : r.error ? "failed" : "idle", message: r.error ?? "", savedAt: null } satisfies RowState,
       ])
     )
   );
@@ -73,7 +75,7 @@ export default function FollowUpWriter({ rows, today, backHref }: { rows: Follow
         const version = dirty.current.get(leadId);
         if (version === undefined) return true;
         const row = live.current[leadId];
-        if (!row || row.status === "gone" || row.status === "sent") return true;
+        if (!row || row.status === "gone" || row.status === "queued") return true;
         // An empty box with nothing saved yet: nothing to keep.
         if (!row.draftId && !row.body.trim()) {
           dirty.current.delete(leadId);
@@ -138,7 +140,7 @@ export default function FollowUpWriter({ rows, today, backHref }: { rows: Follow
   const seen = new Set<string>();
   const ready = rows.filter((r) => {
     const s = state[r.leadId];
-    if (!s || !r.email || !written(s) || s.status === "sent" || s.status === "gone") return false;
+    if (!s || !r.email || !written(s) || s.status === "queued" || s.status === "gone") return false;
     if (seen.has(addr(r))) return false;
     seen.add(addr(r));
     return true;
@@ -148,7 +150,7 @@ export default function FollowUpWriter({ rows, today, backHref }: { rows: Follow
     const others = (namesByAddress.get(addr(r)) ?? []).filter((n) => n !== r.name);
     if (!r.email || others.length === 0) return "";
     const s = state[r.leadId];
-    const held = s && written(s) && s.status !== "sent" && !readyIds.has(r.leadId);
+    const held = s && written(s) && s.status !== "queued" && !readyIds.has(r.leadId);
     return held
       ? `Same address as ${others.join(", ")}, which gets the email. This one won't be sent.`
       : `Same address as ${others.join(", ")}. Only one email goes to ${r.email}.`;
@@ -171,15 +173,15 @@ export default function FollowUpWriter({ rows, today, backHref }: { rows: Follow
       const row = live.current[leadId];
       if (!row.draftId) continue;
       patch(leadId, { status: "sending", message: "" });
-      let result: Awaited<ReturnType<typeof sendDraftAction>>;
+      let result: Awaited<ReturnType<typeof queueFollowUpAction>>;
       try {
-        result = await sendDraftAction(row.draftId, { subject: row.subject, body: row.body });
+        result = await queueFollowUpAction(row.draftId);
       } catch {
-        result = { ok: false, error: "Couldn't reach the CRM. Not sent." };
+        result = { ok: false, error: "Couldn't reach the CRM. Not queued; its words are saved." };
       }
       if (result.ok) {
         sent += 1;
-        patch(leadId, { status: "sent", message: "" });
+        patch(leadId, { status: "queued", message: "" });
       } else {
         failed += 1;
         patch(leadId, { status: "failed", message: result.error });
@@ -188,8 +190,8 @@ export default function FollowUpWriter({ rows, today, backHref }: { rows: Follow
     setSending(false);
     setSummary(
       failed === 0
-        ? `Sent ${sent} ${sent === 1 ? "follow-up" : "follow-ups"}.`
-        : `Sent ${sent}. ${failed} didn't go out; the reason is on each one, and its words are still saved.`
+        ? `Queued ${sent} ${sent === 1 ? "follow-up" : "follow-ups"}. They go out a few at a time through the sending hours, within the address's daily limit.`
+        : `Queued ${sent}. ${failed} weren't queued; the reason is on each one, and its words are still saved.`
     );
   }
 
@@ -202,7 +204,7 @@ export default function FollowUpWriter({ rows, today, backHref }: { rows: Follow
           ← Back to Follow-ups
         </Link>
         <span>
-          {rows.length} {rows.length === 1 ? "lead" : "leads"}. Write each one; it saves as you type. Nothing is sent until you press Send all.
+          {rows.length} {rows.length === 1 ? "lead" : "leads"}. Write each one; it saves as you type. Nothing is sent until you press Send all; then they go out a few at a time through the day.
         </span>
       </div>
 
@@ -213,7 +215,7 @@ export default function FollowUpWriter({ rows, today, backHref }: { rows: Follow
           {rows.map((r, i) => {
             const s = state[r.leadId];
             const due = followUpState(r.followUpOn, today);
-            const locked = s.status === "sent" || s.status === "gone" || s.status === "sending" || sending || !r.email;
+            const locked = s.status === "queued" || s.status === "gone" || s.status === "sending" || sending || !r.email;
             const subjectId = `fu-subject-${r.leadId}`;
             const bodyId = `fu-body-${r.leadId}`;
             return (
@@ -300,12 +302,12 @@ export default function FollowUpWriter({ rows, today, backHref }: { rows: Follow
                 Cancel
               </button>
               <button type="button" className="btn btn-primary" onClick={() => void sendAll()}>
-                Yes, send {ready.length}
+                Yes, queue {ready.length}
               </button>
             </>
           ) : (
             <button type="button" className="btn btn-primary" disabled={ready.length === 0 || sending} onClick={() => setConfirming(true)}>
-              {sending ? "Sending…" : `Send all (${ready.length})`}
+              {sending ? "Queuing…" : `Send all (${ready.length})`}
             </button>
           )}
         </div>
@@ -327,9 +329,9 @@ function SaveNote({ status, message, savedAt, hasEmail }: { status: Status; mess
         </span>
       );
     case "sending":
-      return <span className={`${base} text-[var(--color-text-dim)]`}>Sending…</span>;
-    case "sent":
-      return <span className={`${base} font-medium text-[var(--color-text)]`}>Sent</span>;
+      return <span className={`${base} text-[var(--color-text-dim)]`}>Queuing…</span>;
+    case "queued":
+      return <span className={`${base} font-medium text-[var(--color-text)]`}>Queued to send</span>;
     case "error":
     case "gone":
     case "failed":

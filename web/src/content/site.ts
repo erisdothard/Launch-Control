@@ -595,7 +595,7 @@ const content: SiteContent = {
     blurb: "We help businesses find new customers, convert opportunities into revenue, and build the systems that make growth repeatable.",
     navLabel: "Site",
     contactLabel: "Contact",
-    email: "hello@launchcontrol.example",
+    email: "maxwell@golaunchcontrol.com",
     location: "Nashville, Tennessee",
     socialLabel: "Elsewhere",
     social: [{ label: "GitHub", href: "https://github.com/erisdothard" }],

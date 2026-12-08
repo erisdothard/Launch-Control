@@ -3,7 +3,8 @@ import { getStoreClient, type StoreClient } from "./db";
 // Follow-ups a person writes on the Leads page, one per lead (Max, Dec 6: "go down the whole list
 // and compose individual emails without sending them yet"). They are ordinary pending
 // email_drafts (kind follow_up) marked with written_by, so they also show in the Inbox's Drafts,
-// and automatic follow-up sending leaves them alone. "Send all" sends them through sendDraftAction.
+// and automatic follow-up sending leaves them alone. "Send all" queues them (queueWrittenFollowUp);
+// the follow-up sender sends queued ones spread across the sending hours, within the address's limit.
 
 export interface WrittenFollowUp {
   draftId: string;
@@ -11,6 +12,8 @@ export interface WrittenFollowUp {
   body: string;
   /** Why the last send failed, when it did. */
   error: string | null;
+  /** When "Send all" queued it; it goes out on a later pass. */
+  queuedAt: string | null;
 }
 
 const CHUNK = 200;
@@ -22,7 +25,7 @@ export async function getWaitingFollowUps(leadIds: string[], client?: StoreClien
   for (let i = 0; i < leadIds.length; i += CHUNK) {
     const { data, error } = await supabase
       .from("email_drafts")
-      .select("id, lead_id, subject, body_text, error, written_by")
+      .select("id, lead_id, subject, body_text, error, written_by, queued_at")
       .eq("status", "pending")
       .eq("kind", "follow_up")
       .in("lead_id", leadIds.slice(i, i + CHUNK))
@@ -31,10 +34,10 @@ export async function getWaitingFollowUps(leadIds: string[], client?: StoreClien
     for (const row of data ?? []) {
       const mine = !!row.written_by;
       if (out[row.lead_id]?.mine && !mine) continue;
-      out[row.lead_id] = { draftId: row.id, subject: row.subject, body: row.body_text, error: row.error, mine };
+      out[row.lead_id] = { draftId: row.id, subject: row.subject, body: row.body_text, error: row.error, queuedAt: row.queued_at ?? null, mine };
     }
   }
-  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, { draftId: v.draftId, subject: v.subject, body: v.body, error: v.error }]));
+  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, { draftId: v.draftId, subject: v.subject, body: v.body, error: v.error, queuedAt: v.queuedAt }]));
 }
 
 /** "Re: <subject of the last email we sent them>", so the follow-up reads as part of that thread. */
@@ -103,4 +106,22 @@ export async function saveWrittenFollowUp(
   if (findError) throw findError;
   if (existing && (await update(existing.id))) return { ok: true, draftId: existing.id };
   return { ok: false, error: "Couldn't save. Trying again." };
+}
+
+/**
+ * Queues one saved hand-written follow-up for the follow-up sender. Only a waiting draft that is a
+ * person's own can be queued; returns false when it was sent, discarded or never written by a person.
+ */
+export async function queueWrittenFollowUp(draftId: string, by: string, client?: StoreClient): Promise<boolean> {
+  const supabase = await getStoreClient(client);
+  const now = new Date().toISOString();
+  const { data, error } = await supabase
+    .from("email_drafts")
+    .update({ queued_at: now, queued_by: by, error: null, updated_at: now })
+    .eq("id", draftId)
+    .eq("status", "pending")
+    .not("written_by", "is", null)
+    .select("id");
+  if (error) throw error;
+  return (data ?? []).length > 0;
 }

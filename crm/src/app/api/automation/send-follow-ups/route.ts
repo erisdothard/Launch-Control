@@ -6,10 +6,17 @@ import { primaryOutlookAccount } from "@/lib/email/outlookAccount";
 import { AUTOMATION_SENDER, startOfTeamDay } from "@/lib/email/teamDay";
 import { claimDraft, markDraft } from "@/lib/store/drafts";
 import { outboundHalt } from "@/lib/agents/halt";
+import { emailConfig } from "@/lib/email/config";
+import { sendWindowProgress } from "@/lib/email/sendWindow";
+import { queuedAllowance } from "@/lib/email/queuePace";
+import { capToday, getMailboxLimits, getSendSettings } from "@/lib/store/sendSettings";
 
 // Sends the follow-up drafts the worker wrote (tools/leadgen/leadgen/automation.py), when the team
 // has switched automatic sending on in Settings. The worker calls this every pass with
 // AUTOMATION_SECRET; nothing else can reach it. Replies are never sent from here: a person sends those.
+// It also sends the hand-written follow-ups a person queued with "Send all" on the Follow-ups page,
+// whether or not automatic sending is on: a few per pass, spread across the sending hours and within
+// each address's own daily limit, so a big batch never leaves in one burst.
 const SENT_BY = AUTOMATION_SENDER;
 
 function authorized(request: NextRequest): boolean {
@@ -23,6 +30,102 @@ function authorized(request: NextRequest): boolean {
 
 // A draft touched this recently is skipped this run: it may be mid-edit.
 const EDIT_QUIET_MS = 15 * 60_000;
+// Pause between two queued follow-ups from the same pass.
+const QUEUED_GAP_MS = 3_000;
+
+type Admin = NonNullable<ReturnType<typeof createServiceRoleClient>>;
+type LeadGate = { awaiting: string | null; do_not_contact: boolean; status: string } | null;
+
+/** The mailbox the lead's thread is on, if it is still active; otherwise the primary one. */
+async function threadAccountFor(admin: Admin, leadId: string, primaryId: string | undefined): Promise<string | undefined> {
+  const { data: lastOut } = await admin
+    .from("email_messages")
+    .select("account_id, email_accounts(status)")
+    .eq("lead_id", leadId)
+    .eq("direction", "out")
+    .eq("status", "sent")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  const thread = lastOut as unknown as { account_id: string | null; email_accounts: { status: string } | null } | null;
+  return thread?.account_id && thread.email_accounts?.status === "active" ? thread.account_id : primaryId;
+}
+
+/** Why a follow-up should no longer go to this lead, or null when it still should. */
+function stopReason(lead: LeadGate): string | null {
+  if (!lead) return "The lead was deleted.";
+  if (lead.do_not_contact) return "They asked not to be contacted.";
+  if (lead.awaiting !== "them") return "They wrote back after this was queued.";
+  if (lead.status === "converted" || lead.status === "lost") return "The lead was closed after this was queued.";
+  return null;
+}
+
+/** Hand-written follow-ups queued with "Send all": a few per address per pass, within its daily limit. */
+async function sendQueued(admin: Admin): Promise<{ sent: number; failed: number; waiting: number }> {
+  const out = { sent: 0, failed: 0, waiting: 0 };
+  const [sendSettings, limits] = await Promise.all([getSendSettings(admin), getMailboxLimits(admin)]);
+  const now = new Date();
+  const progress = sendWindowProgress(now, emailConfig.teamTimeZone, sendSettings.window);
+  const { data: queued, error } = await admin
+    .from("email_drafts")
+    .select("id, lead_id, to_address, subject, body_text, queued_by, leads(awaiting, do_not_contact, status)")
+    .eq("status", "pending")
+    .eq("kind", "follow_up")
+    .not("queued_at", "is", null)
+    .order("queued_at", { ascending: true })
+    .limit(200);
+  if (error || !queued?.length) return out;
+  out.waiting = queued.length;
+  if (progress === null) return out;
+
+  const primary = await primaryOutlookAccount();
+  const dayStart = startOfTeamDay(now);
+  const allowance = new Map<string, number>();
+  async function roomFor(accountId: string): Promise<number> {
+    if (!allowance.has(accountId)) {
+      const { count, error: countError } = await admin
+        .from("email_messages")
+        .select("id", { count: "exact", head: true })
+        .eq("account_id", accountId)
+        .eq("direction", "out")
+        .eq("status", "sent")
+        .gte("created_at", dayStart);
+      // Can't count today's sends from this address: send nothing from it this pass.
+      allowance.set(accountId, countError ? 0 : queuedAllowance({ cap: capToday(limits, accountId, now), sentToday: count ?? 0, progress }));
+    }
+    return allowance.get(accountId) ?? 0;
+  }
+
+  for (const d of queued) {
+    const stop = stopReason((d as unknown as { leads: LeadGate }).leads);
+    if (stop) {
+      await markDraft(d.id, { status: "discarded", error: stop }, admin);
+      out.waiting -= 1;
+      continue;
+    }
+    const accountId = await threadAccountFor(admin, d.lead_id, primary?.id);
+    if (!accountId || (await roomFor(accountId)) <= 0) continue;
+    const sentBy = d.queued_by ?? SENT_BY;
+    if (!(await claimDraft(d.id, sentBy, admin))) continue;
+    if (out.sent + out.failed > 0) await new Promise((r) => setTimeout(r, QUEUED_GAP_MS));
+    const result = await sendAsAccount({ leadId: d.lead_id, accountId, to: d.to_address, subject: d.subject, body: d.body_text, sentBy })
+      .catch((err: unknown): SendResult => ({ ok: false, error: err instanceof Error ? err.message : "Send failed" }));
+    allowance.set(accountId, (allowance.get(accountId) ?? 1) - 1);
+    if (result.ok) {
+      out.sent += 1;
+      out.waiting -= 1;
+    } else if (result.code === "opted_out") {
+      await markDraft(d.id, { status: "discarded", error: result.error }, admin);
+      out.waiting -= 1;
+    } else {
+      out.failed += 1;
+      // Back in the queue with the reason; the next pass tries again.
+      await markDraft(d.id, { status: "pending", error: result.error }, admin);
+      if (result.code === "halted" || result.code === "daily_cap") break;
+    }
+  }
+  return out;
+}
 
 export async function POST(request: NextRequest) {
   if (!authorized(request)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -32,8 +135,11 @@ export async function POST(request: NextRequest) {
   const halt = await outboundHalt(admin);
   if (halt.halted) return NextResponse.json({ sent: 0, halted: true, error: halt.message }, { status: 423 });
 
+  // A person approved these with "Send all", so they don't wait for automatic sending to be on.
+  const queued = await sendQueued(admin).catch(() => ({ sent: 0, failed: 0, waiting: -1 }));
+
   const { data: settings } = await admin.from("automation_settings").select("auto_send_follow_ups, daily_send_cap").eq("id", true).maybeSingle();
-  if (!settings?.auto_send_follow_ups) return NextResponse.json({ sent: 0, skipped: "automatic sending is off" });
+  if (!settings?.auto_send_follow_ups) return NextResponse.json({ sent: queued.sent, queued, skipped: "automatic sending is off" });
 
   const { count: sentToday } = await admin
     .from("email_messages")
@@ -42,7 +148,7 @@ export async function POST(request: NextRequest) {
     .eq("status", "sent")
     .gte("created_at", startOfTeamDay());
   const room = Math.max(0, settings.daily_send_cap - (sentToday ?? 0));
-  if (room === 0) return NextResponse.json({ sent: 0, skipped: "daily limit reached" });
+  if (room === 0) return NextResponse.json({ sent: queued.sent, queued, skipped: "daily limit reached" });
 
   const { data: drafts, error } = await admin
     .from("email_drafts")
@@ -69,18 +175,7 @@ export async function POST(request: NextRequest) {
       continue;
     }
     // Stay on the mailbox the thread is on; otherwise Max's Outlook.
-    const { data: lastOut } = await admin
-      .from("email_messages")
-      .select("account_id, email_accounts(status)")
-      .eq("lead_id", d.lead_id)
-      .eq("direction", "out")
-      .eq("status", "sent")
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    const threadAccount = lastOut as unknown as { account_id: string | null; email_accounts: { status: string } | null } | null;
-    const accountId =
-      threadAccount?.account_id && threadAccount.email_accounts?.status === "active" ? threadAccount.account_id : primary?.id;
+    const accountId = await threadAccountFor(admin, d.lead_id, primary?.id);
     if (!accountId) {
       failed.push({ id: d.id, error: "No active sending account." });
       continue;
@@ -110,5 +205,5 @@ export async function POST(request: NextRequest) {
       if (result.code === "halted") break;
     }
   }
-  return NextResponse.json({ sent, failed: failed.length, warnings: warnings.length });
+  return NextResponse.json({ sent: sent + queued.sent, failed: failed.length + queued.failed, warnings: warnings.length, queued });
 }

@@ -507,6 +507,8 @@ export type Database = {
           to_address: string
           updated_at: string
           written_by: string | null
+          queued_at: string | null
+          queued_by: string | null
         }
         Insert: {
           body_text: string
@@ -524,6 +526,8 @@ export type Database = {
           to_address: string
           updated_at?: string
           written_by?: string | null
+          queued_at?: string | null
+          queued_by?: string | null
         }
         Update: {
           body_text?: string
@@ -541,6 +545,8 @@ export type Database = {
           to_address?: string
           updated_at?: string
           written_by?: string | null
+          queued_at?: string | null
+          queued_by?: string | null
         }
         Relationships: [
           {

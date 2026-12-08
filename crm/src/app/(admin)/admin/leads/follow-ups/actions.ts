@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { currentCrmUserEmail } from "@/lib/email/session";
 import { getLeadById } from "@/lib/store/leads";
-import { saveWrittenFollowUp, type SaveWrittenResult } from "@/lib/store/writtenFollowUps";
+import { queueWrittenFollowUp, saveWrittenFollowUp, type SaveWrittenResult } from "@/lib/store/writtenFollowUps";
 
 const isStr = (v: unknown, max: number): v is string => typeof v === "string" && v.length <= max;
 
@@ -23,5 +23,22 @@ export async function saveFollowUpAction(leadId: string, draftId: string | null,
     return result;
   } catch {
     return { ok: false, error: "Couldn't save. Trying again." };
+  }
+}
+
+/**
+ * "Send all": queues one saved follow-up. It goes out on a later pass of the follow-up sender, spread
+ * across the sending hours and within the sending address's daily limit, never all at once.
+ */
+export async function queueFollowUpAction(draftId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const by = await currentCrmUserEmail();
+  if (!by) return { ok: false, error: "Sign in again to send." };
+  if (!isStr(draftId, 100)) return { ok: false, error: "Something in that follow-up isn't valid. Reload the page and try again." };
+  try {
+    if (!(await queueWrittenFollowUp(draftId, by))) return { ok: false, error: "This follow-up was sent or discarded somewhere else. Reload to see it." };
+    revalidatePath("/admin/inbox");
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Couldn't queue it. Its words are saved; try again." };
   }
 }
