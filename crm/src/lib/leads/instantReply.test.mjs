@@ -156,6 +156,67 @@ test("a left-in placeholder or the model talking about itself fails", () => {
   assert.equal(check(`As an AI, I can't confirm stock. ${GOOD}`).ok, false);
 });
 
+// --- Booking link -------------------------------------------------------------------------------
+
+const LINK = "https://crm.example.com/book/b1AbC123dEf456gHi789jKl012mNo345pQr678sTu901vWx.Yz012aBc345dEf678gHi90";
+const booked = (over = {}) => ctx({ bookingLink: LINK, ...over });
+const WITH_LINK =
+  "Hi Sam,\n\nThanks for asking about the 2026 Examplo Trail 700. Our team will confirm whether it's still here for you. " +
+  `A test ride this weekend sounds great: pick a time that suits you here:\n${LINK}`;
+
+test("with booking on, the prompt hands the writer the link as the one next step and the only link", () => {
+  const { system } = buildReplyPrompt(booked());
+  assert.ok(system.includes(LINK));
+  assert.match(system, /exactly as given, once/);
+  assert.match(system, /only link you may write/);
+  assert.ok(!/ask what day and time works/.test(system));
+  // Off: today's wording, and no link.
+  const off = buildReplyPrompt(ctx()).system;
+  assert.match(off, /ask what day and time works/);
+  assert.ok(!/booking page/.test(off));
+});
+
+test("a reply carrying the booking link once passes, digits in the token aside", () => {
+  assert.deepEqual(check(WITH_LINK, booked()), { ok: true });
+});
+
+test("a reply without the link, or with it twice, fails when booking is on", () => {
+  const missing = check(GOOD, booked());
+  assert.equal(missing.ok, false);
+  assert.ok(missing.reasons.some((x) => /booking link is missing/.test(x)));
+  const twice = check(`${WITH_LINK}\nOr here: ${LINK}`, booked());
+  assert.equal(twice.ok, false);
+  assert.ok(twice.reasons.some((x) => /2 times/.test(x)));
+});
+
+test("any other web address fails when booking is on", () => {
+  for (const extra of ["See https://example.com/specs too.", "Browse www.example.com for more.", "More at examplepowersports.com/trail."]) {
+    const r = check(`${WITH_LINK}\n${extra}`, booked());
+    assert.equal(r.ok, false, extra);
+    assert.ok(r.reasons.some((x) => /web address other than the booking link/.test(x)), extra);
+  }
+});
+
+test("a link that differs from the given one by a character counts as missing and as another address", () => {
+  const r = check(WITH_LINK.replace(LINK, `${LINK.slice(0, -1)}X`), booked());
+  assert.equal(r.ok, false);
+  assert.ok(r.reasons.some((x) => /missing/.test(x)));
+  assert.ok(r.reasons.some((x) => /other than the booking link/.test(x)));
+});
+
+test("the usual rules still hold with the link: an invented price still fails", () => {
+  const r = check(`${WITH_LINK}\nIt's on sale for $11,999.`, booked());
+  assert.equal(r.ok, false);
+  assert.ok(r.reasons.some((x) => /price/.test(x)));
+});
+
+test("with booking off, the copy check is today's: no link needed", () => {
+  assert.deepEqual(check(GOOD), { ok: true });
+  assert.deepEqual(check(GOOD, ctx({ bookingLink: null })), { ok: true });
+  // A malformed link is treated as no link.
+  assert.deepEqual(check(GOOD, ctx({ bookingLink: "javascript:alert(1)" })), { ok: true });
+});
+
 test("no dealer name fails closed", () => {
   const c = ctx({ dealerName: "" });
   assert.equal(checkReply(replySubject(c), composeReply(GOOD, ""), c).ok, false);

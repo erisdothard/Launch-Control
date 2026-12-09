@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { BOOKING_DEFAULTS, hoursToJson, parseHours, type BookingSettings, type BookingSettingsInput } from "@/lib/booking/slots";
 import { getStoreClient, type StoreClient } from "./db";
 
 // Lead intake points (migration 20261208000003_lead_intake.sql): one secret URL per dealer or source,
@@ -26,6 +27,10 @@ export interface IntakeEndpoint {
   replyNote: string;
   /** False until migration 20261208000004 is applied: the reply settings can't be read or saved. */
   replySettingsReady: boolean;
+  /** Booking link settings (migration 20261208000005); the defaults until it is applied. */
+  booking: BookingSettings;
+  /** False until migration 20261208000005 is applied. */
+  bookingReady: boolean;
 }
 
 export const INTAKE_LABEL_MAX = 120;
@@ -43,6 +48,30 @@ interface EndpointRow {
   dealer_name?: string | null;
   send_account_id?: string | null;
   reply_note?: string | null;
+  booking_enabled?: boolean | null;
+  booking_hours?: unknown;
+  booking_slot_minutes?: number | null;
+  booking_days_ahead?: number | null;
+  booking_min_notice_minutes?: number | null;
+  booking_timezone?: string | null;
+  booking_visit_types?: string[] | null;
+  booking_address?: string | null;
+}
+
+const BOOKING_COLUMNS =
+  "booking_enabled, booking_hours, booking_slot_minutes, booking_days_ahead, booking_min_notice_minutes, booking_timezone, booking_visit_types, booking_address";
+
+function bookingOf(r: EndpointRow): BookingSettings {
+  return {
+    enabled: r.booking_enabled === true,
+    hours: r.booking_hours === undefined ? BOOKING_DEFAULTS.hours : parseHours(r.booking_hours),
+    slotMinutes: r.booking_slot_minutes ?? BOOKING_DEFAULTS.slotMinutes,
+    daysAhead: r.booking_days_ahead ?? BOOKING_DEFAULTS.daysAhead,
+    minNoticeMinutes: r.booking_min_notice_minutes ?? BOOKING_DEFAULTS.minNoticeMinutes,
+    timeZone: r.booking_timezone || BOOKING_DEFAULTS.timeZone,
+    visitTypes: r.booking_visit_types?.length ? r.booking_visit_types : BOOKING_DEFAULTS.visitTypes,
+    address: r.booking_address ?? "",
+  };
 }
 
 const untyped = (c: StoreClient) => c as unknown as SupabaseClient;
@@ -55,10 +84,16 @@ export async function getIntakeEndpoints(client?: StoreClient): Promise<IntakeEn
   const db = untyped(await getStoreClient(client));
   const table = () => db.from("lead_intake_endpoints");
   let ready = true;
-  const first = await table().select(`${BASE_COLUMNS}, ${REPLY_COLUMNS}`).order("created_at", { ascending: true });
+  let bookingReady = true;
+  const first = await table().select(`${BASE_COLUMNS}, ${REPLY_COLUMNS}, ${BOOKING_COLUMNS}`).order("created_at", { ascending: true });
   let data: unknown[] | null = first.data;
   let error = first.error;
-  // Ahead of the reply migration the intake URLs still list and work; only the reply settings wait.
+  // Ahead of the booking migration the reply settings still work; ahead of the reply migration the
+  // intake URLs still list and work. Only the settings whose columns are missing wait.
+  if (error && missingColumn(error)) {
+    bookingReady = false;
+    ({ data, error } = await table().select(`${BASE_COLUMNS}, ${REPLY_COLUMNS}`).order("created_at", { ascending: true }));
+  }
   if (error && missingColumn(error)) {
     ready = false;
     ({ data, error } = await table().select(BASE_COLUMNS).order("created_at", { ascending: true }));
@@ -99,6 +134,8 @@ export async function getIntakeEndpoints(client?: StoreClient): Promise<IntakeEn
       sendAccountId: r.send_account_id ?? null,
       replyNote: r.reply_note ?? "",
       replySettingsReady: ready,
+      booking: bookingOf(r),
+      bookingReady,
     };
   });
 }
@@ -151,6 +188,47 @@ export async function updateIntakeReplySettings(id: string, patch: Partial<Intak
     ...(patch.replyNote !== undefined && { reply_note: patch.replyNote.trim() || null }),
   };
   const { data, error } = await db.from("lead_intake_endpoints").update(row).eq("id", id).select("id");
+  if (error) throw error;
+  return (data ?? []).length > 0;
+}
+
+/** The booking settings of one intake point, with what turning booking on needs. Null when no such row. */
+export async function getIntakeBookingState(
+  id: string,
+  client?: StoreClient,
+): Promise<{ booking: BookingSettings; dealerName: string; sendAccountId: string | null } | null> {
+  const db = untyped(await getStoreClient(client));
+  const { data, error } = await db.from("lead_intake_endpoints").select(`id, dealer_name, send_account_id, ${BOOKING_COLUMNS}`).eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const r = data as EndpointRow;
+  return { booking: bookingOf(r), dealerName: r.dealer_name ?? "", sendAccountId: r.send_account_id ?? null };
+}
+
+/** Booking link on or off. False when no such row. */
+export async function setIntakeBookingEnabled(id: string, enabled: boolean, client?: StoreClient): Promise<boolean> {
+  const db = untyped(await getStoreClient(client));
+  const { data, error } = await db.from("lead_intake_endpoints").update({ booking_enabled: enabled }).eq("id", id).select("id");
+  if (error) throw error;
+  return (data ?? []).length > 0;
+}
+
+/** Saves an intake point's booking settings, already checked (lib/booking/slots.ts validateBookingSettings). */
+export async function updateIntakeBookingSettings(id: string, s: BookingSettingsInput, client?: StoreClient): Promise<boolean> {
+  const db = untyped(await getStoreClient(client));
+  const { data, error } = await db
+    .from("lead_intake_endpoints")
+    .update({
+      booking_hours: hoursToJson(s.hours),
+      booking_slot_minutes: s.slotMinutes,
+      booking_days_ahead: s.daysAhead,
+      booking_min_notice_minutes: s.minNoticeMinutes,
+      booking_timezone: s.timeZone,
+      booking_visit_types: s.visitTypes,
+      booking_address: s.address || null,
+    })
+    .eq("id", id)
+    .select("id");
   if (error) throw error;
   return (data ?? []).length > 0;
 }

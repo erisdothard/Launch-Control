@@ -23,6 +23,8 @@ export interface ResendSend {
   html?: string | null;
   replyTo: string;
   inReplyTo?: string | null;
+  /** Small server-made files (a calendar invite); Resend takes them base64 in the same request. */
+  attachments?: { filename: string; content: Buffer; contentType: string }[];
 }
 
 export async function sendViaResend(msg: ResendSend): Promise<{ id: string }> {
@@ -31,9 +33,19 @@ export async function sendViaResend(msg: ResendSend): Promise<{ id: string }> {
     headers["In-Reply-To"] = msg.inReplyTo;
     headers.References = msg.inReplyTo;
   }
+  const attachments = (msg.attachments ?? []).map((a) => ({ filename: a.filename, content: a.content.toString("base64"), content_type: a.contentType }));
   return resendFetch<{ id: string }>("/emails", {
     method: "POST",
-    body: JSON.stringify({ from: msg.from, to: [msg.to], subject: msg.subject, text: msg.text, ...(msg.html ? { html: msg.html } : {}), reply_to: msg.replyTo, headers }),
+    body: JSON.stringify({
+      from: msg.from,
+      to: [msg.to],
+      subject: msg.subject,
+      text: msg.text,
+      ...(msg.html ? { html: msg.html } : {}),
+      reply_to: msg.replyTo,
+      headers,
+      ...(attachments.length ? { attachments } : {}),
+    }),
   });
 }
 

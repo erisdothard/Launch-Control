@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import LocalDate from "@/components/admin/LocalDate";
 import { createIntakeEndpointAction, saveIntakeReplySettingsAction, setIntakeAutoReplyAction, setIntakeEndpointActiveAction } from "./intakeActions";
 import { Switch } from "./AutomationSection";
+import BookingLinkSettings from "./BookingLinkSettings";
+import type { BookingSettings } from "@/lib/booking/slots";
 
 // Lead intake (dealer product, steps 1 and 2): the secret URLs a dealer's lead sources post to. Each
 // one takes ADF XML, Boats Group LeadFlow JSON, or a forwarded lead email, and every lead that
@@ -27,6 +29,9 @@ export interface IntakeEndpointView {
   replyNote: string;
   /** False until the instant-reply migration is applied. */
   replySettingsReady: boolean;
+  /** Booking link settings (step 3), and false until its migration is applied. */
+  booking: BookingSettings;
+  bookingReady: boolean;
 }
 
 /** A connected address a reply can be sent from. */
@@ -46,6 +51,8 @@ interface LeadIntakeSectionProps {
   loadError: string | null;
   /** The demo has no service key, so its URLs refuse every post. */
   demo: boolean;
+  /** Why this deployment can't make booking links; null when it can. */
+  bookingServerNote: string | null;
 }
 
 const CARD = "card p-5 sm:p-8";
@@ -185,7 +192,7 @@ function InstantReply({ endpoint, accounts }: { endpoint: IntakeEndpointView; ac
   );
 }
 
-function EndpointRow({ endpoint, accounts }: { endpoint: IntakeEndpointView; accounts: SendingAccountView[] }) {
+function EndpointRow({ endpoint, accounts, bookingServerNote }: { endpoint: IntakeEndpointView; accounts: SendingAccountView[]; bookingServerNote: string | null }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [note, setNote] = useState<Note>(null);
@@ -242,11 +249,14 @@ function EndpointRow({ endpoint, accounts }: { endpoint: IntakeEndpointView; acc
         )}
       </p>
       <InstantReply endpoint={endpoint} accounts={accounts} />
+      {endpoint.replySettingsReady && (
+        <BookingLinkSettings endpointId={endpoint.id} label={endpoint.label} booking={endpoint.booking} ready={endpoint.bookingReady} serverNote={bookingServerNote} />
+      )}
     </li>
   );
 }
 
-export default function LeadIntakeSection({ endpoints, accounts, loadError, demo }: LeadIntakeSectionProps) {
+export default function LeadIntakeSection({ endpoints, accounts, loadError, demo, bookingServerNote }: LeadIntakeSectionProps) {
   const router = useRouter();
   const [label, setLabel] = useState("");
   const [note, setNote] = useState<Note>(null);
@@ -307,7 +317,7 @@ export default function LeadIntakeSection({ endpoints, accounts, loadError, demo
             <p className={LEDE}>Anyone with an address can post leads to it, so share it only with the lead source. Turn it off if it gets out.</p>
             <ul className="mt-5">
               {endpoints.map((e) => (
-                <EndpointRow key={e.id} endpoint={e} accounts={accounts} />
+                <EndpointRow key={e.id} endpoint={e} accounts={accounts} bookingServerNote={bookingServerNote} />
               ))}
             </ul>
           </>

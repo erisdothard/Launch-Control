@@ -1,0 +1,112 @@
+// Every word the buyer sees from the booking link: the public page (app/book/[token]), the answers
+// of its actions, and the confirmation, change and cancel emails. One file, so the wording can be
+// read, reviewed and changed in one place. No imports: the page, the server and the tests load it.
+// {name} placeholders are filled by fill(); a missing value leaves the placeholder's sentence out
+// only where the caller says so.
+
+export const BOOKING_COPY = {
+  page: {
+    title: "Book a visit",
+    metaTitle: "Book a visit",
+    eyebrow: "Visit and test ride booking",
+    lede: "Pick a time to come in. It takes a few seconds and you can change it later from this same page.",
+    vehicle: "You asked about the {vehicle}.",
+    address: "Where",
+    visitType: "What would you like to do?",
+    day: "Pick a day",
+    time: "Pick a time",
+    times: "Times on {day}",
+    timeZone: "Times are shown in {zone}.",
+    noSlots: "There are no open times in the next few days. Reply to the email you got and the team will find a time with you.",
+    confirmHeading: "Confirm your visit",
+    summary: "{visitType} on {day} at {time}",
+    name: "Your name",
+    phone: "Mobile number",
+    phoneHint: "So the team can reach you if anything changes.",
+    confirm: "Confirm visit",
+    confirming: "Booking…",
+    back: "Pick another time",
+    bookedHeading: "You're booked",
+    booked: "{visitType} on {day} at {time}.",
+    bookedEmail: "A confirmation with a calendar invite is on its way to your email.",
+    bookedNoEmail: "We couldn't send the confirmation email, but your visit is booked. Keep this page or take a screenshot.",
+    change: "Change time",
+    cancel: "Cancel visit",
+    cancelAsk: "Cancel this visit?",
+    cancelYes: "Yes, cancel it",
+    cancelNo: "Keep it",
+    cancelling: "Cancelling…",
+    cancelledHeading: "Your visit is cancelled",
+    cancelled: "Pick a new time below whenever you're ready.",
+    changeHeading: "Pick a new time",
+    unavailableHeading: "This booking link isn't working",
+    invalid: "The link may be incomplete. Open it again from the email you got, or reply to that email and the team will set a time with you.",
+    closed: "Online booking isn't open right now. Reply to the email you got and the team will set a time with you.",
+    notConfigured: "Online booking isn't available here.",
+    footer: "Booking for {dealer}.",
+  },
+  errors: {
+    invalid: "This booking link isn't valid. Open it again from your email.",
+    closed: "Online booking isn't open right now. Reply to your email and the team will set a time with you.",
+    rateLimited: "Too many changes in a short time. Wait a little and try again, or reply to your email.",
+    name: "Add your name.",
+    nameLong: "Keep your name under 120 characters.",
+    phone: "Add a mobile number with at least seven digits.",
+    visitType: "Pick what you'd like to do.",
+    slot: "Pick a time from the list.",
+    taken: "That time was just taken. Pick another one.",
+    nothingToCancel: "There's no upcoming visit to cancel.",
+    failed: "Something went wrong and nothing was booked. Try again in a moment.",
+  },
+  email: {
+    bookedSubject: "Your {visitType} at {dealer}: {day} at {time}",
+    changedSubject: "New time for your {visitType} at {dealer}: {day} at {time}",
+    cancelledSubject: "Your {visitType} at {dealer} is cancelled",
+    greeting: "Hi {first},",
+    greetingNoName: "Hi,",
+    booked: "Your {visitType} at {dealer} is booked for {day} at {time} ({zone}).",
+    changed: "Your {visitType} at {dealer} is now on {day} at {time} ({zone}).",
+    cancelled: "Your {visitType} at {dealer} on {day} at {time} is cancelled.",
+    vehicle: "You asked about the {vehicle}.",
+    address: "Address: {address}",
+    manage: "Need a different time, or can't make it? Change or cancel here: {link}",
+    rebook: "If you'd like to pick a new time, use the same link: {link}",
+    invite: "The calendar invite is attached.",
+    signOff: "The {dealer} team",
+    disclosure: "This confirmation was sent automatically for {dealer}.",
+    icsSummary: "{visitType} at {dealer}",
+    icsDescription: "Change or cancel: {link}",
+  },
+  crm: {
+    nextAction: "Visit booked {date}",
+    statusReason: "Visit booked {date}",
+    nextActionCancelled: "Visit cancelled: call to rebook",
+    eventTitle: "{visitType}: {name}",
+    eventNotes: "Booked by the buyer from the booking link.\nPhone: {phone}\nVehicle: {vehicle}",
+    note: "Booked their {visitType} for {when} from the booking link.",
+    noteChanged: "Moved their {visitType} to {when} from the booking link.",
+    noteCancelled: "Cancelled their {visitType} on {when} from the booking link.",
+    activityBooked: "visit booked from the booking link",
+    activityChanged: "visit moved from the booking link",
+    activityCancelled: "visit cancelled from the booking link",
+  },
+  settings: {
+    hoursClosed: "Open hours on {day} need an opening time before the closing time.",
+    hoursFormat: "Open hours must be times like 09:00.",
+    noOpenDay: "Open at least one day.",
+    slot: "Pick a slot length between {min} and {max} minutes.",
+    daysAhead: "Days ahead must be between {min} and {max}.",
+    notice: "Minimum notice must be between 0 and {max} hours.",
+    timeZone: "Pick a time zone from the list.",
+    visitTypes: "Add between one and {max} visit types, each under {len} characters.",
+    address: "Keep the address under {max} characters.",
+  },
+} as const;
+
+/** "{a} and {b}" with values; a placeholder with no value is left empty. */
+export function fill(template: string, values: Record<string, string | number | null | undefined>): string {
+  return template.replace(/\{(\w+)\}/g, (_, key: string) => {
+    const v = values[key];
+    return v === null || v === undefined ? "" : String(v);
+  });
+}

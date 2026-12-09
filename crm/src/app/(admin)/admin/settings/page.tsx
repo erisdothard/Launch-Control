@@ -22,6 +22,7 @@ import { getMyPrefs } from "@/lib/store/prefs";
 import { getTeam, memberOf } from "@/lib/store/team";
 import { getIntakeEndpoints, type IntakeEndpoint } from "@/lib/store/leadIntake";
 import LeadIntakeSection from "./LeadIntakeSection";
+import { bookingNotReady } from "@/lib/booking/server";
 
 interface SettingsPageProps {
   searchParams: Promise<{ gmail?: string; outlook?: string; tab?: string }>;
@@ -141,7 +142,10 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                   sendAccountId: e.sendAccountId,
                   replyNote: e.replyNote,
                   replySettingsReady: e.replySettingsReady,
+                  booking: e.booking,
+                  bookingReady: e.bookingReady,
                 }))}
+                bookingServerNote={bookingNotReady()}
                 accounts={live.map((a) => ({ id: a.id, address: a.address }))}
                 loadError={intakeError}
                 demo={isDemoMode()}

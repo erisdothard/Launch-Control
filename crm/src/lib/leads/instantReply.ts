@@ -6,6 +6,7 @@ import { isDemoMode } from "@/lib/demo/mode";
 import { findOptOut, optOutMessage } from "@/lib/email/optOut";
 import { sendEmail } from "@/lib/email/send";
 import { logActivity } from "@/lib/store/activity";
+import { bookingLinkFor } from "@/lib/booking/server";
 import { buildReplyPrompt, checkReply, composeReply, replySubject, type ReplyContext } from "./instantReplyCore";
 import type { NormalizedLead } from "./inboundCore";
 
@@ -180,7 +181,9 @@ export async function replyToNewLead(db: Db, input: NewLeadReply): Promise<void>
       optOutUnknown = true;
     }
 
-    const ctx: ReplyContext = { lead, dealerName: settings.dealerName, replyNote: settings.replyNote };
+    // Booking link on: the reply's next step is the lead's own booking page (null when it is off).
+    const bookingLink = await bookingLinkFor(db, leadId, settings.id);
+    const ctx: ReplyContext = { lead, dealerName: settings.dealerName, replyNote: settings.replyNote, bookingLink };
     let body: string;
     try {
       body = composeReply(await writeReply(ctx), settings.dealerName);

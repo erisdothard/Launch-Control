@@ -88,9 +88,30 @@ export interface OutboundEmail {
    * cold mail, whatever the thread holds yet. Ignored when `cold` is set.
    */
   inbound?: boolean;
+  /**
+   * Small files the server made for this email (the booking link's calendar invite), sent as they
+   * are. Not uploaded anywhere and not kept on the stored copy.
+   */
+  generatedFiles?: OutboundFile[];
 }
 
 const MAX_BODY = 20_000;
+const MAX_GENERATED_FILES = 3;
+const MAX_GENERATED_BYTES = 256 * 1024;
+
+/** A server-made file: few, small, and with a name and type that can't break the MIME headers. */
+function validGenerated(f: OutboundFile): boolean {
+  return (
+    typeof f.filename === "string" &&
+    f.filename.length > 0 &&
+    f.filename.length <= 100 &&
+    !/[\r\n"]/.test(f.filename) &&
+    Buffer.isBuffer(f.content) &&
+    f.content.length <= MAX_GENERATED_BYTES &&
+    /^[\w.+-]+\/[\w.+-]+(?:; ?[\w-]+=[\w.-]+)*$/.test(f.contentType) &&
+    !f.cid
+  );
+}
 const MAX_SUBJECT = 200;
 const MAX_RECIPIENTS = 50;
 export const MAX_ATTACHMENT_BYTES = MAX_TOTAL_ATTACHMENT_BYTES;
@@ -178,6 +199,8 @@ export async function sendEmail(input: OutboundEmail): Promise<SendResult> {
   if (leaked) return { ok: false, code: "content", error: `Not sent: ${leaked}. Fix the wording and send it again.` };
   if (files.length > 10 || files.some((f) => !validAttachment(f))) return { ok: false, error: "One of the attachments isn't valid. Remove it and attach it again." };
   if (files.reduce((n, f) => n + f.size, 0) > MAX_ATTACHMENT_BYTES) return { ok: false, error: `Attachments add up to more than ${MAX_TOTAL_MB} MB.` };
+  const generated = input.generatedFiles ?? [];
+  if (generated.length > MAX_GENERATED_FILES || !generated.every(validGenerated)) return { ok: false, error: "One of the attached files isn't valid." };
 
   // The service role; on the client demo (no service key by design) the signed-in demo visitor.
   const supabase = await adminOrDemoClient();
@@ -295,7 +318,7 @@ export async function sendEmail(input: OutboundEmail): Promise<SendResult> {
       const lastInbound = [...thread].reverse().find((m) => m.direction === "in");
       const inReplyTo = reply?.messageIdHeader ?? (lastInbound ? await headerFor(lastInbound.id) : null);
       const replyTo = lead ? replyAddressFor(lead.id) : account.address;
-      const sent = await sendViaResend({ from, to: toLine, subject, ...signed, replyTo, inReplyTo });
+      const sent = await sendViaResend({ from, to: toLine, subject, ...signed, replyTo, inReplyTo, attachments: generated });
       providerMessageId = sent.id;
     } else if (account.provider === "outlook") {
       // Without an explicit reply, thread under the recipient's own last message; bounce notices
@@ -316,7 +339,7 @@ export async function sendEmail(input: OutboundEmail): Promise<SendResult> {
         // Outlook mail embeds the signature logo and the drawn name so they show even where remote
         // images are blocked (and Outlook for Windows, which loads no web fonts).
         ...(designed ? { html: emailHtml(body, signature, "cid", nameImage ?? undefined) } : {}),
-        attachments: designed ? [...outbound, signatureLogoFile(), ...(nameImage ? [signatureNameFile(nameImage)] : [])] : outbound,
+        attachments: designed ? [...outbound, ...generated, signatureLogoFile(), ...(nameImage ? [signatureNameFile(nameImage)] : [])] : [...outbound, ...generated],
         inReplyTo,
         headers,
       });
@@ -330,7 +353,7 @@ export async function sendEmail(input: OutboundEmail): Promise<SendResult> {
       const threadId =
         reply?.provider === "gmail" && reply.accountId === account.id ? reply.providerThreadId : lastGmail ? await threadFor(lastGmail.id) : null;
       const inReplyTo = reply?.messageIdHeader ?? (lastInbound ? await headerFor(lastInbound.id) : null);
-      const sent = await sendViaGmail(await accessTokenFor(refreshToken), { from, to: toLine, cc, bcc, subject, ...signed, attachments: outbound, threadId, inReplyTo, headers });
+      const sent = await sendViaGmail(await accessTokenFor(refreshToken), { from, to: toLine, cc, bcc, subject, ...signed, attachments: [...outbound, ...generated], threadId, inReplyTo, headers });
       providerMessageId = sent.id;
       providerThreadId = sent.threadId;
       messageIdHeader = sent.messageId;
