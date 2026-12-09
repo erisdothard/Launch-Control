@@ -331,3 +331,19 @@ def test_a_hero_without_a_photo_takes_an_approved_landscape_photo() -> None:
     pinned = runner._pin_brand(builder.Built(site, {}), dirn, pool)
     assert pinned.site["hero"]["image"]["src"] == "https://store.test/p/car.jpg"
     SiteContent.model_validate(pinned.site)
+
+
+def test_logos_never_fill_section_images_and_the_hero_photo_is_not_repeated() -> None:
+    cap = fake_capture()
+    dirn = {"logo": "img-1", "hero_image": "img-2", "story_image": None, "gallery": [],
+            "colors": {"primary": "#f4d21f", "secondary": None, "tertiary": None}}
+    pool = runner.picked(cap, dirn)
+    raw = model_site()
+    raw["sections"][1]["image"] = "img-2"  # the hero photo again, in the story
+    raw["sections"][3]["images"] = ["img-1", "img-2"]  # the logo as a media image
+    site = builder.resolve(raw, pool, {"https://example.com/team"})
+    pinned = runner._pin_brand(builder.Built(site, {}), dirn, pool).site
+    assert pinned["hero"]["image"]["src"] == "https://store.test/p/car.jpg"
+    assert pinned["sections"][1]["image"] is None
+    assert pinned["sections"][3]["images"] == []
+    SiteContent.model_validate(pinned)

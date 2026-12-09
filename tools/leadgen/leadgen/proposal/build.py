@@ -245,6 +245,8 @@ The concept website:
   materials say", "his profile lists", "per the report") and never write defensive asides ("not to
   us", "belongs to X, not Y"): state the fact correctly and positively ("raced the ex-TRG GTO.R")
   and let a To confirm mark carry any doubt. No pointers to other sections ("see the media below").
+- No placeholder notes on the site ("contact details to come", "photos to follow", "coming soon"):
+  what is missing goes in toConfirm only, and the section simply does without it.
 - Button labels fit on one line on a phone: four words or fewer ("Ask about a seat").
 - Write prices the client gave as plain words a buyer reads ("From $N per person per event"), never
   as shorthand.
@@ -252,6 +254,8 @@ The concept website:
   repeated in the lead.
 
 The proposal (from Launch Control to the company):
+- Written to the company in the second person ("you", "your") from start to finish; never switch to
+  "they" or their name in the third person.
 - headline: about them and what they get, not about us. intro: two or three sentences.
 - today: what is weak today, specific and fair (no site of their own, inquiries scattered across social
   messages and profiles on other organisations' sites, nothing to capture an inquiry...). Only what the

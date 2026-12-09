@@ -57,30 +57,23 @@ export function ConceptHero({ site }: { site: SiteContent }) {
         <div aria-hidden="true" className="absolute inset-0 -z-10">
           {/* Subject kept to the right of the type on desktop; the veil only covers where the type sits. */}
           <Picture image={hero.image} fill priority sizes="100vw" className="object-cover object-[70%_center]" />
-          <div className="absolute inset-0 bg-[var(--lc-bg)]/65 md:bg-transparent md:bg-gradient-to-r md:from-[var(--lc-bg)] md:from-25% md:via-[var(--lc-bg)]/60 md:via-50% md:to-transparent md:to-75%" />
+          <div className="absolute inset-0 bg-[var(--lc-bg)]/65 md:bg-transparent md:bg-gradient-to-r md:from-[var(--lc-bg)] md:from-35% md:via-[var(--lc-bg)]/75 md:via-55% md:to-transparent md:to-85%" />
           <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[var(--lc-bg)] to-transparent" />
         </div>
       ) : null}
       <div className={`mx-auto flex ${hero.image ? "min-h-[min(88svh,52rem)]" : "min-h-[min(64svh,40rem)]"} max-w-[75rem] flex-col justify-center px-6 pb-20 pt-16 lg:px-12 lg:pb-28`}>
         <Stripe className="mb-8" />
         {hero.eyebrow.length > 0 && (
-          <ul className="lc-label m-0 mb-6 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 text-[var(--lc-accent)]">
-            {hero.eyebrow.map((item, i) => (
-              <li key={item} className="flex gap-x-3">
-                {item}
-                {i < hero.eyebrow.length - 1 && (
-                  <span aria-hidden="true" className="text-[var(--lc-subtle)]">
-                    ·
-                  </span>
-                )}
-              </li>
+          <ul className="lc-label m-0 mb-6 flex list-none flex-wrap gap-x-6 gap-y-1 p-0 text-[var(--lc-accent)]">
+            {hero.eyebrow.map((item) => (
+              <li key={item}>{item}</li>
             ))}
           </ul>
         )}
-        <h1 id="hero-title" className={`lc-hero max-w-[17ch]`}>
+        <h1 id="hero-title" className={`lc-hero max-w-[17ch] ${hero.image ? "md:max-w-[52%]" : ""}`}>
           {hero.title}
         </h1>
-        <p className={`lc-lead mt-8 max-w-[52ch] text-[var(--lc-muted)]`}>{hero.body}</p>
+        <p className={`lc-lead mt-8 max-w-[52ch] text-[var(--lc-muted)] ${hero.image ? "md:max-w-[46%]" : ""}`}>{hero.body}</p>
         <div className="mt-10 flex flex-wrap gap-4">
           <a href={inquireHref(hero.primaryCta.path)} className="lc-btn lc-btn-primary">
             {hero.primaryCta.label}

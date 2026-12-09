@@ -16,10 +16,10 @@ interface ProposalViewProps {
   conceptHref: string;
 }
 
-function Points({ points }: { points: string[] }) {
+function Points({ points, twoUp = false }: { points: string[]; twoUp?: boolean }) {
   if (points.length === 0) return null;
   return (
-    <ul className="m-0 list-none border-t border-[var(--lc-border)] p-0">
+    <ul className={`m-0 list-none border-t border-[var(--lc-border)] p-0 ${twoUp ? "lg:grid lg:grid-cols-2 lg:gap-x-12" : ""}`}>
       {points.map((point, i) => (
         <li key={point} className="grid grid-cols-[2.5rem_1fr] items-baseline gap-3 border-b border-[var(--lc-border)] py-4">
           <span className="lc-label tabular-nums" style={{ color: stripeColor(i) }}>
@@ -38,7 +38,7 @@ function Collage({ desktop, mobile, label }: { desktop: ProposalImage | null; mo
   return (
     <div className="relative pb-10 sm:pb-16">
       {desktop ? (
-        <div className="hidden sm:ml-[18%] sm:block">
+        <div className="hidden sm:ml-[24%] sm:block">
           <BrowserFrame image={desktop} sizes="(min-width: 1024px) 560px, 80vw" label={label} />
         </div>
       ) : null}
@@ -46,7 +46,7 @@ function Collage({ desktop, mobile, label }: { desktop: ProposalImage | null; mo
         <PhoneFrame
           image={mobile}
           sizes="(min-width: 640px) 200px, 260px"
-          className={`mx-auto w-[260px] ${desktop ? "sm:absolute sm:bottom-0 sm:left-0 sm:mx-0 sm:w-[30%] sm:max-w-[200px]" : ""}`}
+          className={`mx-auto w-[260px] ${desktop ? "sm:absolute sm:bottom-0 sm:left-0 sm:mx-0 sm:w-[22%] sm:max-w-[170px]" : ""}`}
         />
       ) : null}
     </div>
@@ -64,8 +64,9 @@ export default function ProposalView({ site, proposal, view, conceptHref }: Prop
             <BrandMark className="h-6 w-auto shrink-0" />
             <span className="hidden sm:inline">{P.brand}</span>
           </span>
-          <a href={conceptHref} className="lc-btn lc-btn-nav">
-            {P.openConcept}
+          <a href={conceptHref} className="lc-btn lc-btn-nav whitespace-nowrap">
+            <span className="sm:hidden">{P.conceptShort}</span>
+            <span className="hidden sm:inline">{P.openConcept}</span>
           </a>
         </div>
       </header>
@@ -83,24 +84,20 @@ export default function ProposalView({ site, proposal, view, conceptHref }: Prop
 
         <Section id="today" tone="surface">
           <SectionHead id="today" title={today.title} intro={today.body} index={0} />
-          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
-            <div className="lg:col-span-5">
-              <Points points={today.points} />
+          {view.current?.desktop || view.current?.mobile ? (
+            <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
+              <div className="lg:col-span-5">
+                <Points points={today.points} />
+              </div>
+              <div className="lg:col-span-7">
+                <p className="lc-label mb-4 text-[var(--lc-subtle)]">{P.currentLabel}</p>
+                <Collage desktop={view.current.desktop} mobile={view.current.mobile} label={view.current.url} />
+              </div>
             </div>
-            <div className="lg:col-span-7">
-              {view.current?.desktop || view.current?.mobile ? (
-                <>
-                  <p className="lc-label mb-4 text-[var(--lc-subtle)]">{P.currentLabel}</p>
-                  <Collage desktop={view.current.desktop} mobile={view.current.mobile} label={view.current.url} />
-                </>
-              ) : (
-                <div className="border border-dashed border-[var(--lc-subtle)] p-6 sm:p-8">
-                  <p className="lc-title">{P.noSiteTitle}</p>
-                  <p className="mt-3 max-w-[48ch] text-[var(--lc-muted)]">{P.noSiteBody}</p>
-                </div>
-              )}
-            </div>
-          </div>
+          ) : (
+            // No site of their own: nothing to picture, so the points run across the section in two columns.
+            <Points points={today.points} twoUp />
+          )}
         </Section>
 
         <Section id="site">

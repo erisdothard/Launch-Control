@@ -96,16 +96,34 @@ def _placed_srcs(site: dict[str, Any]) -> set[str]:
     return found
 
 
+def _scrub(v: Any, drop: set[str]) -> Any:
+    """A copy with every image whose src is in `drop` removed: image slots become None, lists lose it."""
+    if isinstance(v, dict):
+        if isinstance(v.get("src"), str) and v["src"] in drop:
+            return None
+        return {k: _scrub(x, drop) for k, x in v.items()}
+    if isinstance(v, list):
+        kept = [_scrub(x, drop) for x in v]
+        return [x for x, orig in zip(kept, v, strict=True) if not (x is None and isinstance(orig, dict) and "src" in orig)]
+    return v
+
+
 def _pin_brand(built: builder.Built, dirn: dict[str, Any], cap: Capture) -> builder.Built:
     """Colours and logo come from the direction, whatever a build or revision wrote."""
     brand = {**built.site["brand"], "colors": dirn["colors"]}
     logo = next((c for c in cap.images if c.id == dirn.get("logo")), None)
     brand["logo"] = {**logo.stored, "alt": logo.alt or f"{brand.get('name', '')} logo"} if logo else None
     hero = dict(built.site["hero"])
-    # A logo is never the hero photo: stretched full-bleed it turns into a cropped, faded wallpaper.
+    # A logo is never a photo: stretched into the hero or a section image it turns into a soft,
+    # cropped wallpaper. The logo lives in the nav and footer only.
     logo_srcs = {c.stored["src"] for c in cap.images if c.kind == "logo"}
+    sections = _scrub(built.site.get("sections") or [], logo_srcs)
     if hero.get("image") and hero["image"].get("src") in logo_srcs:
         hero["image"] = None
+    # The same photo twice reads as "they only have one photo": a hero photo leaves the sections.
+    if hero.get("image"):
+        sections = _scrub(sections, {hero["image"]["src"]})
+    built = builder.Built({**built.site, "sections": sections}, built.proposal)
     if not hero.get("image"):
         # A race team's first screen without a photo reads as a text document: use the best landscape
         # photo the direction approved, in its order of preference.
