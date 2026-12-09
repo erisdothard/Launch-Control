@@ -18,7 +18,7 @@ from leadgen.store import Store, StoreError
 
 log = logging.getLogger(__name__)
 
-AGENTS = frozenset({"mission-control", "guardian", "prospector", "outreach-writer", "strategist"})
+AGENTS = frozenset({"mission-control", "guardian", "prospector", "outreach-writer", "strategist", "market-finder"})
 HALT_KEY = "outbound_halt"
 
 

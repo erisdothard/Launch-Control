@@ -37,6 +37,7 @@ from leadgen import (
     brief,
     campaigns,
     deliverability,
+    market_finder,
     mission_control,
     notify,
     outlook_sync,
@@ -179,6 +180,8 @@ def crew_pass(store: Store, check_due: bool) -> dict[str, bool]:
         run_agent("mission-control", lambda: mission_control.run_daily(store))
         run_agent("notify-brief", lambda: notify.send_brief(store))
         run_agent("strategist", lambda: strategist.run_weekly(store))
+        # Brands and makers entering the US, from the web (lead gen only searches Maps by town).
+        run_agent("market-finder", lambda: market_finder.run_weekly(store))
         # Not an agent (no agent_runs row): the weekly Pit Report video for /admin/ops.
         run_agent("pit-report", lambda: pit_report.run_weekly(store))
         # Not an agent either: the mail-tester score of one outreach-shaped email, every RUN_EVERY.

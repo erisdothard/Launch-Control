@@ -122,9 +122,9 @@ COMPANY = (
 # Booking businesses come second: 238 cold emails to them got 3 human replies, all declining (CRM,
 # Dec 7). Max marked parts sellers and street tuning shops "not a fit" (13 of 13 lost on the
 # 2026-10-17 and 11-08 runs), so parts stays last. Labels as in config.yaml segments plus the
-# icp-research segments.
+# icp-research and market_finder segments.
 SEGMENT_TIER = {
-    "Race car manufacturer": 0, "Specialty vehicle builder": 0, "Dealer / importer": 0,
+    "Race car manufacturer": 0, "Vehicle maker": 0, "Specialty vehicle builder": 0, "Dealer / importer": 0,
     "EV / powersports": 0,
     "Arrive & drive": 1, "Endurance team": 1, "Racing school": 1, "Driver development": 1,
     "Driving experience": 1, "Rental fleet": 1, "Motorsport club": 1,
