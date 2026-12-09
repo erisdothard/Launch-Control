@@ -50,6 +50,7 @@ export const CONCEPT_COPY = {
   },
   schedule: { all: "All", filter: "Filter the schedule", more: "Show all {count} rounds", less: "Show fewer" },
   choose: "Choose",
+  eyebrowSeparator: "/",
 } as const;
 
 export const PROPOSAL_COPY = {
@@ -64,6 +65,8 @@ export const PROPOSAL_COPY = {
   currentLabel: "Their site as it stands",
   conceptLabel: "The concept",
   contents: "In this proposal",
+  reply: "Email us",
+  replySubject: "Proposal for {name}",
   desktop: "Desktop",
   phone: "Phone",
   crmFeatures: [

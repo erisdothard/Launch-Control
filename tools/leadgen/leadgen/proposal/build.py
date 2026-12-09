@@ -255,6 +255,8 @@ The concept website:
 - Button labels fit on one line on a phone: four words or fewer ("Ask about a seat").
 - Write prices the client gave as plain words a buyer reads ("From $N per person per event"), never
   as shorthand.
+- A date said twice says the same thing: a note or footnote never gives a date that differs from its
+  event row.
 - Say each thing once: the location appears in the hero eyebrow or the contact block, not both and not
   repeated in the lead.
 
@@ -273,7 +275,10 @@ The proposal (from Launch Control to the company):
   quiet, two-way texting. The page already lists those four features, so the points never restate
   them: each point is a setup specific to one of their inquiry paths (what that lead carries, who it
   goes to, what the reply asks for).
+- site: at most three points, each about what a buyer can do on the page, not a list of its sections.
 - next: review the concept together, confirm the items marked To confirm, then we build and run it.
+  Each item to confirm is a plain sentence the client understands without our notes ("how you spell
+  a past teammate's name", never shorthand from our own notes).
   Never state a Launch Control price or a timeline.
 
 {NO_FABRICATION}

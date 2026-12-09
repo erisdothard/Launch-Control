@@ -65,16 +65,24 @@ export function ConceptHero({ site }: { site: SiteContent }) {
       <div className={`mx-auto flex ${hero.image ? "md:min-h-[min(88svh,52rem)]" : "min-h-[min(64svh,40rem)]"} max-w-[75rem] flex-col justify-center px-6 pb-20 ${hero.image ? "pt-6 md:pt-16" : "pt-16"} lg:px-12 lg:pb-28`}>
         <Stripe className="mb-8" />
         {hero.eyebrow.length > 0 && (
-          <ul className="lc-label m-0 mb-6 flex list-none flex-wrap gap-x-6 gap-y-1 p-0 text-[var(--lc-accent)]">
-            {hero.eyebrow.map((item) => (
-              <li key={item}>{item}</li>
+          // Stacked on a phone; in a row from sm, with a slash so two labels never read as one phrase.
+          <ul className="lc-label m-0 mb-6 flex list-none flex-col gap-y-1 p-0 text-[var(--lc-accent)] sm:flex-row sm:flex-wrap">
+            {hero.eyebrow.map((item, i) => (
+              <li key={item}>
+                {i > 0 ? (
+                  <span aria-hidden="true" className="mx-4 hidden text-[var(--lc-subtle)] sm:inline">
+                    {CONCEPT_COPY.eyebrowSeparator}
+                  </span>
+                ) : null}
+                {item}
+              </li>
             ))}
           </ul>
         )}
-        <h1 id="hero-title" className={`lc-hero max-w-[17ch] ${hero.image ? "md:max-w-[52%]" : ""}`}>
+        <h1 id="hero-title" className={`lc-hero max-w-[17ch] ${hero.image ? "md:max-w-[46%]" : ""}`}>
           {hero.title}
         </h1>
-        <p className={`lc-lead mt-8 max-w-[52ch] text-[var(--lc-muted)] ${hero.image ? "md:max-w-[46%]" : ""}`}>{hero.body}</p>
+        <p className={`lc-lead mt-8 max-w-[52ch] text-[var(--lc-muted)] ${hero.image ? "md:max-w-[42%]" : ""}`}>{hero.body}</p>
         <div className="mt-10 flex flex-wrap gap-4">
           <a href={inquireHref(hero.primaryCta.path)} className="lc-btn lc-btn-primary w-full sm:w-auto">
             {hero.primaryCta.label}

@@ -14,12 +14,21 @@ interface ProposalViewProps {
   proposal: ProposalContent;
   view: CapturedView;
   conceptHref: string;
+  /** The team member who built it; the next-steps panel gets a reply button when there is one. */
+  replyTo?: string | null;
+}
+
+/** Columns that come out even: pairs in two, threes in three, anything else in one. */
+function spread(count: number): string {
+  if (count % 2 === 0) return "lg:grid lg:grid-cols-2 lg:gap-x-12";
+  if (count % 3 === 0) return "lg:grid lg:grid-cols-3 lg:gap-x-10";
+  return "";
 }
 
 function Points({ points, twoUp = false }: { points: string[]; twoUp?: boolean }) {
   if (points.length === 0) return null;
   return (
-    <ul className={`m-0 list-none border-t border-[var(--lc-border)] p-0 ${twoUp ? "lg:grid lg:grid-cols-2 lg:gap-x-12" : ""}`}>
+    <ul className={`m-0 list-none border-t border-[var(--lc-border)] p-0 ${twoUp ? spread(points.length) : ""}`}>
       {points.map((point, i) => (
         <li key={point} className="grid grid-cols-[2.5rem_1fr] items-baseline gap-3 border-b border-[var(--lc-border)] py-4">
           <span className="lc-label tabular-nums text-[var(--lc-accent)]">
@@ -53,7 +62,7 @@ function Collage({ desktop, mobile, label }: { desktop: ProposalImage | null; mo
   );
 }
 
-export default function ProposalView({ site, proposal, view, conceptHref }: ProposalViewProps) {
+export default function ProposalView({ site, proposal, view, conceptHref, replyTo = null }: ProposalViewProps) {
   const [today, newSite, crm, next] = proposal.sections;
   const name = site.brand.name;
   return (
@@ -83,7 +92,7 @@ export default function ProposalView({ site, proposal, view, conceptHref }: Prop
             <p className="lc-label mt-10 text-[var(--lc-subtle)]">{P.preparedBy}</p>
           </div>
           {/* The page's four parts as a contents list: the reader sees the whole proposal at a glance. */}
-          <nav aria-label={P.contents} className="hidden lg:col-span-4 lg:block lg:self-end">
+          <nav aria-label={P.contents} className="hidden lg:col-span-4 lg:block lg:self-center">
             <p className="lc-label mb-4 text-[var(--lc-subtle)]">{P.contents}</p>
             <ol className="m-0 list-none border-t border-[var(--lc-border)] p-0">
               {proposal.sections.map((s, i) => (
@@ -154,11 +163,24 @@ export default function ProposalView({ site, proposal, view, conceptHref }: Prop
 
         <section id="next" aria-labelledby="next-title" className="bg-[var(--lc-panel)] text-[var(--lc-on-panel)]">
           <div className="mx-auto grid max-w-[75rem] grid-cols-1 gap-10 px-6 py-16 lg:grid-cols-12 lg:gap-12 lg:px-12 lg:py-20">
-            <div className="lg:col-span-5">
-              <p className="lc-label mb-4 opacity-80">04</p>
-              <h2 id="next-title" className="lc-display !text-[var(--lc-on-panel)]">
-                {next.title}
-              </h2>
+            <div className="flex flex-col gap-8 lg:col-span-5">
+              <div>
+                <p className="lc-label mb-4 opacity-80">04</p>
+                <h2 id="next-title" className="lc-display !text-[var(--lc-on-panel)]">
+                  {next.title}
+                </h2>
+              </div>
+              {/* The ways forward sit under the title: open the concept, or write back to whoever built it. */}
+              <div className="flex flex-col gap-3 sm:flex-row lg:flex-col lg:items-start">
+                <a href={conceptHref} className="lc-btn lc-btn-inverse w-full whitespace-nowrap sm:w-auto">
+                  {P.openConcept}
+                </a>
+                {replyTo ? (
+                  <a href={`mailto:${replyTo}?subject=${encodeURIComponent(fill(P.replySubject, { name }))}`} className="lc-btn lc-btn-outline-dark w-full whitespace-nowrap sm:w-auto">
+                    {P.reply}
+                  </a>
+                ) : null}
+              </div>
             </div>
             <div className="flex flex-col gap-6 lg:col-span-7">
               <p className="lc-lead max-w-[56ch]">{next.body}</p>
@@ -171,11 +193,6 @@ export default function ProposalView({ site, proposal, view, conceptHref }: Prop
                   ))}
                 </ul>
               )}
-              <div>
-                <a href={conceptHref} className="lc-btn lc-btn-inverse">
-                  {P.openConcept}
-                </a>
-              </div>
             </div>
           </div>
         </section>

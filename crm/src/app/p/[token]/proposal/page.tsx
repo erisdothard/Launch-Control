@@ -27,7 +27,7 @@ export default async function ProposalPage({ params }: ProposalPageProps) {
   if (!found?.proposal) notFound();
   return (
     <div className="lc-site" style={themeVars(LAUNCH_CONTROL_THEME) as CSSProperties}>
-      <ProposalView site={found.site} proposal={found.proposal} view={found.view} conceptHref={`/p/${token}`} />
+      <ProposalView site={found.site} proposal={found.proposal} view={found.view} replyTo={found.replyTo} conceptHref={`/p/${token}`} />
     </div>
   );
 }

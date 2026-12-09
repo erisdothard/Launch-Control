@@ -21,47 +21,53 @@ function Offers({ section }: { section: Of<"offers"> }) {
       <SectionHead id={section.id} title={section.title} intro={section.intro} />
       <ul className={`m-0 grid list-none grid-cols-1 border-t border-[var(--lc-border)] p-0 ${cols}`}>
         {section.items.map((item, index) => (
-          <li key={item.title} className={`${borders} transition-colors duration-150 hover:bg-[var(--lc-elevated)]/60`}>
-            <div className="flex h-full flex-col gap-4 py-8 sm:px-6">
-              {pictured && item.image ? (
-                // A drawing on white or a photo, both framed the same: one ratio across the row.
-                <div className="relative mb-2 aspect-[16/9] overflow-hidden border border-[var(--lc-border)] bg-[var(--lc-surface)]">
-                  <Picture
-                    image={item.image}
-                    fill
-                    sizes="(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw"
-                    className={item.image.width >= 2.4 * item.image.height ? "object-contain" : "object-cover"}
-                  />
-                </div>
-              ) : null}
-              {/* Same height with or without the To confirm chip, so titles line up across the row. */}
-              <div className="flex min-h-7 flex-wrap items-center gap-3">
-                <p className="lc-label tabular-nums text-[var(--lc-accent)]">
-                  {String(index + 1).padStart(2, "0")}
-                </p>
-                {item.confirm ? <ToConfirm /> : null}
+          // Each card is a subgrid of the row's tracks: number, title, copy, points, price and button sit
+          // on shared lines across the row however long each card's copy runs. Empty slots keep their row.
+          <li
+            key={item.title}
+            className={`${borders} ${pictured ? "row-span-7" : "row-span-6"} grid grid-rows-subgrid gap-y-4 py-8 transition-colors duration-150 hover:bg-[var(--lc-elevated)]/60 sm:px-6`}
+          >
+            {pictured && item.image ? (
+              // A drawing on white or a photo, both framed the same: one ratio across the row.
+              <div className="relative mb-2 aspect-[16/9] overflow-hidden border border-[var(--lc-border)] bg-[var(--lc-surface)]">
+                <Picture
+                  image={item.image}
+                  fill
+                  sizes="(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw"
+                  className={item.image.width >= 2.4 * item.image.height ? "object-contain" : "object-cover"}
+                />
               </div>
-              <h3 className="lc-title">{item.title}</h3>
-              {item.body ? <p className="max-w-[40ch] text-[var(--lc-muted)]">{item.body}</p> : null}
-              {item.points.length > 0 && (
-                <ul className="m-0 flex list-none flex-col gap-2 p-0">
-                  {item.points.map((point) => (
-                    <li key={point} className="grid grid-cols-[0.75rem_1fr] items-baseline gap-3 text-[var(--lc-text)]">
-                      <span aria-hidden="true" className="h-[2px] w-3 translate-y-[-0.3em] bg-[var(--lc-accent)]" />
-                      <span className="text-[1rem] leading-snug">{point}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <div className="mt-auto flex flex-col gap-4 pt-2">
-                {item.meta ? <p className="border-t border-[var(--lc-border)] pt-4 font-semibold leading-snug text-[var(--lc-text)]">{item.meta}</p> : null}
-                {item.cta ? (
-                  <a href={item.cta.path ? `#inquire-${item.cta.path}` : "#inquire"} className="lc-btn lc-btn-secondary w-full sm:w-fit">
-                    {item.cta.label}
-                  </a>
-                ) : null}
-              </div>
+            ) : null}
+            <div className="flex min-h-7 flex-wrap items-center gap-3">
+              <p className="lc-label tabular-nums text-[var(--lc-accent)]">{String(index + 1).padStart(2, "0")}</p>
+              {item.confirm ? <ToConfirm /> : null}
             </div>
+            <h3 className="lc-title">{item.title}</h3>
+            {item.body ? <p className="max-w-[40ch] text-[var(--lc-muted)]">{item.body}</p> : <span aria-hidden="true" />}
+            {item.points.length > 0 ? (
+              <ul className="m-0 flex list-none flex-col gap-2 p-0">
+                {item.points.map((point) => (
+                  <li key={point} className="grid grid-cols-[0.75rem_1fr] items-baseline gap-3 text-[var(--lc-text)]">
+                    <span aria-hidden="true" className="h-[2px] w-3 translate-y-[-0.3em] bg-[var(--lc-accent)]" />
+                    <span className="text-[1rem] leading-snug">{point}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <span aria-hidden="true" />
+            )}
+            {item.meta ? (
+              <p className="border-t border-[var(--lc-border)] pt-4 font-semibold leading-snug text-[var(--lc-text)]">{item.meta}</p>
+            ) : (
+              <span aria-hidden="true" />
+            )}
+            {item.cta ? (
+              <a href={item.cta.path ? `#inquire-${item.cta.path}` : "#inquire"} className="lc-btn lc-btn-secondary w-full self-start sm:w-fit">
+                {item.cta.label}
+              </a>
+            ) : (
+              <span aria-hidden="true" />
+            )}
           </li>
         ))}
       </ul>
@@ -83,37 +89,45 @@ function StoryBody({ section }: { section: Of<"story"> }) {
 }
 
 function Story({ section }: { section: Of<"story"> }) {
-  // The head always runs full width, so a long title never stacks into a narrow column. With a photo,
-  // the photo holds the left column and stays in view beside the story; without one, story and
-  // highlights sit side by side.
+  if (!section.image) {
+    // No photo: the story sits beside the title (no empty half beside a lone heading) and the
+    // highlights run across the section underneath, in columns that come out even.
+    return (
+      <Section id={section.id} tone="surface">
+        <SectionHead id={section.id} title={section.title} aside={<StoryBody section={section} />} />
+        <Highlights section={section} across />
+      </Section>
+    );
+  }
+  // With a photo: the head across, the photo holding the left column in view beside the story.
   return (
     <Section id={section.id} tone="surface">
       <SectionHead id={section.id} title={section.title} />
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
-        {section.image ? (
-          <div className="lg:col-span-5">
-            {/* A tight 4:5 crop on the subject: a wide frame brings in other people and sponsor walls. */}
-            <div className={`relative ${section.image.height > section.image.width ? "aspect-[4/5]" : "aspect-[4/3]"} overflow-hidden border border-[var(--lc-border)] lg:sticky lg:top-24`}>
-              <Picture image={section.image} fill sizes="(min-width: 1024px) 440px, 100vw" className="object-cover object-[50%_30%]" />
-            </div>
+        <div className="lg:col-span-5">
+          {/* A tight crop on the subject: a wide frame brings in other people and sponsor walls. */}
+          <div className={`relative ${section.image.height > section.image.width ? "aspect-[4/5]" : "aspect-[4/3]"} overflow-hidden border border-[var(--lc-border)] lg:sticky lg:top-24`}>
+            <Picture image={section.image} fill sizes="(min-width: 1024px) 440px, 100vw" className="object-cover object-[50%_30%]" />
           </div>
-        ) : null}
-        <div className={`flex flex-col gap-8 ${section.image ? "lg:col-span-7" : section.highlights.length > 0 ? "lg:col-span-6" : "lg:col-span-12"}`}>
-          <StoryBody section={section} />
-          {section.image ? <Highlights section={section} /> : null}
         </div>
-        {section.image || section.highlights.length === 0 ? null : (
-          <div className="lg:col-span-6">
-            <Highlights section={section} />
-          </div>
-        )}
+        <div className="flex flex-col gap-8 lg:col-span-7">
+          <StoryBody section={section} />
+          <Highlights section={section} />
+        </div>
       </div>
     </Section>
   );
 }
 
+/** Columns that come out even: pairs in two, threes in three, anything else in one. */
+function evenColumns(count: number): string {
+  if (count % 2 === 0) return "lg:grid lg:grid-cols-2 lg:gap-x-12";
+  if (count % 3 === 0) return "lg:grid lg:grid-cols-3 lg:gap-x-10";
+  return "";
+}
+
 /** A ruled, numbered list. When every item waits on sign-off, one mark covers the list instead of a chip per row. */
-function Highlights({ section }: { section: Of<"story"> }) {
+function Highlights({ section, across = false }: { section: Of<"story">; across?: boolean }) {
   if (section.highlights.length === 0) return null;
   const allConfirm = section.highlights.every((h) => h.confirm);
   return (
@@ -123,7 +137,7 @@ function Highlights({ section }: { section: Of<"story"> }) {
           <ToConfirm />
         </div>
       ) : null}
-      <ul className="m-0 list-none border-t border-[var(--lc-border)] p-0">
+      <ul className={`m-0 list-none border-t border-[var(--lc-border)] p-0 ${across ? evenColumns(section.highlights.length) : ""}`}>
         {section.highlights.map((h, i) => (
           <li key={h.text} className="grid grid-cols-[2.5rem_1fr] items-baseline gap-3 border-b border-[var(--lc-border)] py-4">
             <span className="lc-label tabular-nums text-[var(--lc-accent)]">{String(i + 1).padStart(2, "0")}</span>
@@ -166,7 +180,7 @@ function Media({ section }: { section: Of<"media"> }) {
       )}
       {/* Wide banners and livery drawings at their own shape, never cropped into a 3:2 box. */}
       {banners.length > 0 && (
-        <div className={`mb-10 grid grid-cols-1 gap-4 ${banners.length > 1 ? "sm:grid-cols-2" : ""}`}>
+        <div className={`mb-10 grid grid-cols-1 gap-4 ${banners.length > 1 ? "sm:grid-cols-2" : ""} ${banners.length === 3 ? "lg:grid-cols-3" : ""}`}>
           {banners.map((image) => (
             <Picture key={image.src} image={image} sizes="(min-width: 640px) 50vw, 100vw" className="block h-auto w-full border border-[var(--lc-border)]" />
           ))}

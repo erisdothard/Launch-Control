@@ -146,9 +146,12 @@ def is_drawing(raw: bytes) -> bool:
     """A drawing or graphic on a white ground (a livery side view), not a photograph: a third or more of
     it is pure white. Measured on real captures: drawings 0.44-0.63, photos 0.02 or less."""
     try:
-        img = Image.open(io.BytesIO(raw)).convert("RGB")
+        rgba = Image.open(io.BytesIO(raw)).convert("RGBA")
     except Exception:
         return False
+    # A transparent ground counts as white: livery drawings are often PNGs cut out of their page.
+    img = Image.new("RGB", rgba.size, (255, 255, 255))
+    img.paste(rgba, mask=rgba.split()[3])
     img.thumbnail((96, 96))
     px = list(img.get_flattened_data())
     return bool(px) and sum(1 for p in px if min(p) >= 235) / len(px) >= DRAWING_WHITE

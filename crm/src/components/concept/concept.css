@@ -185,6 +185,15 @@
   .lc-btn-inverse:hover {
     background: var(--lc-elevated);
   }
+  /* The second action on the brand panel: outlined in the panel's ink. */
+  .lc-btn-outline-dark {
+    border-color: var(--lc-on-panel);
+    color: var(--lc-on-panel);
+  }
+  .lc-btn-outline-dark:hover {
+    background: var(--lc-on-panel);
+    color: var(--lc-panel);
+  }
 
   /* Text links with the accent rule. */
   .lc-link {

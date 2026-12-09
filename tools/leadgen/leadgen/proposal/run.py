@@ -184,7 +184,42 @@ def _pin_brand(built: builder.Built, dirn: dict[str, Any], cap: Capture) -> buil
                  and c.stored["src"] not in used}
         pick = next((by_id[i] for i in order if i in by_id), None)
         hero["image"] = {**pick.stored, "alt": pick.alt} if pick else None
-    return builder.Built({**built.site, "brand": brand, "hero": hero}, built.proposal)
+    sections = _place_approved(built.site.get("sections") or [], hero, brand, dirn, cap)
+    return builder.Built({**built.site, "brand": brand, "hero": hero, "sections": sections}, built.proposal)
+
+
+MEDIA_MAX = 6
+
+
+def _place_approved(sections: list[Any], hero: dict[str, Any], brand: dict[str, Any], dirn: dict[str, Any],
+                    cap: Capture) -> list[Any]:
+    """Every image the direction approved and the build left out gets a place: a story without a photo
+    takes the approved story photo (or the next approved photo), and the rest join the media row. A
+    race team's page with its cars' images sitting unused reads as text-only."""
+    taken = _placed_srcs({"sections": sections}) | {
+        x["src"] for x in (hero.get("image"), brand.get("logo")) if isinstance(x, dict) and x.get("src")}
+    by_id = {c.id: c for c in cap.images if c.kind != "logo"}
+    order = [i for i in [dirn.get("story_image"), *(dirn.get("gallery") or [])] if i in by_id]
+    free = [by_id[i] for i in dict.fromkeys(order) if by_id[i].stored["src"] not in taken]
+
+    def as_image(c: Any) -> dict[str, Any]:
+        return {**c.stored, "alt": c.alt}
+
+    out = []
+    for section in sections:
+        if isinstance(section, dict) and section.get("kind") == "story" and not section.get("image"):
+            photo = next((c for c in free if c.kind == "photo"), None)
+            if photo:
+                free.remove(photo)
+                section = {**section, "image": as_image(photo)}
+        out.append(section)
+    for i, section in enumerate(out):
+        if isinstance(section, dict) and section.get("kind") == "media" and free:
+            images = list(section.get("images") or [])
+            room = MEDIA_MAX - len(images)
+            out[i] = {**section, "images": images + [as_image(c) for c in free[:room]]}
+            free = free[room:]
+    return out
 
 
 def run_proposal(rows: ProposalRows, row: dict[str, Any], asker: builder.Asker,

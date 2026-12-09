@@ -42,10 +42,12 @@ interface SectionHeadProps {
   title: string;
   intro?: string;
   index?: number;
+  /** Richer content for the right-hand column (several paragraphs), in place of the one-line intro. */
+  aside?: ReactNode;
 }
 
 /** Stripe and title on the left (5 of 12), the lede on the right (7 of 12). */
-export function SectionHead({ id, title, intro, index }: SectionHeadProps) {
+export function SectionHead({ id, title, intro, index, aside }: SectionHeadProps) {
   return (
     <div className="mb-10 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-12">
       <div className="lg:col-span-5">
@@ -60,7 +62,8 @@ export function SectionHead({ id, title, intro, index }: SectionHeadProps) {
           {title}
         </h2>
       </div>
-      {intro ? <p className="lc-lead max-w-[60ch] text-[var(--lc-muted)] lg:col-span-7 lg:self-end">{intro}</p> : null}
+      {aside ? <div className="flex flex-col gap-6 lg:col-span-7">{aside}</div> : null}
+      {!aside && intro ? <p className="lc-lead max-w-[60ch] text-[var(--lc-muted)] lg:col-span-7 lg:self-end">{intro}</p> : null}
     </div>
   );
 }

@@ -19,7 +19,11 @@ export interface PublicProposal {
   site: SiteContent;
   proposal: ProposalContent | null;
   view: CapturedView;
+  /** Who on our team built it, for the proposal's reply button; only a Launch Control address. */
+  replyTo: string | null;
 }
+
+const TEAM_EMAIL = /^[a-z0-9._%+-]+@golaunchcontrol\.com$/i;
 
 /** The pages' content for a token, or null (unknown token, not built yet, content invalid, demo). */
 export async function loadPublicProposal(token: unknown): Promise<PublicProposal | null> {
@@ -29,11 +33,11 @@ export async function loadPublicProposal(token: unknown): Promise<PublicProposal
   try {
     const { data, error } = await (admin as unknown as SupabaseClient)
       .from("proposals")
-      .select("id, site_content, proposal_content, captured")
+      .select("id, site_content, proposal_content, captured, requested_by")
       .eq("token", token)
       .maybeSingle();
     if (error) throw error;
-    const row = data as { id: string; site_content: unknown; proposal_content: unknown; captured: unknown } | null;
+    const row = data as { id: string; site_content: unknown; proposal_content: unknown; captured: unknown; requested_by: string | null } | null;
     if (!row?.site_content) return null;
     const site = parseSiteContent(row.site_content);
     if (!site.ok) {
@@ -42,7 +46,8 @@ export async function loadPublicProposal(token: unknown): Promise<PublicProposal
     }
     const proposal = row.proposal_content ? parseProposalContent(row.proposal_content) : null;
     if (proposal && !proposal.ok) console.error("[proposal] proposal content invalid", row.id, proposal.error);
-    return { id: row.id, site: site.value, proposal: proposal?.ok ? proposal.value : null, view: parseCapturedView(row.captured) };
+    const replyTo = row.requested_by && TEAM_EMAIL.test(row.requested_by) ? row.requested_by : null;
+    return { id: row.id, site: site.value, proposal: proposal?.ok ? proposal.value : null, view: parseCapturedView(row.captured), replyTo };
   } catch (err) {
     console.error("[proposal] not loaded", err instanceof Error ? err.message : err);
     return null;

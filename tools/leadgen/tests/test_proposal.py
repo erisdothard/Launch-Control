@@ -384,6 +384,36 @@ def test_a_drawing_on_white_is_never_the_hero() -> None:
     assert pinned["hero"]["image"]["src"] == "https://store.test/p/car.jpg"  # the approved photo instead
 
 
+def test_a_cut_out_drawing_counts_as_a_drawing() -> None:
+    cut = Image.new("RGBA", (1200, 380), (0, 0, 0, 0))  # transparent ground, not black
+    cut.paste((20, 20, 20, 255), (200, 120, 1000, 300))
+    out = io.BytesIO()
+    cut.save(out, "PNG")
+    assert media.is_drawing(out.getvalue())
+
+
+def test_approved_images_the_build_left_out_are_placed() -> None:
+    cap = fake_capture()
+    cap.images += [
+        Candidate("img-3", "https://example.com/p.jpg", "https://example.com/team", "Portrait", "photo", png((90, 90, 90)),
+                  {"src": "https://store.test/p/portrait.jpg", "width": 650, "height": 980}),
+        Candidate("img-4", "https://example.com/l.png", "https://example.com/team", "Livery", "drawing", png((250, 250, 250)),
+                  {"src": "https://store.test/p/livery.png", "width": 1200, "height": 380}),
+    ]
+    dirn = {"logo": "img-1", "hero_image": "img-2", "story_image": None, "gallery": ["img-4", "img-3"],
+            "colors": {"primary": "#f4d21f", "secondary": None, "tertiary": None}}
+    pool = runner.picked(cap, dirn)
+    raw = model_site()
+    raw["sections"][1]["image"] = None
+    raw["sections"][3]["images"] = []
+    site = builder.resolve(raw, pool, {"https://example.com/team"})
+    pinned = runner._pin_brand(builder.Built(site, {}), dirn, pool).site
+    assert pinned["sections"][1]["image"]["src"] == "https://store.test/p/portrait.jpg"  # a photo, not the drawing
+    assert [i["src"] for i in pinned["sections"][3]["images"]] == ["https://store.test/p/livery.png"]
+    assert pinned["hero"]["image"]["src"] == "https://store.test/p/car.jpg"  # nothing placed twice
+    SiteContent.model_validate(pinned)
+
+
 def test_a_logo_captured_as_a_photo_is_stored_again_as_a_cut_out_logo() -> None:
     img = Image.new("RGB", (90, 90), (9, 9, 9))
     img.paste((244, 210, 31), (20, 30, 70, 60))
