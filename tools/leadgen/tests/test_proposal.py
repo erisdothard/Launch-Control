@@ -333,6 +333,47 @@ def test_a_hero_without_a_photo_takes_an_approved_landscape_photo() -> None:
     SiteContent.model_validate(pinned.site)
 
 
+def test_an_offer_carries_its_image_and_no_image_is_placed_twice() -> None:
+    cap = fake_capture()
+    cap.images.append(Candidate("img-3", "https://example.com/livery.jpg", "https://example.com/team", "Car 210", "photo",
+                                png((240, 240, 240)), {"src": "https://store.test/p/livery.jpg", "width": 1200, "height": 380}))
+    dirn = {"logo": "img-1", "hero_image": "img-2", "story_image": None, "gallery": ["img-3"],
+            "colors": {"primary": "#f4d21f", "secondary": None, "tertiary": None}}
+    pool = runner.picked(cap, dirn)
+    raw = model_site()
+    raw["sections"][0]["items"][0]["image"] = "img-3"
+    raw["sections"][0]["items"][1]["image"] = "img-2"  # the hero photo again
+    raw["sections"][3]["images"] = ["img-3"]  # the offer's image again, further down
+    site = builder.resolve(raw, pool, {"https://example.com/team"})
+    pinned = runner._pin_brand(builder.Built(site, {}), dirn, pool).site
+    items = pinned["sections"][0]["items"]
+    assert items[0]["image"]["src"] == "https://store.test/p/livery.jpg"
+    assert items[1]["image"] is None
+    assert pinned["sections"][3]["images"] == []
+    SiteContent.model_validate(pinned)
+
+
+def test_a_logo_captured_as_a_photo_is_stored_again_as_a_cut_out_logo() -> None:
+    img = Image.new("RGB", (90, 90), (9, 9, 9))
+    img.paste((244, 210, 31), (20, 30, 70, 60))
+    out = io.BytesIO()
+    img.save(out, "JPEG", quality=95)
+    cap = fake_capture()
+    cap.images.append(Candidate("img-3", "https://example.com/mark.jpg", "https://example.com/team", "Mark", "photo",
+                                out.getvalue(), {"src": "https://store.test/p/mark.jpg", "width": 90, "height": 90}))
+
+    class FakeBucket:
+        def put(self, enc: media.Encoded, stem: str) -> dict[str, Any]:
+            assert enc.content_type == "image/png" and stem == "logo"
+            return {"src": "https://store.test/p/mark.png", "width": enc.width, "height": enc.height}
+
+    dirn = {"logo": "img-3", "hero_image": None, "story_image": None, "gallery": []}
+    cut = runner.cut_logo(cap, dirn, FakeBucket())
+    mark = next(c for c in cut.images if c.id == "img-3")
+    assert mark.kind == "logo" and mark.stored["src"] == "https://store.test/p/mark.png"
+    assert runner.cut_logo(cap, {**dirn, "logo": "img-1"}, FakeBucket()) is cap  # a real logo is left alone
+
+
 def test_logos_never_fill_section_images_and_the_hero_photo_is_not_repeated() -> None:
     cap = fake_capture()
     dirn = {"logo": "img-1", "hero_image": "img-2", "story_image": None, "gallery": [],

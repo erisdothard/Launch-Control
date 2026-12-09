@@ -277,14 +277,17 @@ export default function InquiryDemo({ inquiry, brandName }: InquiryDemoProps) {
 export function InquiryPanel({ inquiry, brandName }: InquiryDemoProps) {
   return (
     <section id="inquire" aria-labelledby="inquire-title" className="scroll-mt-16 bg-[var(--lc-panel)] text-[var(--lc-on-panel)]">
+      {/* Head and the CRM's flow side by side, then the demo across the full width: a form beside a short
+          head leaves a tall empty column. */}
       <div className="mx-auto grid max-w-[75rem] grid-cols-1 gap-12 px-6 py-16 lg:grid-cols-12 lg:px-12 lg:py-20">
         <div className="flex flex-col gap-6 lg:col-span-5">
           <h2 id="inquire-title" className="lc-display !text-[var(--lc-on-panel)]">
             {inquiry.title}
           </h2>
           {inquiry.body ? <p className="lc-lead max-w-[44ch] opacity-85">{inquiry.body}</p> : null}
-          {/* The flow the CRM runs behind this form, so the left column explains it instead of sitting empty. */}
-          <ol className="m-0 mt-4 list-none border-t border-current p-0">
+        </div>
+        <div className="lg:col-span-7">
+          <ol className="m-0 list-none border-t border-current p-0">
             {CONCEPT_COPY.inquirySteps.map((step, i) => (
               <li key={step} className="grid grid-cols-[2.5rem_1fr] items-baseline gap-3 border-b border-current py-4">
                 <span className="lc-label tabular-nums">{String(i + 1).padStart(2, "0")}</span>
@@ -293,7 +296,7 @@ export function InquiryPanel({ inquiry, brandName }: InquiryDemoProps) {
             ))}
           </ol>
         </div>
-        <div className="lg:col-span-7">
+        <div className="border-t border-current pt-12 lg:col-span-12">
           <InquiryDemo inquiry={inquiry} brandName={brandName} />
         </div>
       </div>

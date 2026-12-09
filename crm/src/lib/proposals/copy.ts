@@ -45,6 +45,7 @@ export const CONCEPT_COPY = {
     note: "Built from {name}'s own materials in Launch Control's design system. Details marked “To confirm” are not yet confirmed.",
     contact: "Contact",
     contactPending: "Email and phone",
+    contactForm: "Start an inquiry",
     elsewhere: "Elsewhere",
   },
   schedule: { all: "All", filter: "Filter the schedule", more: "Show all {count} rounds", less: "Show fewer" },
@@ -62,6 +63,7 @@ export const PROPOSAL_COPY = {
   conceptShort: "Concept site",
   currentLabel: "Their site as it stands",
   conceptLabel: "The concept",
+  contents: "In this proposal",
   desktop: "Desktop",
   phone: "Phone",
   crmFeatures: [

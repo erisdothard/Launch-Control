@@ -67,6 +67,7 @@ class Item(_M):
     meta: _opt(80) = ""  # type: ignore[valid-type]
     confirm: bool = False
     cta: Cta | None = None
+    image: Image | None = None
 
 
 class Offers(_M):

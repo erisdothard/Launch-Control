@@ -136,7 +136,8 @@ Rules:
 
 Reply with ONLY a JSON object:
 {{"summary": "2-3 sentences: the mood and why these choices fit this company", "logo": "img-N"|null,
-"hero_image": "img-N"|null, "story_image": "img-N"|null, "gallery": ["img-N", ...] (0-6, photos only),
+"hero_image": "img-N"|null, "story_image": "img-N"|null, "gallery": ["img-N", ...] (0-6: photos, or clean
+drawings of their own cars and liveries, which show an offer well; never a logo),
 "colors": {{"primary": "#rrggbb", "secondary": "#rrggbb"|null, "tertiary": "#rrggbb"|null}},
 "sections": ["offers"|"story"|"schedule"|"media", ...] (the order that sells this company best, 2-5),
 "notes": "what the builder must get right for this company"}}"""
@@ -197,7 +198,7 @@ SHAPE = """Output shape (JSON). Strings have hard length limits; stay well under
   "hero": {"eyebrow": [str<=40] (0-3), "title": str<=90 (aim for <=60), "body": str<=360, "image": "img-N"|null,
            "primaryCta": {"label": str<=40, "path": inquiry path id|null}, "secondaryCta": {"label": str<=40, "section": section id}|null},
   "sections": [ 2-5 of these, ids are lowercase-slugs, unique:
-    {"kind": "offers", "id", "title": str<=80, "intro": str<=500, "items": [ 1-6 {"title": str<=80, "body": str<=500, "points": [str<=200] (0-8), "meta": str<=80, "confirm": bool, "cta": {"label", "path"}|null} ]},
+    {"kind": "offers", "id", "title": str<=80, "intro": str<=500, "items": [ 1-6 {"title": str<=80, "body": str<=500, "points": [str<=200] (0-8), "meta": str<=80, "confirm": bool, "cta": {"label", "path"}|null, "image": "img-N"|null} ]},
     {"kind": "story", "id", "title", "body": str<=1400 (paragraphs split by a blank line), "highlights": [ {"text": str<=200, "confirm": bool} ] (0-10), "image": "img-N"|null},
     {"kind": "schedule", "id", "title", "intro", "groups": [ 1-4 {"label": str<=60, "note": str<=300, "events": [ 1-24 {"date": str<=40, "venue": str<=100, "place": str<=80, "note": str<=120, "confirm": bool} ]} ], "footnote": str<=500},
     {"kind": "media", "id", "title", "intro", "images": ["img-N"] (0-6), "links": [ {"label": str<=80, "href": a source link, "kind": "video"|"social"|"article"} ] (0-8)}
@@ -234,7 +235,9 @@ The concept website:
 - Booking: what the visitor books (a call, a shop visit, a seat fitting...) from the sources' world.
 - Use the direction's images and colours. Use the exact image ids; never write an image URL. The hero
   image is a photo or null, never the logo. Every photo you place has a reason to be where it is (a
-  portrait goes with the story, not alone in the media list).
+  portrait goes with the story, not alone in the media list). Give an offer the image that shows it
+  (the car you drive in an arrive-and-drive offer, the car you race for a seat) when one exists; null
+  otherwise. No image appears twice on the page.
 - Links (media, contact) only from the sources list you are given. Media links are about the company
   itself (its own channels, films and press about it); a page about another organisation is a source,
   not media.
@@ -265,7 +268,9 @@ The proposal (from Launch Control to the company):
   "clear wording that", no notes about sourcing); say what the page gives their buyers.
 - crm: the Launch Control CRM set up their way: every inquiry from the site lands as a lead with its
   path's answers, the instant reply goes out in their words, the booking link, follow-up when a lead goes
-  quiet, two-way texting. Make the points specific to their inquiry paths.
+  quiet, two-way texting. The page already lists those four features, so the points never restate
+  them: each point is a setup specific to one of their inquiry paths (what that lead carries, who it
+  goes to, what the reply asks for).
 - next: review the concept together, confirm the items marked To confirm, then we build and run it.
   Never state a Launch Control price or a timeline.
 
@@ -319,6 +324,9 @@ def resolve(raw: dict[str, Any], cap: Capture, allowed: set[str]) -> dict[str, A
     for section in site.get("sections") or []:
         if section.get("kind") == "story":
             section["image"] = img(section.get("image"))
+        if section.get("kind") == "offers":
+            for item in section.get("items") or []:
+                item["image"] = img(item.get("image"))
         if section.get("kind") == "media":
             section["images"] = [i for i in (img(v) for v in section.get("images") or []) if i]
             section["links"] = [ln for ln in section.get("links") or [] if str(ln.get("href", "")).rstrip("/") in allowed and is_http_url(str(ln.get("href", "")))]

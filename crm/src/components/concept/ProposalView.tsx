@@ -1,7 +1,7 @@
 import type { CapturedView, ProposalContent, ProposalImage, SiteContent } from "@/lib/proposals/schema";
 import { PROPOSAL_COPY, fill } from "@/lib/proposals/copy";
 import { BrandMark } from "@/components/brand/BrandMark";
-import { BrowserFrame, PhoneFrame, Section, SectionHead, Stripe, stripeColor } from "./Chrome";
+import { BrowserFrame, PhoneFrame, Section, SectionHead, Stripe } from "./Chrome";
 
 // The one-page proposal (/p/<token>/proposal). It comes from Launch Control, so it wears our own
 // colours (yellow leads); the client's brand lives on the concept it links to. Order: what's weak
@@ -22,7 +22,7 @@ function Points({ points, twoUp = false }: { points: string[]; twoUp?: boolean }
     <ul className={`m-0 list-none border-t border-[var(--lc-border)] p-0 ${twoUp ? "lg:grid lg:grid-cols-2 lg:gap-x-12" : ""}`}>
       {points.map((point, i) => (
         <li key={point} className="grid grid-cols-[2.5rem_1fr] items-baseline gap-3 border-b border-[var(--lc-border)] py-4">
-          <span className="lc-label tabular-nums" style={{ color: stripeColor(i) }}>
+          <span className="lc-label tabular-nums text-[var(--lc-accent)]">
             {String(i + 1).padStart(2, "0")}
           </span>
           <span className="text-[var(--lc-text)]">{point}</span>
@@ -72,14 +72,30 @@ export default function ProposalView({ site, proposal, view, conceptHref }: Prop
       </header>
 
       <main>
-        <section aria-labelledby="proposal-title" className="mx-auto max-w-[75rem] px-6 pb-16 pt-16 lg:px-12 lg:pb-24 lg:pt-24">
-          <Stripe className="mb-8" />
-          <p className="lc-label mb-6 text-[var(--lc-accent)]">{fill(P.preparedFor, { name })}</p>
-          <h1 id="proposal-title" className="lc-hero max-w-[20ch]">
-            {proposal.headline}
-          </h1>
-          <p className="lc-lead mt-8 max-w-[60ch] text-[var(--lc-muted)]">{proposal.intro}</p>
-          <p className="lc-label mt-10 text-[var(--lc-subtle)]">{P.preparedBy}</p>
+        <section aria-labelledby="proposal-title" className="mx-auto grid max-w-[75rem] grid-cols-1 gap-12 px-6 pb-16 pt-16 lg:grid-cols-12 lg:px-12 lg:pb-24 lg:pt-24">
+          <div className="lg:col-span-8">
+            <Stripe className="mb-8" />
+            <p className="lc-label mb-6 text-[var(--lc-accent)]">{fill(P.preparedFor, { name })}</p>
+            <h1 id="proposal-title" className="lc-hero max-w-[20ch]">
+              {proposal.headline}
+            </h1>
+            <p className="lc-lead mt-8 max-w-[60ch] text-[var(--lc-muted)]">{proposal.intro}</p>
+            <p className="lc-label mt-10 text-[var(--lc-subtle)]">{P.preparedBy}</p>
+          </div>
+          {/* The page's four parts as a contents list: the reader sees the whole proposal at a glance. */}
+          <nav aria-label={P.contents} className="hidden lg:col-span-4 lg:block lg:self-end">
+            <p className="lc-label mb-4 text-[var(--lc-subtle)]">{P.contents}</p>
+            <ol className="m-0 list-none border-t border-[var(--lc-border)] p-0">
+              {proposal.sections.map((s, i) => (
+                <li key={s.id} className="border-b border-[var(--lc-border)]">
+                  <a href={`#${s.id}`} className="grid grid-cols-[2.5rem_1fr] items-baseline gap-3 py-4 text-[var(--lc-text)] no-underline transition-colors hover:text-[var(--lc-accent)]">
+                    <span className="lc-label tabular-nums text-[var(--lc-accent)]">{String(i + 1).padStart(2, "0")}</span>
+                    <span>{s.title}</span>
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </nav>
         </section>
 
         <Section id="today" tone="surface">
@@ -109,7 +125,7 @@ export default function ProposalView({ site, proposal, view, conceptHref }: Prop
                 {P.openConcept}
               </a>
             </div>
-            <div className="lg:col-span-7">
+            <div className="lg:col-span-7 lg:self-center">
               <Collage desktop={view.concept?.desktop ?? null} mobile={view.concept?.mobile ?? null} label={P.conceptLabel} />
             </div>
           </div>
@@ -120,7 +136,7 @@ export default function ProposalView({ site, proposal, view, conceptHref }: Prop
           <ul className="m-0 grid list-none grid-cols-1 border-t border-[var(--lc-border)] p-0 sm:grid-cols-2">
             {P.crmFeatures.map((f, i) => (
               <li key={f.id} className="border-b border-[var(--lc-border)] py-6 sm:px-5 sm:[&:nth-child(odd)]:border-r sm:[&:nth-child(odd)]:pl-0">
-                <p className="lc-label mb-3" style={{ color: stripeColor(i) }}>
+                <p className="lc-label mb-3 tabular-nums text-[var(--lc-accent)]">
                   {String(i + 1).padStart(2, "0")}
                 </p>
                 <h3 className="lc-title">{f.title}</h3>
@@ -129,11 +145,9 @@ export default function ProposalView({ site, proposal, view, conceptHref }: Prop
             ))}
           </ul>
           {crm.points.length > 0 && (
-            <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-12">
-              <p className="lc-label text-[var(--lc-subtle)] lg:col-span-5">{fill(P.setUpFor, { name })}</p>
-              <div className="lg:col-span-7">
-                <Points points={crm.points} />
-              </div>
+            <div className="mt-12">
+              <p className="lc-label mb-4 text-[var(--lc-subtle)]">{fill(P.setUpFor, { name })}</p>
+              <Points points={crm.points} twoUp />
             </div>
           )}
         </Section>

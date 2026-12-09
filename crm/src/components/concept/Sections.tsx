@@ -21,7 +21,19 @@ function Offers({ section }: { section: Of<"offers"> }) {
         {section.items.map((item, index) => (
           <li key={item.title} className={`${borders} transition-colors duration-150 hover:bg-[var(--lc-elevated)]/60`}>
             <div className="flex h-full flex-col gap-4 py-8 sm:px-6">
-              <div className="flex flex-wrap items-center gap-3">
+              {item.image ? (
+                // A drawing on white or a photo, both framed the same: one ratio across the row.
+                <div className="relative mb-2 aspect-[16/9] overflow-hidden border border-[var(--lc-border)] bg-[var(--lc-surface)]">
+                  <Picture
+                    image={item.image}
+                    fill
+                    sizes="(min-width: 1024px) 360px, (min-width: 640px) 50vw, 100vw"
+                    className={item.image.width >= 2.4 * item.image.height ? "object-contain" : "object-cover"}
+                  />
+                </div>
+              ) : null}
+              {/* Same height with or without the To confirm chip, so titles line up across the row. */}
+              <div className="flex min-h-7 flex-wrap items-center gap-3">
                 <p className="lc-label tabular-nums text-[var(--lc-accent)]">
                   {String(index + 1).padStart(2, "0")}
                 </p>
@@ -78,11 +90,10 @@ function Story({ section }: { section: Of<"story"> }) {
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
         {section.image ? (
           <div className="lg:col-span-5">
-            <Picture
-              image={section.image}
-              sizes="(min-width: 1024px) 440px, 100vw"
-              className="block h-auto w-full border border-[var(--lc-border)] lg:sticky lg:top-24"
-            />
+            {/* A tight 4:5 crop on the subject: a wide frame brings in other people and sponsor walls. */}
+            <div className={`relative ${section.image.height > section.image.width ? "aspect-[4/5]" : "aspect-[4/3]"} overflow-hidden border border-[var(--lc-border)] lg:sticky lg:top-24`}>
+              <Picture image={section.image} fill sizes="(min-width: 1024px) 440px, 100vw" className="object-cover object-[50%_30%]" />
+            </div>
           </div>
         ) : null}
         <div className={`flex flex-col gap-8 ${section.image ? "lg:col-span-7" : section.highlights.length > 0 ? "lg:col-span-6" : "lg:col-span-12"}`}>

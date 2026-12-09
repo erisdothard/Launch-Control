@@ -108,6 +108,39 @@ def _scrub(v: Any, drop: set[str]) -> Any:
     return v
 
 
+def _dedupe(v: Any, seen: set[str]) -> Any:
+    """A copy where each image src appears once, at its first place in page order; later repeats go."""
+    if isinstance(v, dict):
+        src = v.get("src")
+        if isinstance(src, str):
+            if src in seen:
+                return None
+            seen.add(src)
+            return v
+        return {k: _dedupe(x, seen) for k, x in v.items()}
+    if isinstance(v, list):
+        kept = [_dedupe(x, seen) for x in v]
+        return [x for x, orig in zip(kept, v, strict=True) if not (x is None and isinstance(orig, dict) and "src" in orig)]
+    return v
+
+
+def cut_logo(cap: Capture, dirn: dict[str, Any], bucket: Any) -> Capture:
+    """When the direction picks a mark that was captured as a photo (a JPEG logo on a dark square), store
+    it again as a logo, so its flat ground is cleared and it sits on our ground instead of in a box."""
+    logo = next((c for c in cap.images if c.id == dirn.get("logo")), None)
+    if logo is None or logo.kind == "logo" or not logo.raw:
+        return cap
+    enc = media.normalise(logo.raw, keep_alpha=True)
+    if enc is None or enc.content_type != "image/png":
+        return replace(cap, images=[replace(c, kind="logo") if c is logo else c for c in cap.images])
+    try:
+        stored = bucket.put(enc, "logo")
+    except Exception:  # keeping the boxed mark beats failing the run
+        log.warning("proposal: could not store the cut-out logo", exc_info=True)
+        return cap
+    return replace(cap, images=[replace(c, kind="logo", stored=stored) if c is logo else c for c in cap.images])
+
+
 def _pin_brand(built: builder.Built, dirn: dict[str, Any], cap: Capture) -> builder.Built:
     """Colours and logo come from the direction, whatever a build or revision wrote."""
     brand = {**built.site["brand"], "colors": dirn["colors"]}
@@ -123,6 +156,7 @@ def _pin_brand(built: builder.Built, dirn: dict[str, Any], cap: Capture) -> buil
     # The same photo twice reads as "they only have one photo": a hero photo leaves the sections.
     if hero.get("image"):
         sections = _scrub(sections, {hero["image"]["src"]})
+    sections = _dedupe(sections, set())
     built = builder.Built({**built.site, "sections": sections}, built.proposal)
     if not hero.get("image"):
         # A race team's first screen without a photo reads as a text document: use the best landscape
@@ -167,6 +201,7 @@ def run_proposal(rows: ProposalRows, row: dict[str, Any], asker: builder.Asker,
             stage("setting the design direction", "building")
             dirn = builder.direction(asker, cap, brief, name)
             stage("building the concept and the proposal")
+            cap = cut_logo(cap, dirn, bucket)
             pool = picked(cap, dirn)
             built = _pin_brand(builder.build(asker, pool, brief, name, dirn, url, links), dirn, pool)
 

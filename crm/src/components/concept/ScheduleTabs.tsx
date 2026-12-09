@@ -12,7 +12,8 @@ type Groups = Extract<ProposalSection, { kind: "schedule" }>["groups"];
 
 /** One filter per series (or "All" when there are several), then a ruled list: date, venue, place, note. */
 export default function ScheduleTabs({ groups }: { groups: Groups }) {
-  const [active, setActive] = useState<number | "all">(groups.length > 1 ? "all" : 0);
+  // Opens on the first series: two seasons side by side is a long scroll on a phone; "All" is one tap away.
+  const [active, setActive] = useState<number | "all">(0);
   const [open, setOpen] = useState(false);
   const shown = active === "all" ? groups : [groups[active]];
   return (

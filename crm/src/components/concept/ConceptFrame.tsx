@@ -54,14 +54,15 @@ export function ConceptHero({ site }: { site: SiteContent }) {
   return (
     <section id="top" aria-labelledby="hero-title" className="relative isolate overflow-hidden">
       {hero.image ? (
-        <div aria-hidden="true" className="absolute inset-0 -z-10">
-          {/* Subject kept to the right of the type on desktop; the veil only covers where the type sits. */}
+        // On a phone the photo stands above the type, uncovered; from md up it fills the hero behind the
+        // type, the subject kept to the right and the veil only where the type sits.
+        <div aria-hidden="true" className="relative aspect-[4/3] md:absolute md:inset-0 md:-z-10 md:aspect-auto">
           <Picture image={hero.image} fill priority sizes="100vw" className="object-cover object-[70%_center]" />
-          <div className="absolute inset-0 bg-[var(--lc-bg)]/65 md:bg-transparent md:bg-gradient-to-r md:from-[var(--lc-bg)] md:from-35% md:via-[var(--lc-bg)]/75 md:via-55% md:to-transparent md:to-85%" />
-          <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[var(--lc-bg)] to-transparent" />
+          <div className="absolute inset-0 hidden bg-gradient-to-r from-[var(--lc-bg)] from-35% via-[var(--lc-bg)]/75 via-55% to-transparent to-85% md:block" />
+          <div className="absolute inset-x-0 bottom-0 h-1/4 bg-gradient-to-t from-[var(--lc-bg)] to-transparent md:h-32" />
         </div>
       ) : null}
-      <div className={`mx-auto flex ${hero.image ? "min-h-[min(88svh,52rem)]" : "min-h-[min(64svh,40rem)]"} max-w-[75rem] flex-col justify-center px-6 pb-20 pt-16 lg:px-12 lg:pb-28`}>
+      <div className={`mx-auto flex ${hero.image ? "md:min-h-[min(88svh,52rem)]" : "min-h-[min(64svh,40rem)]"} max-w-[75rem] flex-col justify-center px-6 pb-20 ${hero.image ? "pt-6 md:pt-16" : "pt-16"} lg:px-12 lg:pb-28`}>
         <Stripe className="mb-8" />
         {hero.eyebrow.length > 0 && (
           <ul className="lc-label m-0 mb-6 flex list-none flex-wrap gap-x-6 gap-y-1 p-0 text-[var(--lc-accent)]">
@@ -75,11 +76,11 @@ export function ConceptHero({ site }: { site: SiteContent }) {
         </h1>
         <p className={`lc-lead mt-8 max-w-[52ch] text-[var(--lc-muted)] ${hero.image ? "md:max-w-[46%]" : ""}`}>{hero.body}</p>
         <div className="mt-10 flex flex-wrap gap-4">
-          <a href={inquireHref(hero.primaryCta.path)} className="lc-btn lc-btn-primary">
+          <a href={inquireHref(hero.primaryCta.path)} className="lc-btn lc-btn-primary w-full sm:w-auto">
             {hero.primaryCta.label}
           </a>
           {hero.secondaryCta ? (
-            <a href={`#${hero.secondaryCta.section}`} className="lc-btn lc-btn-secondary">
+            <a href={`#${hero.secondaryCta.section}`} className="lc-btn lc-btn-secondary w-full sm:w-auto">
               {hero.secondaryCta.label}
             </a>
           ) : null}
@@ -109,10 +110,15 @@ export function ConceptFooter({ site }: { site: SiteContent }) {
         <div className="flex flex-col gap-3 lg:col-span-3">
             <p className="lc-label text-[var(--lc-subtle)]">{F.contact}</p>
             {missingDirect ? (
-              <p className="flex flex-wrap items-center gap-3 text-[var(--lc-text)]">
-                {F.contactPending}
-                <ToConfirm />
-              </p>
+              <>
+                <a href="#inquire" className="lc-link w-fit text-[var(--lc-text)]">
+                  {F.contactForm}
+                </a>
+                <p className="flex flex-wrap items-center gap-3 text-[var(--lc-muted)]">
+                  {F.contactPending}
+                  <ToConfirm />
+                </p>
+              </>
             ) : null}
             {contact.email ? <p className="text-[var(--lc-text)]">{contact.email}</p> : null}
             {contact.phone ? <p className="text-[var(--lc-text)]">{contact.phone}</p> : null}

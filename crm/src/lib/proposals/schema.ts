@@ -39,6 +39,8 @@ const item = z.object({
   meta: optionalText(80),
   confirm: z.boolean().default(false),
   cta: cta.nullable().default(null),
+  /** The photo or drawing that shows this offer (their car for a drive offer). */
+  image: imageSchema.nullable().default(null),
 });
 
 const offers = z.object({

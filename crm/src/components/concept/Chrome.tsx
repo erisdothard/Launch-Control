@@ -17,11 +17,6 @@ export function Stripe({ className = "" }: { className?: string }) {
   );
 }
 
-/** The stripe's colours as text, in turn, for numbered items (web livery.ts liveryText). */
-export function stripeColor(index: number): string {
-  return `var(--lc-stripe-${(index % 3) + 1})`;
-}
-
 /** The never-fabricate marker: shown on anything not yet confirmed by the client. */
 export function ToConfirm() {
   return <span className="lc-confirm">{CONCEPT_COPY.toConfirm}</span>;
@@ -56,7 +51,8 @@ export function SectionHead({ id, title, intro, index }: SectionHeadProps) {
       <div className="lg:col-span-5">
         <Stripe className="mb-6" />
         {index !== undefined && (
-          <p className="lc-label mb-3" style={{ color: stripeColor(index) }}>
+          // Numerals are accent text: the stripe's ember colours never carry text (DESIGN.md).
+          <p className="lc-label mb-3 tabular-nums text-[var(--lc-accent)]">
             {String(index + 1).padStart(2, "0")}
           </p>
         )}
@@ -89,12 +85,15 @@ interface PictureProps {
   className?: string;
   priority?: boolean;
   fill?: boolean;
+  /** Load with the page instead of on scroll: for a framed capture that would show an empty frame. */
+  eager?: boolean;
 }
 
 /** A client image from the proposal-assets bucket, with its real dimensions (no layout shift). */
-export function Picture({ image, sizes, className = "", priority = false, fill: cover = false }: PictureProps) {
-  if (cover) return <Image src={image.src} alt={image.alt} fill sizes={sizes} priority={priority} className={className} />;
-  return <Image src={image.src} alt={image.alt} width={image.width} height={image.height} sizes={sizes} priority={priority} className={className} />;
+export function Picture({ image, sizes, className = "", priority = false, fill: cover = false, eager = false }: PictureProps) {
+  const loading = eager && !priority ? "eager" : undefined;
+  if (cover) return <Image src={image.src} alt={image.alt} fill sizes={sizes} priority={priority} loading={loading} className={className} />;
+  return <Image src={image.src} alt={image.alt} width={image.width} height={image.height} sizes={sizes} priority={priority} loading={loading} className={className} />;
 }
 
 /** Desktop capture in a thin window frame (web Frame.tsx BrowserFrame). */
@@ -107,7 +106,7 @@ export function BrowserFrame({ image, sizes, label }: { image: ProposalImage; si
         <span className="h-2 w-2 rounded-full bg-[var(--lc-border)]" />
         {label ? <span className="lc-label ml-3 text-[11px] text-[var(--lc-subtle)]">{label}</span> : null}
       </div>
-      <Picture image={image} sizes={sizes} className="block h-auto w-full" />
+      <Picture image={image} sizes={sizes} eager className="block h-auto w-full" />
     </figure>
   );
 }
@@ -121,7 +120,7 @@ export function PhoneFrame({ image, sizes, className = "" }: { image: ProposalIm
           <div className="lc-phone__status" aria-hidden="true">
             <span className="lc-phone__island" />
           </div>
-          <Picture image={image} sizes={sizes} className="block h-auto w-full" />
+          <Picture image={image} sizes={sizes} eager className="block h-auto w-full" />
         </div>
       </div>
     </figure>
