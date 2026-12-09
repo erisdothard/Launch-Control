@@ -91,6 +91,29 @@ class DecisionMakerCheck(BaseModel):
     why: str = ""
 
 
+class LeadScore(BaseModel):
+    """One of Max's four separate scores, 0-5, with the evidence behind it."""
+
+    score: int = Field(ge=0, le=5)
+    why: str = ""
+
+
+class LeadScores(BaseModel):
+    """Max's lead rules (2026-12-08): four scores kept apart, never blended into one."""
+
+    ability_to_pay: LeadScore
+    sales_process_fit: LeadScore
+    launch_control_fit_today: LeadScore
+    decision_maker_access: LeadScore
+
+
+class SourcedFact(BaseModel):
+    """A confirmed fact and the page it was read on. Facts without a page we read are dropped."""
+
+    fact: str
+    source_url: str
+
+
 class Verdict(BaseModel):
     fit: bool
     fit_score: int = Field(ge=0, le=100)
@@ -105,10 +128,20 @@ class Verdict(BaseModel):
     decision_maker: DecisionMakerCheck = Field(default_factory=DecisionMakerCheck)
     resembles_rejection: str = ""
     prior_contact: str = ""
+    # Dealer profile only (Max's lead rules): confirmed facts kept apart from the assessment.
+    scores: LeadScores | None = None
+    confirmed_facts: list[SourcedFact] = Field(default_factory=list)
+    assessment: str = ""
+    existing_systems: str = ""
 
     def reasons(self) -> dict[str, Any]:
-        """What the CRM shows under "Why the AI picked this" (leads.qualification)."""
-        return self.model_dump(exclude={"fit", "fit_score", "segment", "why_lead"})
+        """What the CRM shows under "Why the AI picked this" (leads.qualification). The dealer-only
+        keys are left out when empty, so motorsport rows keep their old shape."""
+        out = self.model_dump(exclude={"fit", "fit_score", "segment", "why_lead"})
+        for key in ("scores", "confirmed_facts", "assessment", "existing_systems"):
+            if not out.get(key):
+                out.pop(key, None)
+        return out
 
 
 class Lead(BaseModel):

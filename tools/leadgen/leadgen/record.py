@@ -82,7 +82,9 @@ def lead_row(lead: Lead, cfg: Config) -> dict[str, Any]:
         "score_breakdown": {k: v.model_dump() for k, v in sc.breakdown.items()} if sc else None,
         "score_reason": sc.reason if sc else None,
         "outreach_hook": sc.outreach_hook if sc else None,
-        "signals": signals_for(lead),
+        # Non-motorsport profiles tag the row so the Outreach Writer holds it whatever segment it got.
+        "signals": signals_for(lead) if cfg.score.buyer == "motorsport"
+        else {**signals_for(lead), "search_profile": cfg.score.buyer},
         "scored_at": sc.scored_at if sc else None,
         **qualified,
     }

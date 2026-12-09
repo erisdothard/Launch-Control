@@ -27,6 +27,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from leadgen import (
@@ -45,19 +46,38 @@ from leadgen import (
     strategist,
 )
 from leadgen.config import PACKAGE_ROOT, Config, load_config, supabase_env
-
-# A run request can name a search profile (params.profile). "dealers" = independent powersports, RV
-# and boat dealers (config.dealers.yaml); anything else = the motorsport profile the worker started with.
-PROFILES = {"dealers": PACKAGE_ROOT / "config.dealers.yaml"}
-
-
-def config_for(params: dict[str, Any], cfg: Config) -> Config:
-    path = PROFILES.get(str(params.get("profile") or ""))
-    return load_config(path) if path else cfg
 from leadgen.filters import CONTACT_FIELDS
 from leadgen.gmail_sync import start_background_sync
 from leadgen.pipeline import RunCancelled, RunOptions, run
 from leadgen.store import Store
+
+# A run request can name a search profile (params.profile). Max's lead rules (2026-12-08) run each of
+# his seven categories as a separate search: every category profile loads config.dealers.yaml limited to
+# that category's segment. "dealers" = every dealer-profile segment at once (the older runs).
+# Anything else = the motorsport profile the worker started with.
+DEALER_CONFIG = PACKAGE_ROOT / "config.dealers.yaml"
+PROFILES: dict[str, tuple[Path, tuple[str, ...] | None]] = {
+    "dealers": (DEALER_CONFIG, None),
+    "powersports": (DEALER_CONFIG, ("dealer_powersports",)),
+    "rv": (DEALER_CONFIG, ("dealer_rv",)),
+    "marine": (DEALER_CONFIG, ("dealer_marine",)),
+    "upfitters": (DEALER_CONFIG, ("commercial_upfitter",)),
+    "equipment": (DEALER_CONFIG, ("equipment_dealer",)),
+    "specialty_builders": (DEALER_CONFIG, ("specialty_builder",)),
+    "motorsports_selective": (DEALER_CONFIG, ("motorsports_business",)),
+}
+
+
+def config_for(params: dict[str, Any], cfg: Config) -> Config:
+    profile = PROFILES.get(str(params.get("profile") or ""))
+    return load_config(profile[0]) if profile else cfg
+
+
+def profile_segments(params: dict[str, Any]) -> list[str] | None:
+    """The segments a category profile searches when the request names none itself."""
+    profile = PROFILES.get(str(params.get("profile") or ""))
+    return list(profile[1]) if profile and profile[1] else None
+
 
 log = logging.getLogger(__name__)
 
@@ -86,7 +106,7 @@ def options_from_params(params: dict[str, Any], cfg: Config) -> RunOptions:
     """Validate the CRM's params against config: unknown states/segments are dropped, sizes capped."""
     return RunOptions(
         states=_str_list(params.get("states"), set(cfg.states)),
-        segments=_str_list(params.get("segments"), set(cfg.segments)),
+        segments=_str_list(params.get("segments") or profile_segments(params), set(cfg.segments)),
         max_queries=_bounded_int(params.get("max_queries"), MAX_QUERIES_CAP),
         limit=_bounded_int(params.get("limit"), LIMIT_CAP),
         require=_str_list(params.get("require"), set(CONTACT_FIELDS)),

@@ -35,6 +35,17 @@ from leadgen.score import DEALER_CAPS, MOTORSPORT_CAPS, Scorer, caps_for, final_
 
 W = {k: 1.0 for k in FACTOR_KEYS}
 
+# Max's seven categories (lead rules 2026-12-08), one segment each.
+CATEGORY_LABELS = {
+    "dealer_powersports": "Powersports dealer",
+    "dealer_rv": "RV dealer",
+    "dealer_marine": "Boat dealer",
+    "commercial_upfitter": "Commercial upfitter",
+    "equipment_dealer": "Equipment dealer",
+    "specialty_builder": "Specialty vehicle builder",
+    "motorsports_business": "Motorsports business",
+}
+
 
 def _ratings(**over: int) -> dict[str, FactorRating]:
     return {k: FactorRating(rating=over.get(k, 5), evidence="") for k in FACTOR_KEYS}
@@ -57,9 +68,8 @@ def _dealer_lead(**signals: Any):  # noqa: ANN202
 
 def test_dealer_config_loads_beside_the_motorsport_one(dealer_cfg: Config) -> None:
     assert dealer_cfg.score.buyer == "dealer"
-    assert set(dealer_cfg.segments) == {"dealer_powersports", "dealer_rv", "dealer_marine", "other"}
-    assert [dealer_cfg.segments[k].label for k in ("dealer_powersports", "dealer_rv", "dealer_marine")] == \
-        ["Powersports dealer", "RV dealer", "Boat dealer"]
+    assert set(dealer_cfg.segments) == {*CATEGORY_LABELS, "other"}
+    assert {k: dealer_cfg.segments[k].label for k in CATEGORY_LABELS} == CATEGORY_LABELS
     assert not dealer_cfg.tracks and not dealer_cfg.champcar.enabled
     assert all(not s.near_tracks for k, s in dealer_cfg.segments.items() if k != "other")
     assert {"Car dealer", "Used car dealer"} <= set(dealer_cfg.filters.excluded_categories)
@@ -94,7 +104,7 @@ def test_brief_keywords_skip_tracks_on_the_dealer_profile(dealer_cfg: Config, cf
     # The motorsport profile keeps searching near tracks for its briefs.
     run_cfg, _ = brief.apply(cfg, RunOptions(states=["FL"]), c)
     assert run_cfg.segments[brief.BRIEF_SEGMENT].near_tracks is True
-    assert "powersports, RV and marine dealers" in brief.system_prompt("dealer")
+    assert qualify.DEALER_OFFER in brief.system_prompt("dealer")
     assert brief.system_prompt() == brief.SYSTEM
 
 
@@ -126,12 +136,28 @@ def test_dealer_on_a_dealer_platform_without_chat_is_not_capped() -> None:
     assert final_score(_ratings(weak_backend=4), W, DEALER_CAPS) == (weighted_score(_ratings(weak_backend=4), W), [])
 
 
-def test_dealer_already_on_a_responder_is_capped_with_the_dealer_reason() -> None:
-    assert final_score(_ratings(weak_backend=1), W, DEALER_CAPS) == (64, ["already runs an AI reply or texting tool"])
+def test_dealer_caps_follow_max_rules() -> None:
+    assert final_score(_ratings(weak_backend=1), W, DEALER_CAPS) == \
+        (64, ["already runs a full follow-up operation or needs complex integrations"])
     assert final_score(_ratings(niche_fit=1), W, DEALER_CAPS) == \
-        (40, ["not an independent powersports, RV or marine dealer"])
-    assert final_score(_ratings(niche_fit=2), W, DEALER_CAPS) == (64, ["only partly a dealer fit"])
-    assert final_score(_ratings(decision_maker_size=0), W, DEALER_CAPS) == (49, ["too big for one decision-maker"])
+        (40, ["no real sales operation in the searched category"])
+    assert final_score(_ratings(niche_fit=2), W, DEALER_CAPS) == (64, ["only partly fits the category"])
+    assert final_score(_ratings(decision_maker_size=0), W, DEALER_CAPS) == (49, ["too small to pay, or an enterprise"])
+
+
+def test_dealer_scoring_drops_store_count_and_independent_preference() -> None:
+    text = DEALER_SYSTEM_PROMPT
+    assert "1-5 stores" not in text and "more than 5 stores" not in text and "owner-run" not in text
+    assert "regional multi-location group" in DEALER_FACTOR_RUBRIC["decision_maker_size"]
+    assert "Store count alone is not fit" in DEALER_FACTOR_RUBRIC["niche_fit"]
+    assert "'independent' is not evidence" in DEALER_FACTOR_RUBRIC["niche_fit"]
+    # A chat widget is no longer what rates weak_backend down.
+    assert "chat widget alone is not a reason" in DEALER_FACTOR_RUBRIC["weak_backend"]
+    assert "Podium" not in DEALER_FACTOR_RUBRIC["weak_backend"]
+    for category in ("upfitter", "equipment dealer", "specialty vehicle builder", "race school"):
+        assert category in text
+    for excluded in ("one-person", "clubs", "low-budget event", "pure e-commerce", "complex procurement"):
+        assert excluded in text
 
 
 def test_motorsport_caps_are_unchanged() -> None:
@@ -222,14 +248,25 @@ def test_enrichment_signals_for_a_dealer_with_chat_or_texting() -> None:
 
 # --- filters ------------------------------------------------------------------------------------------
 
-def test_dealer_run_drops_dealers_already_on_chat_or_text(dealer_cfg: Config) -> None:
+def test_dealer_run_keeps_dealers_already_on_chat_or_text(dealer_cfg: Config) -> None:
+    """Max's lead rules: an existing chat tool is flagged for the qualifier, never a reason to drop."""
     f = dealer_cfg.filters
-    assert post_crawl_reasons(_dealer_lead(chat_tech=["Kenect", "Podium"]), f, TODAY, "dealer") == \
-        ["has_chat:Kenect, Podium"]
-    assert post_crawl_reasons(_dealer_lead(chat_tech=[], sms_link=True), f, TODAY, "dealer") == ["has_chat:sms"]
+    assert post_crawl_reasons(_dealer_lead(chat_tech=["Kenect", "Podium"]), f, TODAY, "dealer") == []
+    assert post_crawl_reasons(_dealer_lead(chat_tech=[], sms_link=True), f, TODAY, "dealer") == []
     assert post_crawl_reasons(_dealer_lead(chat_tech=[], sms_link=False, form_only=True), f, TODAY, "dealer") == []
+    # Old candidate rows still read in plain English.
     assert qualify.plain_reason("has_chat:Kenect") == "Already answers inquiries with a chat or text tool (Kenect)"
     assert qualify.stage_of("has_chat:sms") == "website"
+    # The chat tool still reaches the qualifier as an existing system to flag.
+    assert '"chat_tech": ["Kenect"]' in qualify.qualify_prompt(_dealer_lead(chat_tech=["Kenect"]), None, "", ["Other"],
+                                                               "dealer")
+
+
+def test_substantial_single_dealers_are_not_dropped_as_chains(dealer_cfg: Config) -> None:
+    from leadgen.filters import pre_crawl_reasons
+    lead = _dealer_lead()
+    busy = lead.model_copy(update={"place": lead.place.model_copy(update={"review_count": 2442})})
+    assert pre_crawl_reasons(busy, dealer_cfg.filters) == []
 
 
 def test_motorsport_run_keeps_leads_with_chat(cfg: Config) -> None:
@@ -253,9 +290,10 @@ def test_dealer_qualifier_judges_against_the_dealer_offer() -> None:
     v = qualify.Qualifier(asker, None, [], ["Powersports dealer", "Other"], "dealer").qualify(lead)
     assert v is not None
     system, prompt = asker.calls[0]
-    assert system == qualify.DEALER_SYSTEM and "a single dealer with a few salespeople" in system
-    assert "independent, owner-run powersports, RV or marine retail dealer" in prompt
-    for key in ("chat_tech", "sms_link", "dealer_platform", "form_only"):
+    assert system == qualify.DEALER_SYSTEM and "regional multi-location group" in system
+    assert "Store count alone is not fit" in system and "1-5" not in system and "more than 5" not in system
+    assert "regional multi-location group or a substantial single-location business" in prompt
+    for key in ("chat_tech", "sms_link", "dealer_platform", "form_only", "pages_read"):
         assert f'"{key}"' in prompt
 
 

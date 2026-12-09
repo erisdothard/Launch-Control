@@ -8,7 +8,7 @@ from typing import Any
 from leadgen.config import FACTOR_KEYS
 from leadgen.models import Lead
 
-PROMPT_VERSION = "2026-12-08.1"
+PROMPT_VERSION = "2026-12-08.2"
 
 FACTOR_RUBRIC: dict[str, str] = {
     "high_ticket_value": "One customer is worth a few thousand dollars or more (race seats, rentals, builds, memberships, season programs). 0 = cheap retail.",
@@ -24,13 +24,15 @@ FACTOR_RUBRIC: dict[str, str] = {
     "contact_findable": "A legitimate public business email or direct phone for a decision-maker is on the site.",
 }
 
-# The dealer profile (config.dealers.yaml, score.buyer: dealer): same eleven keys, four redefined.
+# The dealer profile (config.dealers.yaml, score.buyer: dealer), following Max's lead rules (2026-12-08):
+# same eleven keys, four redefined. Size is judged by evidence of budget and a sales operation, never by
+# store count, and "family-owned" or "independent" is not a plus on its own.
 DEALER_FACTOR_RUBRIC: dict[str, str] = {
     **FACTOR_RUBRIC,
-    "booking_need": "Revenue depends on turning web, phone, text and lead-provider inquiries into showroom visits, test rides, deposits or service appointments. 0 = parts-only or online-only seller.",
-    "decision_maker_size": "Small enough (about 2-50 people) that one owner/GM decides. 0 = dealer group with more than 5 stores or a national chain.",
-    "niche_fit": "An independent, owner-run powersports, RV or marine retail dealer (1-5 stores). 0 = franchise car dealer, maker, distributor or unrelated.",
-    "weak_backend": "No automatic reply and follow-up on inquiries: 5 = contact form or phone only, or a dealer website or DMS (Dealer Spike, Lightspeed, DealerRock, Traffic Log Pro) with no AI reply or texting widget; 0 = Kenect, Ekho, DriveCentric, TECOBI, Podium, Numa or Impel already on the site.",
+    "booking_need": "A multi-step sales process: inquiries, comparisons, quotes, financing, trade-ins, appointments, test rides, custom builds or repeated follow-up. 0 = parts-only, service-only or pure e-commerce.",
+    "decision_maker_size": "Established with budget, and an owner, dealer principal, GM or sales leader still decides: a regional multi-location group or a substantial single-location business with a sales team. 0 = one-person or micro shop, or a national chain, public company or enterprise needing complex procurement.",
+    "niche_fit": "An established business in the searched category with a real sales operation (sales team, substantial inventory, several brands or product lines, financing or trade-ins, service department, commercial customers, dealer network). Store count alone is not fit; 'family-owned' or 'independent' is not evidence. 0 = club, volunteer org, low-budget event business, hobby builder, pure e-commerce, franchise car dealer or unrelated.",
+    "weak_backend": "Room for a configured sales pipeline: inquiries go to forms, phone, email or lead providers with no visible structured follow-up. A chat widget alone is not a reason to rate low. 0 = already runs a full CRM or BDC follow-up operation it would have to replace, or needs complex integrations.",
 }
 
 _MOTORSPORT_INTRO = """You qualify sales prospects for Launch Control, a firm that installs a CRM, lead capture and \
@@ -46,11 +48,20 @@ The ideal prospect (from Max, our business-development partner):
   infrastructure; dead or hobby-only operations; businesses that are not motorsport at all (generic auto repair,
   body shops, gas stations, toy/slot-car stores)."""
 
-_DEALER_INTRO = """You qualify sales prospects for Launch Control, a firm that sets up a done-for-you system where AI \
-answers every new inquiry, follows up until the buyer replies or opts out, and books the visit, test ride or deposit. \
-The ideal prospect: a US independent powersports, RV or marine retail dealer, owner-run, 1-5 stores, selling units \
-worth thousands of dollars, with an active website and inventory. Exclude: franchise car dealers, dealer groups over \
-5 stores, makers and distributors, parts-only or online-only sellers, and closed or dormant stores."""
+_DEALER_INTRO = """You qualify sales prospects for Launch Control, a firm that sets up a sales-pipeline system \
+configured around how a business handles prospects, sales opportunities and follow-up, with lead generation and \
+business-development support where useful.
+
+The ideal prospect (Max's lead rules): an established US business with evidence of both budget and a real sales \
+operation (sales team, substantial inventory, several brands or product lines, financing or trade-ins, service \
+department, commercial customers, inquiry volume, a dealer network) in the category it was searched for: \
+powersports, RV, marine, commercial truck/van upfitter, commercial equipment dealer, specialty vehicle builder, or \
+a selective motorsports business (arrive-and-drive team, driver development, race school, race-car maker). Regional \
+multi-location groups and substantial single-location businesses both count; location count alone is not fit, and \
+"family-owned" or "independent" is not a plus without evidence of scale. Exclude: micro and one-person shops, \
+low-volume operations, clubs and volunteer orgs, low-budget event businesses (general track-day organizers, karting \
+clubs, sim centers), hobby builders, pure e-commerce, inactive businesses, and large enterprises likely to need \
+complex procurement or integrations."""
 
 
 def _system(intro: str, rubric: dict[str, str]) -> str:

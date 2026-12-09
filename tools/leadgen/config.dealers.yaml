@@ -1,11 +1,14 @@
-# Launch Control lead-gen config: the dealer profile. Independent powersports, RV and marine dealers
-# (not franchise car dealers). Approved by Eris 2026-12-08; crew update 2026-12-08b, Version A.
-# config.yaml (the motorsport profile) is untouched and stays what the CRM worker runs.
+# Launch Control lead-gen config: the dealer profile, following Max's lead rules ("additional lead
+# parameters", 2026-12-08, in the CRM mail table): established businesses with budget and a real sales
+# operation, across his seven categories, each searched separately (worker.PROFILES names one profile
+# per category). Regional multi-location groups and substantial single-location businesses both count;
+# store count alone is not fit. config.yaml (the motorsport profile) is untouched.
 #
 # Use:  leadgen run --config config.dealers.yaml --dry-run --seed <csv>
 #       leadgen run --config config.dealers.yaml --dry-run --states MO,FL --max-queries 25
-# score.buyer: dealer switches the scorer text and caps (prompt.py, score.py), the qualifier's offer
-# (qualify.py) and the chat screen (filters.py: a dealer already on a chat or texting tool is dropped).
+# score.buyer: dealer switches the scorer text and caps (prompt.py, score.py) and the qualifier's offer,
+# four scores and evidence/assessment split (qualify.py). A chat or texting tool on the site is flagged as
+# an existing sales system for the qualifier, never a reason to drop the lead.
 # Secrets are NOT here: see .env.example.
 
 # The crawler User-Agent carries this so site owners can reach us. This repo is public, so the real
@@ -16,21 +19,45 @@ out_dir: out
 
 max_queries: 200
 
-# Keys and labels match the writer's planned tiers (crew update 3.1). near_tracks: false = never
-# "<keyword> near <race track>"; dealer searches are "<keyword> in <town>, <ST>" only.
+# One segment per Max category. Labels must stay in outreach_writer.DEALER_SEGMENTS (a test checks it).
+# near_tracks: false = never "<keyword> near <race track>"; searches are "<keyword> in <town>, <ST>" only.
 segments:
+  # 1. Regional powersports dealership groups (Max: the strongest first test).
   dealer_powersports:
     label: Powersports dealer
     near_tracks: false
-    keywords: [powersports dealer, motorcycle dealer, ATV dealer, UTV dealer, used motorcycle dealer, motorcycle consignment]
+    keywords: [powersports dealer, motorcycle dealer, ATV dealer, UTV dealer, side by side dealer, personal watercraft dealer]
+  # 2. Regional RV and camper dealership groups.
   dealer_rv:
     label: RV dealer
     near_tracks: false
-    keywords: [RV dealer, camper dealer, travel trailer dealer, used rv dealer, rv consignment]
+    keywords: [RV dealer, camper dealer, travel trailer dealer, fifth wheel dealer, motorhome dealer, camper van dealer]
+  # 3. Regional marine and boat dealership groups (service-only shops are judged out by the qualifier).
   dealer_marine:
     label: Boat dealer
     near_tracks: false
-    keywords: [boat dealer, marine dealer, pontoon boat dealer, used boat dealer]
+    keywords: [boat dealer, marine dealer, pontoon boat dealer, outboard motor dealer, yacht broker]
+  # 4. Commercial truck, van and fleet upfitters.
+  commercial_upfitter:
+    label: Commercial upfitter
+    near_tracks: false
+    keywords: [commercial truck upfitter, work truck dealer, commercial van upfitter, truck body dealer, fleet upfitter]
+  # 5. Commercial equipment dealership groups.
+  equipment_dealer:
+    label: Equipment dealer
+    near_tracks: false
+    keywords: [construction equipment dealer, tractor dealer, agricultural equipment dealer, landscape equipment dealer, forklift dealer]
+  # 6. Established specialty vehicle manufacturers and builders.
+  specialty_builder:
+    label: Specialty vehicle builder
+    near_tracks: false
+    keywords: [custom trailer manufacturer, camper van builder, overland vehicle builder, race car builder, specialty vehicle manufacturer]
+  # 7. Selective motorsports businesses: arrive-and-drive, driver development, race schools, race-car makers.
+  #    Track-day organizers, karting clubs, sim centers and volunteer clubs are judged out by the qualifier.
+  motorsports_business:
+    label: Motorsports business
+    near_tracks: false
+    keywords: [arrive and drive racing, racing school, driver development program, race car manufacturer]
   other:
     label: Other
     keywords: []
@@ -84,9 +111,10 @@ enrich:
   concurrency: 8
 
 filters:
-  # More Google reviews than this = chain / national scale. Unverified for busy single-store dealers
-  # (crew update 5.3): check the dry run's chain_scale exclusions before trusting it.
-  max_review_count: 1500
+  # More Google reviews than this = chain / national scale. Raised from 1500: run 6b12e36e (2026-12-08)
+  # dropped single dealers at 1581-2442 reviews, and Max wants substantial single-location dealers.
+  # National chains are held out by the blocklist and the qualifier's enterprise rule.
+  max_review_count: 4000
   stale_years: 2
   # Case-insensitive substrings matched against business name and domain. National chains and big
   # groups (crew update 2.1, names are judgment), plus the live config's chain names that apply.
@@ -106,7 +134,7 @@ filters:
     - hertz
     - turo
   # The dealer scoring text redefines both factors (prompt.DEALER_FACTOR_RUBRIC), so these floors drop
-  # franchise car dealers, makers and parts-only sellers, not dealers.
+  # microbusinesses, clubs, parts-only and pure e-commerce sellers, not the seven categories.
   factor_floors:
     booking_need: 1
     niche_fit: 1

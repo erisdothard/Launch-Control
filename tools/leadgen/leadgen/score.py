@@ -64,14 +64,15 @@ MOTORSPORT_CAPS: tuple[Cap, ...] = (
 )
 SCORE_CAPS = MOTORSPORT_CAPS  # backfill.py and older callers
 
-# The dealer profile: a dealer website platform with no responder still rates weak_backend high, so only
-# a dealer already running an AI reply or texting tool is held down by it.
+# The dealer profile (Max's lead rules): a chat widget no longer holds a lead down; only a business that
+# already runs a full follow-up operation or needs complex integrations does. Size caps bite at both ends
+# (micro shop or enterprise), never on store count.
 DEALER_CAPS: tuple[Cap, ...] = (
-    ("niche_fit", 1, 40, "not an independent powersports, RV or marine dealer"),
-    ("niche_fit", 2, 64, "only partly a dealer fit"),
-    ("decision_maker_size", 1, 49, "too big for one decision-maker"),
-    ("decision_maker_size", 2, 64, "larger than the ideal size"),
-    ("weak_backend", 1, 64, "already runs an AI reply or texting tool"),
+    ("niche_fit", 1, 40, "no real sales operation in the searched category"),
+    ("niche_fit", 2, 64, "only partly fits the category"),
+    ("decision_maker_size", 1, 49, "too small to pay, or an enterprise"),
+    ("decision_maker_size", 2, 64, "size or budget unproven"),
+    ("weak_backend", 1, 64, "already runs a full follow-up operation or needs complex integrations"),
     ("high_ticket_value", 1, 64, "low-ticket customers"),
 )
 

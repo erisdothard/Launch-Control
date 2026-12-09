@@ -101,6 +101,80 @@ function text(v: unknown): string {
   return typeof v === "string" ? v.trim() : "";
 }
 
+function record(v: unknown): Record<string, unknown> | null {
+  return typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+}
+
+// Max's four separate scores (leads.qualification.scores, dealer profile), in his order.
+const SCORE_LABELS: [string, string][] = [
+  ["ability_to_pay", "Ability to pay"],
+  ["sales_process_fit", "Sales-process fit"],
+  ["launch_control_fit_today", "Launch Control fit today"],
+  ["decision_maker_access", "Decision-maker access"],
+];
+
+// Confirmed facts with their source page, kept apart from the AI's assessment (leads.qualification).
+function EvidenceAndScores({ q }: { q: Record<string, unknown> }) {
+  const scores = record(q.scores);
+  const facts = (Array.isArray(q.confirmed_facts) ? q.confirmed_facts : [])
+    .map((f) => record(f))
+    .map((f) => ({ fact: text(f?.fact), href: safeHref(text(f?.source_url) || null) }))
+    .filter((f) => f.fact);
+  const assessment = text(q.assessment);
+  const systems = text(q.existing_systems);
+  if (!scores && facts.length === 0 && !assessment && !systems) return null;
+  return (
+    <div className="mt-4 space-y-3 text-sm">
+      {scores && (
+        <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+          {SCORE_LABELS.map(([key, label]) => {
+            const s = record(scores[key]);
+            const n = typeof s?.score === "number" ? s.score : null;
+            return (
+              <div key={key}>
+                <dt className="text-[var(--color-text-dim)]">
+                  {label}
+                  {n != null && <span className="ml-2 tabular text-[var(--color-steel)]">{n}/5</span>}
+                </dt>
+                {text(s?.why) && <dd className="text-[var(--color-text-muted)]">{text(s?.why)}</dd>}
+              </div>
+            );
+          })}
+        </dl>
+      )}
+      {facts.length > 0 && (
+        <div>
+          <p className="text-[var(--color-text-dim)]">Confirmed facts</p>
+          <ul className="mt-1 space-y-1 text-[var(--color-text-muted)]">
+            {facts.map((f, i) => (
+              <li key={i}>
+                {f.fact}
+                {f.href && (
+                  <a href={f.href} target="_blank" rel="noopener noreferrer" className="ml-2 text-[var(--color-steel)] underline">
+                    source
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {assessment && (
+        <div>
+          <p className="text-[var(--color-text-dim)]">AI assessment</p>
+          <p className="text-[var(--color-text-muted)]">{assessment}</p>
+        </div>
+      )}
+      {systems && (
+        <div>
+          <p className="text-[var(--color-text-dim)]">Existing sales systems</p>
+          <p className="text-[var(--color-text-muted)]">{systems}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // The qualifier's reasons (leads.qualification), as Max listed them.
 function WhyThisLead({ lead }: { lead: Lead }) {
   const p = lead.prospect;
@@ -140,6 +214,7 @@ function WhyThisLead({ lead }: { lead: Lead }) {
           ))}
         </dl>
       )}
+      {q && <EvidenceAndScores q={q} />}
     </div>
   );
 }

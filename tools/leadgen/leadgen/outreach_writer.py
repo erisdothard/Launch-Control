@@ -714,9 +714,18 @@ class Candidates:
     skipped: Counter[str] = field(default_factory=Counter)
 
 
-# Dealer leads (config.dealers.yaml) wait here until the dealer offer and its email are approved
-# (harness run 2026-12-08b, crew-update section 3); the motorsport pitch must never go to them.
-DEALER_SEGMENTS = frozenset({"Powersports dealer", "RV dealer", "Boat dealer"})
+# Dealer-profile leads (config.dealers.yaml, all seven of Max's categories) wait here until the dealer
+# offer and its email are approved (harness run 2026-12-08b, crew-update section 3); the motorsport pitch
+# must never go to them. Held by segment label, and by the row's signals.search_profile (record.lead_row)
+# so a dealer-profile lead the scorer labelled "Other" is held too.
+DEALER_SEGMENTS = frozenset({"Powersports dealer", "RV dealer", "Boat dealer", "Commercial upfitter",
+                             "Equipment dealer", "Specialty vehicle builder", "Motorsports business"})
+
+
+def held_for_dealer_email(p: dict[str, Any]) -> bool:
+    signals = p.get("signals")
+    tagged = isinstance(signals, dict) and signals.get("search_profile") == "dealer"
+    return str(p.get("segment") or "") in DEALER_SEGMENTS or tagged
 
 
 def find_candidates(store: Store) -> Candidates:
@@ -726,9 +735,9 @@ def find_candidates(store: Store) -> Candidates:
     pool = [p for p in metrics.prospects(store) if p.get("status") == "new"]
     usable = [p for p in pool if metrics.is_usable(p)]
     out.skipped["not usable"] = len(pool) - len(usable)
-    dealers = [p for p in usable if str(p.get("segment") or "") in DEALER_SEGMENTS]
+    dealers = [p for p in usable if held_for_dealer_email(p)]
     out.skipped["dealer, waiting for the dealer email"] = len(dealers)
-    usable = [p for p in usable if str(p.get("segment") or "") not in DEALER_SEGMENTS]
+    usable = [p for p in usable if not held_for_dealer_email(p)]
     ids = [p["id"] for p in usable]
     emailed = emailed_leads(store, ids)
     live = leads_on_live_campaigns(store, ids)

@@ -34,8 +34,9 @@ def pre_crawl_reasons(lead: Lead, cfg: FilterCfg) -> list[str]:
 
 
 def post_crawl_reasons(lead: Lead, cfg: FilterCfg, today: date, buyer: str = "motorsport") -> list[str]:
-    """Staleness / dead-site checks that need the crawl. On a dealer run (score.buyer: dealer), a site
-    that already runs a chat or texting tool is out: the offer is the thing they already bought."""
+    """Staleness / dead-site checks that need the crawl. A chat or texting tool on the site is never a
+    reason to drop a lead (Max's lead rules, 2026-12-08): the qualifier flags it as an existing sales
+    system instead. `buyer` stays for callers; no rule here depends on it now."""
     e = lead.enrichment
     if e is None:
         return []
@@ -50,10 +51,6 @@ def post_crawl_reasons(lead: Lead, cfg: FilterCfg, today: date, buyer: str = "mo
     live_tech = e.signals.get("ecommerce_tech") or e.signals.get("booking_tech")
     if isinstance(year, int) and year < today.year - cfg.stale_years and not recent and not live_tech:
         reasons.append(f"stale_site:copyright_{year}_no_recent_dates")
-    if buyer == "dealer":
-        chat = e.signals.get("chat_tech") or []
-        if chat or e.signals.get("sms_link"):
-            reasons.append(f"has_chat:{', '.join(chat) or 'sms'}")
     return reasons
 
 
