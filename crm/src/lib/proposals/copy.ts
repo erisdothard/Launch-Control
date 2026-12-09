@@ -73,7 +73,7 @@ export const PROPOSAL_COPY = {
     { id: "instant-reply", title: "Instant reply", body: "Every inquiry gets an answer in their words, with the next step in it." },
     { id: "booking", title: "Booking link", body: "The buyer picks a time to talk or visit. It lands on the calendar and the lead." },
     { id: "follow-up", title: "Follow-up", body: "Leads that go quiet come back up when a follow-up is due, drafted and ready." },
-    { id: "texting", title: "Texting", body: "Two-way texts from the lead page, with consent and opt-out handled." },
+    { id: "texting", title: "Texting", body: "Two-way texts from the lead page, with consent and opt-out handled. Switched on once your texting number is registered." },
   ],
 } as const;
 
