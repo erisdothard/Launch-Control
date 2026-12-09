@@ -77,7 +77,7 @@ def clear_flat_background(img: Image.Image) -> Image.Image | None:
     data = []
     for r, g, b, _ in rgba.get_flattened_data():
         d = max(abs(r - mean[0]), abs(g - mean[1]), abs(b - mean[2]))
-        data.append((r, g, b, 0 if d <= BG_TOLERANCE else min(255, (d - BG_TOLERANCE) * 8)))
+        data.append((r, g, b, 0 if d <= BG_TOLERANCE else min(255, int((d - BG_TOLERANCE) * 8))))
     rgba.putdata(data)
     return rgba
 
@@ -95,7 +95,11 @@ def normalise(raw: bytes, max_edge: int = MAX_EDGE, keep_alpha: bool = False) ->
     out = io.BytesIO()
     has_alpha = img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info)
     if keep_alpha and not has_alpha:
-        cleared = clear_flat_background(img)
+        try:
+            cleared = clear_flat_background(img)
+        except Exception:  # an odd image keeps its ground rather than failing the whole run
+            log.warning("proposal media: could not clear a logo background", exc_info=True)
+            cleared = None
         if cleared is not None:
             img, has_alpha = cleared, True
     if keep_alpha and has_alpha:

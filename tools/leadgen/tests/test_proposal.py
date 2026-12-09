@@ -187,6 +187,9 @@ def test_a_logo_on_a_flat_dark_square_loses_the_square_but_a_white_one_keeps_it(
     def logo(ground: tuple[int, int, int]) -> bytes:
         img = Image.new("RGB", (80, 40), ground)
         img.paste((244, 210, 31), (20, 10, 60, 30))
+        img.paste((60, 52, 20), (18, 8, 62, 32))  # a soft edge between ground and mark
+        img.paste((244, 210, 31), (20, 10, 60, 30))
+        img.putpixel((0, 0), (17, 13, 12))  # a ground that is flat but not exact, so its mean is fractional
         out = io.BytesIO()
         img.save(out, "JPEG", quality=95)
         return out.getvalue()
