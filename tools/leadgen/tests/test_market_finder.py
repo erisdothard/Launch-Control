@@ -71,8 +71,9 @@ def test_every_segment_is_drafted_first_and_never_held() -> None:
 
 
 class FakeStore:
-    def __init__(self, last_done: datetime | None = None) -> None:
+    def __init__(self, last_done: datetime | None = None, last_search: datetime | None = None) -> None:
         self.last_done = last_done
+        self.last_search = last_search
         self.inserted: list[dict[str, Any]] = []
         self.runs: list[dict[str, Any]] = []
 
@@ -83,7 +84,8 @@ class FakeStore:
         params, body = kw.get("params") or {}, kw.get("json")
         data: Any = []
         if path == "agent_runs" and method == "GET":
-            data = [{"started_at": self.last_done.isoformat()}] if self.last_done else []
+            when = self.last_search if "evidence->>searched" in params else self.last_done
+            data = [{"started_at": when.isoformat()}] if when else []
         elif path == "agent_runs" and method == "POST":
             self.runs.append(dict(body))
             data = [{"id": "run-1"}]
@@ -115,9 +117,14 @@ def crm(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(metrics, "_all", lambda store, table, params, order="id": existing)
 
 
-def test_not_due_within_a_week() -> None:
-    store = FakeStore(last_done=NOW - timedelta(days=2))
-    assert mf.run_weekly(store, NOW, FakeSearch([])) is None and store.runs == []
+def test_checks_daily_searches_weekly() -> None:
+    hour, days2, days8 = NOW - timedelta(hours=1), NOW - timedelta(days=2), NOW - timedelta(days=8)
+    assert not mf.due(FakeStore(last_done=hour, last_search=days8), NOW)
+    assert not mf.due(FakeStore(last_done=days2, last_search=days2), NOW)
+    # A pass that only found the pool full doesn't hold off the next search.
+    assert mf.due(FakeStore(last_done=days2, last_search=days8), NOW)
+    assert mf.due(FakeStore(last_done=days2, last_search=None), NOW)
+    assert mf.run_weekly(FakeStore(last_done=hour), NOW, FakeSearch([])) is None
 
 
 def test_full_pool_skips_the_search(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -125,6 +132,9 @@ def test_full_pool_skips_the_search(monkeypatch: pytest.MonkeyPatch) -> None:
     search = FakeSearch([])
     decision = mf.run_weekly(FakeStore(), NOW, search)
     assert search.calls == 0 and "not searching" in (decision or "")
+    store = FakeStore()
+    mf.run_weekly(store, NOW, FakeSearch([]))
+    assert store.runs[-1]["evidence"]["searched"] is False
 
 
 def test_adds_only_new_companies(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -141,3 +151,4 @@ def test_adds_only_new_companies(monkeypatch: pytest.MonkeyPatch) -> None:
     assert [r["domain"] for r in store.inserted] == ["peregryn.com", "arielmotor.co.uk"]
     assert decision == "added 2 market-entry leads (1 with a published email); 3 were waiting"
     assert store.runs[-1]["status"] == "done" and store.runs[-1]["evidence"]["found"] == 2
+    assert store.runs[-1]["evidence"]["searched"] is True

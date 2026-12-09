@@ -6,7 +6,7 @@ client (Oct 2 "Company Branding" email) is a legitimate high-ticket product with
 real business development team: usually a maker, or its US importer, that needs US dealers,
 partners or buyers. Those companies show up in news and trade press, not on a map.
 
-Once a week, and only while fewer than MIN_POOL such leads are waiting to be drafted, this agent asks
+Once a day it checks the pool; at most once a week, and only while fewer than MIN_POOL such leads are waiting to be drafted, this agent asks
 Claude (with web search) for companies with a recent, sourced US market-entry or dealer-growth
 signal. Every lead it keeps has a hook that cites the page it came from; an email is kept only when
 Claude found it published on a page. New domains only: a company already in the CRM, or one a person
@@ -192,16 +192,26 @@ def pool_size(store: Store) -> int:
     return len(set(ids) - emailed_leads(store, ids) - leads_on_live_campaigns(store, ids))
 
 
-def last_finished(store: Store) -> datetime | None:
-    rows = store._req("GET", "agent_runs", params={
-        "agent": f"eq.{AGENT}", "status": "eq.done", "select": "started_at",
-        "order": "started_at.desc", "limit": "1"}).json()
+CHECK_EVERY = timedelta(days=1)
+
+
+def last_finished(store: Store, searched_only: bool = False) -> datetime | None:
+    params = {"agent": f"eq.{AGENT}", "status": "eq.done", "select": "started_at",
+              "order": "started_at.desc", "limit": "1"}
+    if searched_only:
+        params["evidence->>searched"] = "eq.true"
+    rows = store._req("GET", "agent_runs", params=params).json()
     return datetime.fromisoformat(rows[0]["started_at"].replace("Z", "+00:00")) if rows else None
 
 
 def due(store: Store, now: datetime) -> bool:
+    """Look at the pool once a day; search at most once a week. A pass that found the pool full did
+    not search, so it never holds off the next search."""
     last = last_finished(store)
-    return last is None or now - last >= RUN_EVERY
+    if last is not None and now - last < CHECK_EVERY:
+        return False
+    searched = last_finished(store, searched_only=True)
+    return searched is None or now - searched >= RUN_EVERY
 
 
 def insert(store: Store, rows: list[dict[str, Any]]) -> int:
@@ -220,7 +230,7 @@ def run_weekly(store: Store, now: datetime | None = None, searcher: Searcher | N
         return None
     with agent_log.agent_run(store, AGENT) as run:
         waiting = pool_size(store)
-        run.evidence = {"pool": waiting, "min_pool": MIN_POOL}
+        run.evidence = {"pool": waiting, "min_pool": MIN_POOL, "searched": False}
         if waiting >= MIN_POOL:
             run.decision = f"{waiting} market-entry leads still waiting for a first email; not searching"
             return run.decision
@@ -246,7 +256,7 @@ def run_weekly(store: Store, now: datetime | None = None, searcher: Searcher | N
         today = now.date().isoformat()
         added = insert(store, [lead_row(c, today) for c in found])
         with_email = sum(1 for c in found if c["email"])
-        run.evidence.update({"per_angle": per_angle, "found": len(found), "added": added,
+        run.evidence.update({"searched": True, "per_angle": per_angle, "found": len(found), "added": added,
                              "with_email": with_email, "model": MODEL})
         run.decision = (f"added {added} market-entry leads ({with_email} with a published email); "
                         f"{waiting} were waiting")
