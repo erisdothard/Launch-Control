@@ -161,7 +161,9 @@ def _pin_brand(built: builder.Built, dirn: dict[str, Any], cap: Capture) -> buil
     # cropped wallpaper. The logo lives in the nav and footer only.
     logo_srcs = {c.stored["src"] for c in cap.images if c.kind == "logo"}
     sections = _scrub(built.site.get("sections") or [], logo_srcs)
-    if hero.get("image") and hero["image"].get("src") in logo_srcs:
+    # The hero photo sits full-bleed behind the type: a logo or a drawing on white there is a crop.
+    not_photos = {c.stored["src"] for c in cap.images if c.kind != "photo"}
+    if hero.get("image") and hero["image"].get("src") in not_photos:
         hero["image"] = None
     # The same photo twice reads as "they only have one photo": a hero photo leaves the sections.
     if hero.get("image"):

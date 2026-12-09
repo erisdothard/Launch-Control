@@ -363,6 +363,27 @@ def test_an_offer_carries_its_image_and_no_image_is_placed_twice() -> None:
     assert len(items) < 2 or all(i["image"] is None for i in items)
 
 
+def test_a_drawing_on_white_is_never_the_hero() -> None:
+    drawing = Image.new("RGB", (1200, 380), (255, 255, 255))
+    drawing.paste((20, 20, 20), (200, 120, 1000, 300))  # a car side view on a white ground
+    out = io.BytesIO()
+    drawing.save(out, "JPEG", quality=90)
+    assert media.is_drawing(out.getvalue())
+    assert not media.is_drawing(png((200, 30, 30)))
+
+    cap = fake_capture()
+    cap.images.append(Candidate("img-3", "https://example.com/livery.jpg", "https://example.com/team", "Livery", "drawing",
+                                out.getvalue(), {"src": "https://store.test/p/livery.jpg", "width": 1500, "height": 475}))
+    dirn = {"logo": "img-1", "hero_image": "img-3", "story_image": None, "gallery": ["img-2"],
+            "colors": {"primary": "#f4d21f", "secondary": None, "tertiary": None}}
+    pool = runner.picked(cap, dirn)
+    raw = model_site()
+    raw["hero"]["image"] = "img-3"
+    site = builder.resolve(raw, pool, {"https://example.com/team"})
+    pinned = runner._pin_brand(builder.Built(site, {}), dirn, pool).site
+    assert pinned["hero"]["image"]["src"] == "https://store.test/p/car.jpg"  # the approved photo instead
+
+
 def test_a_logo_captured_as_a_photo_is_stored_again_as_a_cut_out_logo() -> None:
     img = Image.new("RGB", (90, 90), (9, 9, 9))
     img.paste((244, 210, 31), (20, 30, 70, 60))

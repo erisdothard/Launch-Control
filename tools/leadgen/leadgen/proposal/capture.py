@@ -81,7 +81,7 @@ class Candidate:
     url: str
     page: str
     alt: str
-    kind: str  # "photo" or "logo"
+    kind: str  # "photo", "drawing" or "logo"
     raw: bytes
     stored: dict[str, Any]
 
@@ -250,6 +250,8 @@ def capture(browser: Any, bucket: media.Bucket, url: str | None, links: list[str
                 continue
             seen.add(img_url)
             raw = media.fetch_bytes(client, img_url)
+            if raw and kind == "photo" and media.is_drawing(raw):
+                kind = "drawing"  # shown on offers and in media, never full-bleed behind the hero type
             enc = media.normalise(raw, keep_alpha=kind == "logo") if raw else None
             if not enc or min(enc.width, enc.height) < (48 if kind == "logo" else 280):
                 continue

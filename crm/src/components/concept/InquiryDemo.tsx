@@ -296,7 +296,7 @@ export function InquiryPanel({ inquiry, brandName }: InquiryDemoProps) {
             ))}
           </ol>
         </div>
-        <div className="border-t border-current pt-12 lg:col-span-12">
+        <div className="lg:col-span-12 lg:border-t lg:border-current lg:pt-12">
           <InquiryDemo inquiry={inquiry} brandName={brandName} />
         </div>
       </div>

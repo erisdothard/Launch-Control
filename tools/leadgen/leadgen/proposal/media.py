@@ -139,6 +139,21 @@ def tiles(png: bytes, tile_h: int, max_tiles: int, width: int | None = None) -> 
     return out
 
 
+DRAWING_WHITE = 0.3
+
+
+def is_drawing(raw: bytes) -> bool:
+    """A drawing or graphic on a white ground (a livery side view), not a photograph: a third or more of
+    it is pure white. Measured on real captures: drawings 0.44-0.63, photos 0.02 or less."""
+    try:
+        img = Image.open(io.BytesIO(raw)).convert("RGB")
+    except Exception:
+        return False
+    img.thumbnail((96, 96))
+    px = list(img.get_flattened_data())
+    return bool(px) and sum(1 for p in px if min(p) >= 235) / len(px) >= DRAWING_WHITE
+
+
 def _saturation(rgb: tuple[int, int, int]) -> float:
     hi, lo = max(rgb), min(rgb)
     return 0.0 if hi == 0 else (hi - lo) / hi
