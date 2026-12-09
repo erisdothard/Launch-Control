@@ -268,7 +268,7 @@ export default function ProposalPanel({ leadId, website, proposal }: ProposalPan
         <h2 id="proposal-heading" className="text-[17px] font-semibold text-[var(--color-text)]">
           {C.title}
         </h2>
-        {proposal && !working && !rebuilding && (
+        {proposal && !working && !rebuilding && proposal.status !== "failed" && (
           <button type="button" onClick={() => setRebuilding(true)} className="btn-quiet">
             {C.rebuild}
           </button>

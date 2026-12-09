@@ -1,7 +1,7 @@
 import type { SiteContent } from "@/lib/proposals/schema";
 import { navItems } from "@/lib/proposals/schema";
 import { CONCEPT_COPY, fill } from "@/lib/proposals/copy";
-import { Picture, Stripe } from "./Chrome";
+import { Picture, Stripe, ToConfirm } from "./Chrome";
 
 // The concept's nav, hero and footer, built the way the website builds them
 // (web/src/components/nav/Nav.tsx, sections/Hero.tsx, sections/Footer.tsx), with the client's
@@ -100,7 +100,9 @@ export function ConceptHero({ site }: { site: SiteContent }) {
 export function ConceptFooter({ site }: { site: SiteContent }) {
   const { brand, contact } = site;
   const F = CONCEPT_COPY.footer;
-  const hasContact = Boolean(contact.email || contact.phone || brand.location);
+  // The footer always has a contact block: when no source gave an email or phone, it says so with a
+  // To confirm mark instead of leaving a visitor with only the form.
+  const missingDirect = !contact.email && !contact.phone;
   return (
     <footer className="border-t border-[var(--lc-border)] bg-[var(--lc-surface)]">
       <div className="mx-auto grid max-w-[75rem] grid-cols-1 gap-10 px-6 py-10 sm:grid-cols-2 lg:grid-cols-12 lg:gap-8 lg:px-12 lg:py-12">
@@ -111,14 +113,18 @@ export function ConceptFooter({ site }: { site: SiteContent }) {
           </p>
           <p className="max-w-[44ch] text-[var(--lc-muted)]">{site.hero.body}</p>
         </div>
-        {hasContact && (
-          <div className="flex flex-col gap-3 lg:col-span-3">
+        <div className="flex flex-col gap-3 lg:col-span-3">
             <p className="lc-label text-[var(--lc-subtle)]">{F.contact}</p>
+            {missingDirect ? (
+              <p className="flex flex-wrap items-center gap-3 text-[var(--lc-text)]">
+                {F.contactPending}
+                <ToConfirm />
+              </p>
+            ) : null}
             {contact.email ? <p className="text-[var(--lc-text)]">{contact.email}</p> : null}
             {contact.phone ? <p className="text-[var(--lc-text)]">{contact.phone}</p> : null}
             {brand.location ? <p className="text-[var(--lc-muted)]">{brand.location}</p> : null}
-          </div>
-        )}
+        </div>
         {contact.links.length > 0 && (
           <div className="flex flex-col gap-3 lg:col-span-3">
             <p className="lc-label text-[var(--lc-subtle)]">{F.elsewhere}</p>

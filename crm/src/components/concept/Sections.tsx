@@ -1,5 +1,5 @@
 import type { ProposalSection } from "@/lib/proposals/schema";
-import { Picture, Section, SectionHead, stripeColor, ToConfirm } from "./Chrome";
+import { Picture, Section, SectionHead, ToConfirm } from "./Chrome";
 import ScheduleTabs from "./ScheduleTabs";
 
 // The concept's content sections, in the website's layout vocabulary (DESIGN.md "Layout vocabulary"):
@@ -22,7 +22,7 @@ function Offers({ section }: { section: Of<"offers"> }) {
           <li key={item.title} className={`${borders} transition-colors duration-150 hover:bg-[var(--lc-elevated)]/60`}>
             <div className="flex h-full flex-col gap-4 py-8 sm:px-6">
               <div className="flex flex-wrap items-center gap-3">
-                <p className="lc-label tabular-nums" style={{ color: stripeColor(index) }}>
+                <p className="lc-label tabular-nums text-[var(--lc-accent)]">
                   {String(index + 1).padStart(2, "0")}
                 </p>
                 {item.confirm ? <ToConfirm /> : null}
@@ -55,7 +55,7 @@ function Offers({ section }: { section: Of<"offers"> }) {
   );
 }
 
-/** Who they are: title left, story right, highlights as a ruled list; their photo beside it when there is one. */
+/** Who they are: title across, story and highlights below; their photo beside the story when there is one. */
 function StoryBody({ section }: { section: Of<"story"> }) {
   return (
     <>
@@ -69,58 +69,59 @@ function StoryBody({ section }: { section: Of<"story"> }) {
 }
 
 function Story({ section }: { section: Of<"story"> }) {
-  // Without a photo, the left column would be a void under the title: the head runs full width and
-  // the body and highlights sit side by side instead.
-  if (!section.image) {
-    return (
-      <Section id={section.id} tone="surface">
-        <SectionHead id={section.id} title={section.title} />
-        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
-          <div className="flex flex-col gap-8 lg:col-span-6">
-            <StoryBody section={section} />
+  // The head always runs full width, so a long title never stacks into a narrow column. With a photo,
+  // the photo holds the left column and stays in view beside the story; without one, story and
+  // highlights sit side by side.
+  return (
+    <Section id={section.id} tone="surface">
+      <SectionHead id={section.id} title={section.title} />
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
+        {section.image ? (
+          <div className="lg:col-span-5">
+            <Picture
+              image={section.image}
+              sizes="(min-width: 1024px) 440px, 100vw"
+              className="block h-auto w-full border border-[var(--lc-border)] lg:sticky lg:top-24"
+            />
           </div>
+        ) : null}
+        <div className={`flex flex-col gap-8 ${section.image ? "lg:col-span-7" : "lg:col-span-6"}`}>
+          <StoryBody section={section} />
+          {section.image ? <Highlights section={section} /> : null}
+        </div>
+        {section.image ? null : (
           <div className="lg:col-span-6">
             <Highlights section={section} />
           </div>
-        </div>
-      </Section>
-    );
-  }
-  return (
-    <Section id={section.id} tone="surface">
-      <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
-        <div className="lg:col-span-5">
-          <SectionHead id={section.id} title={section.title} />
-          <Picture image={section.image} sizes="(min-width: 1024px) 440px, 100vw" className="block h-auto w-full border border-[var(--lc-border)]" />
-        </div>
-        <div className="flex flex-col gap-8 lg:col-span-7 lg:pt-[4.5rem]">
-          <StoryBody section={section} />
-          <Highlights section={section} />
-        </div>
+        )}
       </div>
     </Section>
   );
 }
 
+/** A ruled, numbered list. When every item waits on sign-off, one mark covers the list instead of a chip per row. */
 function Highlights({ section }: { section: Of<"story"> }) {
+  if (section.highlights.length === 0) return null;
+  const allConfirm = section.highlights.every((h) => h.confirm);
   return (
-    <>
-          {section.highlights.length > 0 && (
-            <ul className="m-0 list-none border-t border-[var(--lc-border)] p-0">
-              {section.highlights.map((h, i) => (
-                <li key={h.text} className="grid grid-cols-[2.5rem_1fr] items-baseline gap-3 border-b border-[var(--lc-border)] py-4">
-                  <span className="lc-label tabular-nums text-[var(--lc-accent)]">
-                    {String(i + 1).padStart(2, "0")}
-                  </span>
-                  <span className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[var(--lc-text)]">
-                    {h.text}
-                    {h.confirm ? <ToConfirm /> : null}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-    </>
+    <div>
+      {allConfirm ? (
+        <div className="mb-3">
+          <ToConfirm />
+        </div>
+      ) : null}
+      <ul className="m-0 list-none border-t border-[var(--lc-border)] p-0">
+        {section.highlights.map((h, i) => (
+          <li key={h.text} className="grid grid-cols-[2.5rem_1fr] items-baseline gap-3 border-b border-[var(--lc-border)] py-4">
+            <span className="lc-label tabular-nums text-[var(--lc-accent)]">{String(i + 1).padStart(2, "0")}</span>
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[var(--lc-text)]">
+              {h.text}
+              {h.confirm && !allConfirm ? <ToConfirm /> : null}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -156,7 +157,7 @@ function Media({ section }: { section: Of<"media"> }) {
                 rel="noopener noreferrer"
                 className="group grid grid-cols-[1fr_auto] items-center gap-4 py-5 no-underline transition-colors hover:bg-[var(--lc-elevated)]/60 sm:grid-cols-[8rem_1fr_auto] sm:px-4"
               >
-                <span className="lc-label hidden text-[var(--lc-subtle)] sm:block">{link.kind}</span>
+                <span className="lc-label hidden text-[var(--lc-muted)] sm:block">{link.kind}</span>
                 <span className="lc-row-title font-semibold text-[var(--lc-steel)] group-hover:text-[var(--lc-text)]">{link.label}</span>
                 <span aria-hidden="true" className="text-[var(--lc-accent)] transition-transform group-hover:translate-x-1">
                   →

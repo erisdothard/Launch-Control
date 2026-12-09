@@ -44,6 +44,7 @@ export const CONCEPT_COPY = {
     credit: "Concept by Launch Control",
     note: "Built from {name}'s own materials in Launch Control's design system. Details marked “To confirm” are not yet confirmed.",
     contact: "Contact",
+    contactPending: "Email and phone",
     elsewhere: "Elsewhere",
   },
   schedule: { all: "All", filter: "Filter the schedule", more: "Show all {count} rounds", less: "Show fewer" },

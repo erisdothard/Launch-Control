@@ -36,7 +36,7 @@ export function ConceptBanner({ name }: { name: string }) {
         <span aria-hidden="true" className="hidden text-[var(--lc-subtle)] md:inline">
           ·
         </span>
-        <span className="lc-caption">{fill(CONCEPT_COPY.bannerNote, { name })}</span>
+        <span className="lc-caption hidden md:inline">{fill(CONCEPT_COPY.bannerNote, { name })}</span>
       </p>
     </div>
   );

@@ -75,6 +75,27 @@ def picked(cap: Capture, dirn: dict[str, Any]) -> Capture:
     return replace(cap, images=[c for c in cap.images if c.id in chosen])
 
 
+HERO_MIN_W = 1400
+
+
+def _placed_srcs(site: dict[str, Any]) -> set[str]:
+    """Every image src placed in the site's sections."""
+    found: set[str] = set()
+
+    def walk(v: Any) -> None:
+        if isinstance(v, dict):
+            if isinstance(v.get("src"), str):
+                found.add(v["src"])
+            for x in v.values():
+                walk(x)
+        elif isinstance(v, list):
+            for x in v:
+                walk(x)
+
+    walk(site.get("sections") or [])
+    return found
+
+
 def _pin_brand(built: builder.Built, dirn: dict[str, Any], cap: Capture) -> builder.Built:
     """Colours and logo come from the direction, whatever a build or revision wrote."""
     brand = {**built.site["brand"], "colors": dirn["colors"]}
@@ -84,8 +105,13 @@ def _pin_brand(built: builder.Built, dirn: dict[str, Any], cap: Capture) -> buil
     if not hero.get("image"):
         # A race team's first screen without a photo reads as a text document: use the best landscape
         # photo the direction approved, in its order of preference.
-        order = [dirn.get("hero_image"), *(dirn.get("gallery") or []), dirn.get("story_image")]
-        by_id = {c.id: c for c in cap.images if c.kind == "photo" and c.stored["width"] >= 1.2 * c.stored["height"]}
+        # Full-bleed needs a sharp photo (an enlarged small one reads as soft), and a photo already
+        # placed elsewhere on the page is not repeated in the hero.
+        used = _placed_srcs(built.site)
+        order = [dirn.get("hero_image"), *(dirn.get("gallery") or [])]
+        by_id = {c.id: c for c in cap.images
+                 if c.kind == "photo" and c.stored["width"] >= HERO_MIN_W and c.stored["width"] >= 1.2 * c.stored["height"]
+                 and c.stored["src"] not in used}
         pick = next((by_id[i] for i in order if i in by_id), None)
         hero["image"] = {**pick.stored, "alt": pick.alt} if pick else None
     return builder.Built({**built.site, "brand": brand, "hero": hero}, built.proposal)
