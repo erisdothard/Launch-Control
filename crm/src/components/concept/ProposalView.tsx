@@ -182,18 +182,20 @@ export default function ProposalView({ site, proposal, view, conceptHref, replyT
                 ) : null}
               </div>
             </div>
-            <div className="flex flex-col gap-6 lg:col-span-7">
+            <div className="flex flex-col gap-6 lg:col-span-7 lg:self-end">
               <p className="lc-lead max-w-[56ch]">{next.body}</p>
-              {next.points.length > 0 && (
-                <ul className="m-0 list-none border-t border-current p-0">
-                  {next.points.map((point) => (
-                    <li key={point} className="border-b border-current py-3 opacity-90">
-                      {point}
-                    </li>
-                  ))}
-                </ul>
-              )}
             </div>
+            {/* The items to confirm run across the panel under both columns, so a long list never leaves
+                the title side standing empty. */}
+            {next.points.length > 0 && (
+              <ul className={`m-0 list-none border-t border-current p-0 lg:col-span-12 ${next.points.length > 3 ? "lg:grid lg:grid-cols-2 lg:gap-x-12" : ""}`}>
+                {next.points.map((point) => (
+                  <li key={point} className="border-b border-current py-3 opacity-90">
+                    {point}
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         </section>
       </main>

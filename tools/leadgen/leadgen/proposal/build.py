@@ -277,7 +277,8 @@ The proposal (from Launch Control to the company):
   goes to, what the reply asks for).
 - site: at most three points, each about what a buyer can do on the page, not a list of its sections.
 - next: review the concept together, confirm the items marked To confirm, then we build and run it.
-  Each item to confirm is a plain sentence the client understands without our notes ("how you spell
+  At most five items to confirm, the ones that change what the page says (prices, dates, key facts);
+  never a list of every claim. Each item to confirm is a plain sentence the client understands without our notes ("how you spell
   a past teammate's name", never shorthand from our own notes).
   Never state a Launch Control price or a timeline.
 
