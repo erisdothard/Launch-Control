@@ -9,7 +9,7 @@ export const BOOKING_COPY = {
     title: "Book a visit",
     metaTitle: "Book a visit",
     eyebrow: "Visit and test ride booking",
-    lede: "Pick a time to come in. It takes a few seconds and you can change it later from this same page.",
+    lede: "Pick a time to come in. You can change it later from this same page.",
     vehicle: "You asked about the {vehicle}.",
     address: "Where",
     visitType: "What would you like to do?",
