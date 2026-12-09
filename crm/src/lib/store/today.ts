@@ -340,7 +340,9 @@ export function gentleNudges(leads: Lead[], today: string): GentleNudge[] {
     .map((l) => ({ leadId: l.id, name: person(l).name }));
 }
 
-function inquiryItem(lead: Lead, ctx: Ctx): TodayItem {
+// A new dealer lead's first reply, when Instant reply is off or held it back, waits as a reply draft
+// (lib/leads/instantReply.ts); it rides on the inquiry so the answer is one click away.
+function inquiryItem(lead: Lead, draft: EmailDraft | null, ctx: Ctx): TodayItem {
   const b = base(lead, ctx);
   const day = teamDay(lead.createdAt);
   const cameIn = day === ctx.today ? `Came in ${shortTime(lead.createdAt)}` : `Came in ${whenSaid(lead.createdAt, ctx.now)}`;
@@ -350,15 +352,15 @@ function inquiryItem(lead: Lead, ctx: Ctx): TodayItem {
     ...b,
     kind: "new",
     tone: "new",
-    action: wantsCall ? "call" : "write",
-    draft: null,
+    action: draft ? "send" : wantsCall ? "call" : "write",
+    draft: draft ? { id: draft.id, subject: draft.subject, body: draft.body, to: draft.to } : null,
     waitLabel: cameIn,
     quote: said ? { text: said, said: `Website form, ${whenSaid(lead.createdAt, ctx.now)}` } : null,
     note: said ? null : { text: "New website inquiry. Nobody has written back yet.", said: `Website form, ${whenSaid(lead.createdAt, ctx.now)}` },
     summary: said ? `New website inquiry: “${oneLine(said, 100)}”` : "New website inquiry.",
-    meta: [day === ctx.today ? `Website, ${shortTime(lead.createdAt)}` : cameIn, ...(lead.phone ? [lead.phone] : [])],
+    meta: [day === ctx.today ? `Website, ${shortTime(lead.createdAt)}` : cameIn, ...(lead.phone ? [lead.phone] : []), ...(draft ? ["Reply drafted"] : [])],
     since: lead.createdAt,
-    error: null,
+    error: draft?.error ?? null,
   };
 }
 
@@ -405,7 +407,7 @@ export function buildQueue(leads: Lead[], drafts: EmailDraft[], deals: Deal[], e
   const inquiries = leads
     .filter((l) => matchesView(l, "new-inquiries", today))
     .sort((a, b) => heat(a, b) || a.createdAt.localeCompare(b.createdAt))
-    .map((l) => inquiryItem(l, ctx));
+    .map((l) => inquiryItem(l, replyDraft.get(l.id) ?? null, ctx));
 
   return [...replies, ...followUps, ...inquiries];
 }

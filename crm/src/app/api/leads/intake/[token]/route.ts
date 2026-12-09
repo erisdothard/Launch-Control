@@ -1,7 +1,7 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { createServiceRoleClient } from "@/lib/supabase/server";
 import { emailFromFields, parseInboundBody, parseInboundEmail, type InboundAttachment, type ParseResult } from "@/lib/leads/inboundLead";
-import { ingestLead, recordInbound } from "@/lib/leads/intake";
+import { ingestAndReply, recordInbound } from "@/lib/leads/intake";
 import { INTAKE_TOKEN } from "@/lib/store/leadIntake";
 
 // A dealer's lead sources post here: /api/leads/intake/<token>, one token per intake point
@@ -12,8 +12,13 @@ import { INTAKE_TOKEN } from "@/lib/store/leadIntake";
 //     MIME (message/rfc822), or multipart form fields (SendGrid Inbound Parse, Mailgun routes),
 //   * plain text or HTML of a lead notification email.
 // The arrival is logged to inbound_leads (raw kept, SSN/DOB masked) before the answer; the CRM lead
-// is made or matched right after the 200 goes out. A payload that can't be read still gets a 200
+// is made or matched right after the 200 goes out, and a new one gets its instant first reply (or a
+// reply draft) there too (lib/leads/instantReply.ts). A payload that can't be read still gets a 200
 // with ok:false: it is on file, and LeadFlow would otherwise resend it forever.
+
+// The work after the 200 (saving the lead, writing and sending its first reply) runs inside this
+// route's duration; a model call with retries needs more than a short default.
+export const maxDuration = 300;
 
 const MAX_BODY_BYTES = 2_000_000;
 const MAX_FILES = 10;
@@ -86,7 +91,7 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ token:
   const toSave = outcome.recorded.filter((r) => r.lead);
   if (toSave.length > 0) {
     after(async () => {
-      for (const r of toSave) if (r.lead) await ingestLead(admin, r.rowId, r.lead);
+      for (const r of toSave) if (r.lead) await ingestAndReply(admin, r.rowId, r.lead, { endpointId });
     });
   }
 

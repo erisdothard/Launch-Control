@@ -20,7 +20,7 @@ const OUTCOMES: { id: AfterLastFollowUp; label: string; node: string; hint: stri
   { id: "none", label: "I'll decide", node: "Your call", hint: "Nothing moves. They stay where they are until you decide." },
 ];
 
-function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (next: boolean) => void; label: string; disabled: boolean }) {
+export function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (next: boolean) => void; label: string; disabled: boolean }) {
   return (
     <button
       type="button"

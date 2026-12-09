@@ -3,11 +3,14 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import LocalDate from "@/components/admin/LocalDate";
-import { createIntakeEndpointAction, setIntakeEndpointActiveAction } from "./intakeActions";
+import { createIntakeEndpointAction, saveIntakeReplySettingsAction, setIntakeAutoReplyAction, setIntakeEndpointActiveAction } from "./intakeActions";
+import { Switch } from "./AutomationSection";
 
-// Lead intake (dealer product, step 1): the secret URLs a dealer's lead sources post to. Each one
-// takes ADF XML, Boats Group LeadFlow JSON, or a forwarded lead email, and every lead that arrives
-// becomes a lead here (or is added to the one already on file for that email or phone).
+// Lead intake (dealer product, steps 1 and 2): the secret URLs a dealer's lead sources post to. Each
+// one takes ADF XML, Boats Group LeadFlow JSON, or a forwarded lead email, and every lead that
+// arrives becomes a lead here (or is added to the one already on file for that email or phone).
+// Each also has its Instant reply switch: on, a new lead's first reply is written and sent at once;
+// off, it is written and waits as a draft in Today (lib/leads/instantReply.ts).
 
 export interface IntakeEndpointView {
   id: string;
@@ -18,10 +21,27 @@ export interface IntakeEndpointView {
   received: number;
   failed: number;
   lastReceivedAt: string | null;
+  autoReply: boolean;
+  dealerName: string;
+  sendAccountId: string | null;
+  replyNote: string;
+  /** False until the instant-reply migration is applied. */
+  replySettingsReady: boolean;
 }
+
+/** A connected address a reply can be sent from. */
+export interface SendingAccountView {
+  id: string;
+  address: string;
+}
+
+// Same limits as the store (server-only, so not imported here).
+const DEALER_NAME_MAX = 120;
+const REPLY_NOTE_MAX = 1000;
 
 interface LeadIntakeSectionProps {
   endpoints: IntakeEndpointView[];
+  accounts: SendingAccountView[];
   /** Null when the list couldn't be read (the table isn't there yet, or the database had a bad moment). */
   loadError: string | null;
   /** The demo has no service key, so its URLs refuse every post. */
@@ -44,7 +64,128 @@ function Status({ note }: { note: Note }) {
   );
 }
 
-function EndpointRow({ endpoint }: { endpoint: IntakeEndpointView }) {
+function InstantReply({ endpoint, accounts }: { endpoint: IntakeEndpointView; accounts: SendingAccountView[] }) {
+  const router = useRouter();
+  const [on, setOn] = useState(endpoint.autoReply);
+  const [savedOn, setSavedOn] = useState(endpoint.autoReply);
+  const [dealerName, setDealerName] = useState(endpoint.dealerName);
+  const [accountId, setAccountId] = useState(endpoint.sendAccountId ?? "");
+  const [replyNote, setReplyNote] = useState(endpoint.replyNote);
+  const [switchNote, setSwitchNote] = useState<Note>(null);
+  const [formNote, setFormNote] = useState<Note>(null);
+  const [toggling, startToggle] = useTransition();
+  const [saving, startSave] = useTransition();
+  // The server's value wins when it changes (a save that had to turn it off, another person's edit).
+  if (endpoint.autoReply !== savedOn) {
+    setSavedOn(endpoint.autoReply);
+    setOn(endpoint.autoReply);
+  }
+
+  const known = accounts.some((a) => a.id === accountId);
+  const dirty = dealerName !== endpoint.dealerName || accountId !== (endpoint.sendAccountId ?? "") || replyNote !== endpoint.replyNote;
+
+  function toggle(next: boolean) {
+    setSwitchNote(null);
+    setOn(next);
+    startToggle(async () => {
+      const result = await setIntakeAutoReplyAction(endpoint.id, next);
+      if (result.ok) {
+        setSwitchNote({ text: next ? "✓ On" : "✓ Off", bad: false });
+        router.refresh();
+      } else {
+        setOn(!next);
+        setSwitchNote({ text: result.error, bad: true });
+      }
+    });
+  }
+
+  function save(e: React.FormEvent) {
+    e.preventDefault();
+    setFormNote(null);
+    startSave(async () => {
+      const result = await saveIntakeReplySettingsAction(endpoint.id, { dealerName, sendAccountId: accountId, replyNote });
+      if (result.ok) {
+        const turnedOff = on && (!dealerName.trim() || !accountId);
+        setFormNote({ text: turnedOff ? "✓ Saved. Instant reply is off until both a dealer name and a sending address are set." : "✓ Saved", bad: false });
+        router.refresh();
+      } else setFormNote({ text: result.error, bad: true });
+    });
+  }
+
+  if (!endpoint.replySettingsReady) {
+    return <p className="mt-4 text-[14.5px] text-[var(--color-text-dim)]">Instant reply appears here once the database update for it is applied.</p>;
+  }
+
+  return (
+    <div className={`mt-4 rounded-[var(--radius-md)] p-4 ${on ? "shadow-[inset_0_0_0_1px_var(--color-success)]" : "shadow-[inset_0_0_0_1px_var(--color-border)]"}`}>
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="flex items-baseline gap-3">
+            <span id={`instant-${endpoint.id}`} className="text-[17px] font-semibold text-[var(--color-text)]">
+              Instant reply
+            </span>
+            <span className={`font-[family-name:var(--font-display)] text-[10px] tracking-[var(--tracking-signage)] ${on ? "text-[var(--color-success)]" : "text-[var(--color-text-dim)]"}`}>
+              {on ? "ON" : "OFF"}
+            </span>
+          </p>
+          <p className="mt-1 text-[14.5px] leading-relaxed text-[var(--color-text-muted)]">
+            {on
+              ? "A new lead gets its first reply right away, written by AI and sent from the address below. Anything it can't stand behind waits as a draft instead."
+              : "A new lead's first reply is written by AI and waits in Today as a draft for a person to check and send."}
+          </p>
+        </div>
+        <Switch checked={on} onChange={toggle} label={`Instant reply for ${endpoint.label}`} disabled={toggling} />
+      </div>
+      {switchNote && (
+        <p className="mt-2">
+          <Status note={switchNote} />
+        </p>
+      )}
+
+      <form onSubmit={save} className="mt-4 grid gap-3 border-t border-[var(--color-border)] pt-4 sm:grid-cols-2">
+        <label className="text-sm text-[var(--color-text-dim)]">
+          Dealer name
+          <input
+            className="field mt-1 block"
+            value={dealerName}
+            maxLength={DEALER_NAME_MAX}
+            placeholder="As customers know them"
+            onChange={(e) => setDealerName(e.target.value)}
+          />
+        </label>
+        <label className="text-sm text-[var(--color-text-dim)]">
+          Sending address
+          <select className="field mt-1 block" value={known ? accountId : ""} onChange={(e) => setAccountId(e.target.value)}>
+            <option value="">Pick one</option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.address}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-sm text-[var(--color-text-dim)] sm:col-span-2">
+          Dealer&rsquo;s notes for the reply
+          <textarea
+            className="field mt-1 block min-h-[88px]"
+            value={replyNote}
+            maxLength={REPLY_NOTE_MAX}
+            placeholder="Hours, address, who to ask for. The reply only states facts that are here or in the lead."
+            onChange={(e) => setReplyNote(e.target.value)}
+          />
+        </label>
+        <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+          <button type="submit" className="btn btn-secondary btn-sm" disabled={saving || !dirty}>
+            {saving ? "Saving…" : "Save reply settings"}
+          </button>
+          <Status note={formNote} />
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function EndpointRow({ endpoint, accounts }: { endpoint: IntakeEndpointView; accounts: SendingAccountView[] }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [note, setNote] = useState<Note>(null);
@@ -100,11 +241,12 @@ function EndpointRow({ endpoint }: { endpoint: IntakeEndpointView }) {
           </>
         )}
       </p>
+      <InstantReply endpoint={endpoint} accounts={accounts} />
     </li>
   );
 }
 
-export default function LeadIntakeSection({ endpoints, loadError, demo }: LeadIntakeSectionProps) {
+export default function LeadIntakeSection({ endpoints, accounts, loadError, demo }: LeadIntakeSectionProps) {
   const router = useRouter();
   const [label, setLabel] = useState("");
   const [note, setNote] = useState<Note>(null);
@@ -165,7 +307,7 @@ export default function LeadIntakeSection({ endpoints, loadError, demo }: LeadIn
             <p className={LEDE}>Anyone with an address can post leads to it, so share it only with the lead source. Turn it off if it gets out.</p>
             <ul className="mt-5">
               {endpoints.map((e) => (
-                <EndpointRow key={e.id} endpoint={e} />
+                <EndpointRow key={e.id} endpoint={e} accounts={accounts} />
               ))}
             </ul>
           </>

@@ -64,6 +64,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
     intakeError = "The intake addresses couldn't be read just now. If this keeps happening, the lead intake migration may not be applied yet.";
   }
   const receiving = intake.filter((e) => e.active).length;
+  const instant = intake.filter((e) => e.active && e.autoReply).length;
   const live = accounts.filter((a) => a.status !== "disabled");
   const broken = live.some((a) => a.status !== "active");
   const signers = live.filter((a) => a.signatureName.trim()).length;
@@ -92,7 +93,11 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
             {
               id: "intake",
               label: "Lead intake",
-              status: intakeError ? "Couldn't be read" : receiving === 0 ? "No addresses yet" : receiving === 1 ? "1 address receiving" : `${receiving} addresses receiving`,
+              status: intakeError
+                ? "Couldn't be read"
+                : receiving === 0
+                  ? "No addresses yet"
+                  : `${receiving === 1 ? "1 address receiving" : `${receiving} addresses receiving`}${instant ? `, instant reply on for ${instant}` : ""}`,
             },
             { id: "company", label: "Company", status: company.name || "Name and logo" },
             { id: "appearance", label: "Colours", status: `${BACKGROUND_PRESETS.find((p) => p.value === theme?.background)?.name ?? (theme ? "Your own" : "Graphite")}, ${scheme}` },
@@ -122,7 +127,22 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
             ),
             intake: (
               <LeadIntakeSection
-                endpoints={intake.map((e) => ({ id: e.id, label: e.label, url: `${origin}/api/leads/intake/${e.token}`, active: e.active, createdAt: e.createdAt, received: e.received, failed: e.failed, lastReceivedAt: e.lastReceivedAt }))}
+                endpoints={intake.map((e) => ({
+                  id: e.id,
+                  label: e.label,
+                  url: `${origin}/api/leads/intake/${e.token}`,
+                  active: e.active,
+                  createdAt: e.createdAt,
+                  received: e.received,
+                  failed: e.failed,
+                  lastReceivedAt: e.lastReceivedAt,
+                  autoReply: e.autoReply,
+                  dealerName: e.dealerName,
+                  sendAccountId: e.sendAccountId,
+                  replyNote: e.replyNote,
+                  replySettingsReady: e.replySettingsReady,
+                }))}
+                accounts={live.map((a) => ({ id: a.id, address: a.address }))}
                 loadError={intakeError}
                 demo={isDemoMode()}
               />

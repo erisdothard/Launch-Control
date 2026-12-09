@@ -22,6 +22,7 @@ import { outboundHalt } from "@/lib/agents/halt";
 import { adminOrDemoClient } from "@/lib/demo/client";
 import { capToday, getMailboxLimits } from "@/lib/store/sendSettings";
 import { startOfTeamDay } from "./teamDay";
+import { isInquiry } from "@/lib/store/types";
 
 export { ATTACHMENT_BUCKET, validAttachment, type EmailAttachment };
 
@@ -82,6 +83,11 @@ export interface OutboundEmail {
    * an existing relationship, someone contacted before, or a company we're already talking to.
    */
   cold?: boolean;
+  /**
+   * The recipient wrote to us first (a dealer lead, a website inquiry) and this answers them: never
+   * cold mail, whatever the thread holds yet. Ignored when `cold` is set.
+   */
+  inbound?: boolean;
 }
 
 const MAX_BODY = 20_000;
@@ -220,7 +226,9 @@ export async function sendEmail(input: OutboundEmail): Promise<SendResult> {
   // Mail to someone who has never written to us (cold email, follow-ups to it) is what a new
   // domain's reputation rides on, so it counts toward the address's own daily limit whoever sends
   // it, and carries no signature images. Replies to people who wrote to us are never held back.
-  const theyWrote = Boolean(reply) || thread.some((m) => m.direction === "in");
+  // A lead that came in by itself (an inquiry form, a dealer lead feed) asked to hear from us, even
+  // before any email of theirs is on the thread.
+  const theyWrote = Boolean(reply) || input.inbound === true || (lead !== null && isInquiry(lead)) || thread.some((m) => m.direction === "in");
   const coldMail = input.cold === true || (Boolean(lead) && !theyWrote);
   if (coldMail && !isDemoMode()) {
     const { count, error: countError } = await supabase

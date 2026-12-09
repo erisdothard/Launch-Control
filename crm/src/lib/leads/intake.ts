@@ -15,6 +15,7 @@ import {
 } from "@/lib/leads/inboundLead";
 import { logActivity } from "@/lib/store/activity";
 import { createLead, findDuplicateLead, findLeadByPhone } from "@/lib/store/leads";
+import { replyToNewLead } from "./instantReply";
 
 // Where an inbound dealer lead becomes a CRM lead. Two ways in share this file and the parser:
 //   the intake URL   app/api/leads/intake/[token]/route.ts  (recordInbound, then ingestLead after the 200)
@@ -87,8 +88,16 @@ export async function recordInbound(db: Db, input: RecordInput): Promise<RecordO
   return { recorded, duplicates };
 }
 
+export interface Ingested {
+  leadId: string;
+  /** Who the lead is, as the CRM shows it. */
+  label: string;
+  /** A new CRM lead, as opposed to an arrival added to one already on file. */
+  created: boolean;
+}
+
 /** Creates or matches the CRM lead for one logged arrival and links the two. Never throws. */
-export async function ingestLead(db: Db, rowId: string, lead: NormalizedLead): Promise<string | null> {
+export async function ingestLead(db: Db, rowId: string, lead: NormalizedLead): Promise<Ingested | null> {
   const log = untyped(db).from("inbound_leads");
   try {
     const today = todayISO();
@@ -97,6 +106,7 @@ export async function ingestLead(db: Db, rowId: string, lead: NormalizedLead): P
     if (!existing && lead.phone) existing = await findLeadByPhone(lead.phone, db);
 
     let leadId: string;
+    let label: string;
     if (existing) {
       const { error } = await db
         .from("leads")
@@ -112,6 +122,7 @@ export async function ingestLead(db: Db, rowId: string, lead: NormalizedLead): P
       if (error) throw error;
       await logActivity({ entityType: "lead", entityId: existing.id, entityLabel: existing.businessName, action: "updated", detail: `new ${leadSourceLabel(lead).toLowerCase()}` }, db);
       leadId = existing.id;
+      label = existing.businessName;
     } else {
       const created = await createLead(
         { businessName: lead.name || lead.email || lead.phone, contactName: lead.name, email: lead.email, phone: lead.phone, source: leadSourceLabel(lead), notes: note },
@@ -120,16 +131,38 @@ export async function ingestLead(db: Db, rowId: string, lead: NormalizedLead): P
       const { error } = await db.from("leads").update({ follow_up_on: today, next_action: NEXT_ACTION }).eq("id", created.id);
       if (error) console.error("[lead-intake] follow-up date not set", created.id, error.message);
       leadId = created.id;
+      label = created.businessName;
     }
     const { error } = await log.update({ lead_id: leadId, processed_at: new Date().toISOString(), error: null }).eq("id", rowId);
     if (error) console.error("[lead-intake] log not linked", rowId, error.message);
-    return leadId;
+    return { leadId, label, created: !existing };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error("[lead-intake] lead not saved", rowId, message);
     await log.update({ error: `Not saved as a lead: ${message}`.slice(0, 2000), processed_at: new Date().toISOString() }).eq("id", rowId);
     return null;
   }
+}
+
+/**
+ * ingestLead, then the instant first reply for a lead that is new to the CRM (instantReply.ts). A
+ * known person's new arrival only lands on their lead: someone may already be talking to them.
+ * Resends never get here (recordInbound drops them). Never throws.
+ */
+export async function ingestAndReply(db: Db, rowId: string, lead: NormalizedLead, from: { endpointId: string | null; mailbox?: string | null }): Promise<Ingested | null> {
+  const saved = await ingestLead(db, rowId, lead);
+  if (!saved) return null;
+  if (saved.created) {
+    await replyToNewLead(db, { rowId, leadId: saved.leadId, leadLabel: saved.label, lead, endpointId: from.endpointId, mailbox: from.mailbox ?? null });
+  } else {
+    const { error } = await untyped(db)
+      .from("inbound_leads")
+      .update({ reply_status: "skipped", reply_detail: "Already a lead on file: added to its notes, no automatic reply." })
+      .eq("id", rowId)
+      .is("reply_status", null);
+    if (error) console.error("[lead-intake] reply outcome not recorded", rowId, error.message);
+  }
+  return saved;
 }
 
 // --- Mailbox sweep -------------------------------------------------------------------------------
@@ -226,7 +259,7 @@ export async function sweepMailboxLeads(db: Db, token: string, mailbox: string):
     const raw = attachments.map((a) => a.content).join("\n\n") || text;
     try {
       const { recorded } = await recordInbound(db, { endpointId: null, channel: "mailbox", emailMessageId: m.id, result, raw });
-      for (const r of recorded) if (r.lead && (await ingestLead(db, r.rowId, r.lead))) saved += 1;
+      for (const r of recorded) if (r.lead && (await ingestAndReply(db, r.rowId, r.lead, { endpointId: null, mailbox }))) saved += 1;
     } catch (err) {
       console.error("[lead-intake] mailbox lead not logged", m.id, err instanceof Error ? err.message : err);
     }
