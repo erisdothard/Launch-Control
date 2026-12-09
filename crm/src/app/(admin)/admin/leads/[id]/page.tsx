@@ -8,19 +8,45 @@ import { getEmailAccounts, getThread } from "@/lib/store/messages";
 import { getUpcomingEventsForLead } from "@/lib/store/calendar";
 import { teamTodayISO } from "@/lib/leads/followUp";
 import { getPendingDrafts } from "@/lib/store/drafts";
+import { getLeadTexting, type LeadTexting } from "@/lib/store/sms";
+import { smsServerNotReady } from "@/lib/sms/twilio";
+import TextsPanel from "./TextsPanel";
+
+/** Why the text box can't send, in words; null when it may try (the server checks every gate again). */
+function textBlocked(t: LeadTexting): string | null {
+  const server = smsServerNotReady();
+  if (server) return server;
+  if (!t.endpoint) return "This lead didn't come in through a dealer's intake address, so there's no number to text from.";
+  if (!t.endpoint.enabled || !t.endpoint.fromNumber) return "Texting is off for this dealer. Turn it on in Settings > Lead intake.";
+  if (!t.phone) return "The lead has no US phone number a text can go to.";
+  if (t.optedOut) return "They opted out of texts. Only they can turn texts back on, by texting START.";
+  if (!t.consent) return "No text consent on file for this number. Texts need the person's agreement first.";
+  return null;
+}
+
+/** The lead's texts, or null when texting isn't set up for it. A read failure hides the panel, never the page. */
+async function textingFor(leadId: string, phone: string): Promise<LeadTexting | null> {
+  try {
+    return await getLeadTexting(leadId, phone);
+  } catch (err) {
+    console.error("[sms] lead texts not read", leadId, err instanceof Error ? err.message : err);
+    return null;
+  }
+}
 
 export default async function LeadDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const lead = await getLeadById(id);
   if (!lead) notFound();
 
-  const [allActivity, messages, accounts, meetings, drafts, deals] = await Promise.all([
+  const [allActivity, messages, accounts, meetings, drafts, deals, texting] = await Promise.all([
     getActivityLog(200),
     getThread(id),
     getEmailAccounts(),
     getUpcomingEventsForLead(id),
     getPendingDrafts(),
     getDealsForLead(id),
+    textingFor(id, lead.phone),
   ]);
   const draft = drafts.find((d) => d.leadId === id);
   const leadActivity = allActivity.filter((a) => a.entityType === "lead" && a.entityId === id);
@@ -38,6 +64,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
       meetings={meetings}
       today={teamTodayISO()}
       messages={
+        <>
         <MessagesPanel
           leadId={lead.id}
           leadEmail={lead.email}
@@ -46,6 +73,8 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
           messages={messages}
           accounts={accounts}
         />
+        {texting && <TextsPanel leadId={lead.id} texting={texting} blocked={textBlocked(texting)} />}
+        </>
       }
     />
   );

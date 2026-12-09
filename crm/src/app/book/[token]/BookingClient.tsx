@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { BOOKING_COPY, fill } from "@/lib/booking/copy";
 import type { BookingPage, DayView, SlotView } from "@/lib/booking/server";
+import type { BookingConsentView } from "@/lib/sms/bookingConsent";
+import SmsConsentField from "@/components/sms/SmsConsentField";
 import { bookVisitAction, cancelVisitAction } from "./actions";
 
 // The booking page's interactive part: pick what, a day and a time; confirm name and phone; then the
@@ -34,7 +36,14 @@ function Message({ note, id }: { note: Note; id?: string }) {
   );
 }
 
-export default function BookingClient({ token, page }: { token: string; page: OpenPage }) {
+interface BookingClientProps {
+  token: string;
+  page: OpenPage;
+  /** The dealer's SMS consent box, or null when their texting is off. */
+  smsConsent: BookingConsentView | null;
+}
+
+export default function BookingClient({ token, page, smsConsent }: BookingClientProps) {
   const router = useRouter();
   const [changing, setChanging] = useState(false);
   const [visitType, setVisitType] = useState(page.visitTypes[0] ?? "");
@@ -42,6 +51,7 @@ export default function BookingClient({ token, page }: { token: string; page: Op
   const [slot, setSlot] = useState<SlotView | null>(null);
   const [name, setName] = useState(page.name);
   const [phone, setPhone] = useState(page.phone);
+  const [textsOk, setTextsOk] = useState(false);
   const [note, setNote] = useState<Note>(null);
   const [askCancel, setAskCancel] = useState(false);
   const [justCancelled, setJustCancelled] = useState(false);
@@ -67,7 +77,7 @@ export default function BookingClient({ token, page }: { token: string; page: Op
     if (!slot) return;
     setNote(null);
     start(async () => {
-      const result = await bookVisitAction(token, { start: slot.start, visitType, name, phone });
+      const result = await bookVisitAction(token, { start: slot.start, visitType, name, phone, smsConsent: Boolean(smsConsent) && textsOk });
       if (!result.ok) {
         setNote({ text: result.error, bad: true });
         // A time someone else just took: show the fresh list.
@@ -258,6 +268,7 @@ export default function BookingClient({ token, page }: { token: string; page: Op
                 {P.phoneHint}
               </span>
             </label>
+            {smsConsent && <SmsConsentField {...smsConsent} checked={textsOk} onChange={setTextsOk} disabled={pending} />}
             <div className="flex flex-wrap items-center gap-3">
               <button type="submit" className="btn btn-primary" disabled={pending}>
                 {pending ? P.confirming : P.confirm}

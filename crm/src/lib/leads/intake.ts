@@ -15,7 +15,8 @@ import {
 } from "@/lib/leads/inboundLead";
 import { logActivity } from "@/lib/store/activity";
 import { createLead, findDuplicateLead, findLeadByPhone } from "@/lib/store/leads";
-import { replyToNewLead } from "./instantReply";
+import { intakePointFor, replyToNewLead } from "./instantReply";
+import { recordSourceConsent, textNewLead } from "./instantText";
 
 // Where an inbound dealer lead becomes a CRM lead. Two ways in share this file and the parser:
 //   the intake URL   app/api/leads/intake/[token]/route.ts  (recordInbound, then ingestLead after the 200)
@@ -154,7 +155,16 @@ export async function ingestAndReply(db: Db, rowId: string, lead: NormalizedLead
   if (!saved) return null;
   if (saved.created) {
     await replyToNewLead(db, { rowId, leadId: saved.leadId, leadLabel: saved.label, lead, endpointId: from.endpointId, mailbox: from.mailbox ?? null });
+    // Its text twin (step 4): only with Texting on and SMS consent from the source; else email only.
+    try {
+      const endpointId = await intakePointFor(db, from.endpointId, from.mailbox ?? null);
+      if (endpointId) await textNewLead(db, { leadId: saved.leadId, leadLabel: saved.label, lead, endpointId });
+    } catch (err) {
+      console.error("[lead-intake] instant text skipped", rowId, err instanceof Error ? err.message : err);
+    }
   } else {
+    // No automatic text to a known person, but a source's explicit SMS opt-in is still kept on file.
+    if (from.endpointId) await recordSourceConsent(db, from.endpointId, saved.leadId, lead);
     const { error } = await untyped(db)
       .from("inbound_leads")
       .update({ reply_status: "skipped", reply_detail: "Already a lead on file: added to its notes, no automatic reply." })

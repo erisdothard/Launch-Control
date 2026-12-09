@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { BOOKING_COPY, fill } from "@/lib/booking/copy";
 import { loadBookingPage } from "@/lib/booking/server";
+import { bookingConsentView } from "@/lib/sms/bookingConsent";
 import BookingClient from "./BookingClient";
 
 // The buyer's booking page (dealer product, step 3): /book/<signed token>, linked from the lead's
@@ -25,11 +26,13 @@ export default async function BookPage({ params }: BookPageProps) {
   await connection();
   const { token } = await params;
   const page = await loadBookingPage(token);
+  // Texting on for this dealer: the confirm step shows the optional SMS consent box.
+  const smsConsent = page.state === "open" ? await bookingConsentView(token) : null;
 
   return (
     <main className="mx-auto w-full max-w-[600px] flex-1 px-4 pt-8 pb-16 sm:px-6 sm:pt-14">
       {page.state === "open" ? (
-        <BookingClient token={token} page={page} />
+        <BookingClient token={token} page={page} smsConsent={smsConsent} />
       ) : (
         <section aria-labelledby="booking-unavailable" className="card p-6 sm:p-8">
           <h1 id="booking-unavailable" className="text-[24px] font-semibold leading-tight text-[var(--color-text)]">

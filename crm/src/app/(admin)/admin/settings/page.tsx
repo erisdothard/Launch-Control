@@ -23,6 +23,8 @@ import { getTeam, memberOf } from "@/lib/store/team";
 import { getIntakeEndpoints, type IntakeEndpoint } from "@/lib/store/leadIntake";
 import LeadIntakeSection from "./LeadIntakeSection";
 import { bookingNotReady } from "@/lib/booking/server";
+import { getIntakeSmsSettings, type IntakeSmsSettings } from "@/lib/store/smsSettings";
+import { smsServerNotReady } from "@/lib/sms/twilio";
 
 interface SettingsPageProps {
   searchParams: Promise<{ gmail?: string; outlook?: string; tab?: string }>;
@@ -59,8 +61,10 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
   const origin = await publicOrigin();
   let intake: IntakeEndpoint[] = [];
   let intakeError: string | null = null;
+  // Texting settings (step 4), read apart: null until their migration is applied.
+  let sms: Map<string, IntakeSmsSettings> | null = null;
   try {
-    intake = await getIntakeEndpoints();
+    [intake, sms] = await Promise.all([getIntakeEndpoints(), getIntakeSmsSettings().catch(() => null)]);
   } catch {
     intakeError = "The intake addresses couldn't be read just now. If this keeps happening, the lead intake migration may not be applied yet.";
   }
@@ -144,8 +148,10 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                   replySettingsReady: e.replySettingsReady,
                   booking: e.booking,
                   bookingReady: e.bookingReady,
+                  sms: sms?.get(e.id) ?? null,
                 }))}
                 bookingServerNote={bookingNotReady()}
+                smsServerNote={smsServerNotReady()}
                 accounts={live.map((a) => ({ id: a.id, address: a.address }))}
                 loadError={intakeError}
                 demo={isDemoMode()}

@@ -6,12 +6,25 @@ import { readAcquisition, type Acquisition } from "@/lib/leads/acquisition";
 import { todayISO } from "@/lib/leads/followUp";
 import { likeLiteral, pickExactAddress } from "@/lib/email/exactAddress";
 import { WEBSITE_LEAD_SOURCE } from "@/lib/store/types";
+import { toE164 } from "@/lib/sms/core";
+import { missingConsentElements } from "@/lib/sms/consentWording";
+import { recordConsent } from "@/lib/sms/send";
 
 // The marketing site's booking form (web/src/app/actions/book.ts) posts here server-to-server with
 // a shared secret. A new address becomes a lead due for follow-up today; a known address gets the
 // inquiry appended to its notes instead, so nobody ends up with two records.
 // The campaign tags the visitor arrived with (utm_source, utm_medium, utm_campaign, ref, landing_page)
 // are kept on the lead as `acquisition`; the first inquiry's tags win.
+//
+// SMS consent (dealer product, step 4). Optional fields, sent only when the form shows the unchecked
+// SMS checkbox (components/sms/SmsConsentField.tsx, wording from lib/sms/consentWording.ts):
+//   phone        the number the visitor typed
+//   smsConsent   { brand, wording, formVersion } when, and only when, the box was ticked: the exact
+//                wording shown beside it and the business it named
+//   ip           the visitor's IP address, as the site's server saw it
+// The consent is recorded (sms_consent, endpoint_id null = this company's own form) with the wording,
+// time and IP, but only when the wording carries every required element and names the brand; else
+// the inquiry still lands and the answer says why the consent wasn't kept.
 
 const MAX_BODY_BYTES = 16_000;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -26,6 +39,50 @@ function authorized(request: NextRequest): boolean {
 }
 
 const text = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const IP = /^(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f:]{2,45})$/i;
+
+interface ConsentInput {
+  brand: string;
+  wording: string;
+  formVersion: string;
+}
+
+type CheckedConsent = { ok: true; consent: ConsentInput } | { ok: false; error: string } | null;
+
+/** The ticked-box consent the form sent, checked; or why it can't be kept; or null when none was sent. */
+function readConsent(value: unknown, phone: string | null): CheckedConsent {
+  if (value === undefined || value === null || value === false) return null;
+  if (typeof value !== "object") return { ok: false, error: "smsConsent must be an object" };
+  const v = value as Record<string, unknown>;
+  const consent = { brand: text(v.brand, 120), wording: text(v.wording, 2000), formVersion: text(v.formVersion, 80) };
+  if (!phone) return { ok: false, error: "no valid US phone number to tie the consent to" };
+  if (!consent.brand || !consent.wording) return { ok: false, error: "brand and wording are required" };
+  const missing = missingConsentElements(consent.wording, consent.brand);
+  if (missing.length) return { ok: false, error: `wording is missing: ${missing.join(", ")}` };
+  return { ok: true, consent };
+}
+
+/** Records the consent after the lead is safe; the inquiry never fails because of it. */
+async function saveConsent(admin: SupabaseClient, leadId: string, phone: string | null, checked: CheckedConsent, ip: string): Promise<string | null> {
+  if (!checked) return null;
+  if (!checked.ok) return `not recorded: ${checked.error}`;
+  if (!phone) return "not recorded";
+  try {
+    await recordConsent(admin, {
+      phone,
+      endpointId: null,
+      leadId,
+      source: "inquiry_api",
+      wording: checked.consent.wording,
+      formVersion: checked.consent.formVersion || null,
+      ip: IP.test(ip) ? ip : null,
+    });
+    return "recorded";
+  } catch (err) {
+    console.error("inquiry sms consent not saved", leadId, err instanceof Error ? err.message : err);
+    return "not recorded";
+  }
+}
 
 /**
  * Saves where the inquiry came from, as its own write after the lead is safe: the inquiry must land
@@ -59,6 +116,10 @@ export async function POST(request: NextRequest) {
   const budget = text(body.budget, 60);
   if (!name || !EMAIL.test(email)) return NextResponse.json({ error: "name and email required" }, { status: 400 });
   const acquisition = readAcquisition(body.acquisition);
+  const phoneTyped = text(body.phone, 40);
+  const phone = toE164(phoneTyped);
+  const consent = readConsent(body.smsConsent, phone);
+  const ip = text(body.ip, 64);
 
   const admin = createServiceRoleClient();
   if (!admin) return NextResponse.json({ error: "not configured" }, { status: 500 });
@@ -90,6 +151,8 @@ export async function POST(request: NextRequest) {
       })
       .eq("id", existing.id);
     if (error) return NextResponse.json({ error: "update failed" }, { status: 500 });
+    // A phone fills an empty one; never overwrites what the team typed.
+    if (phoneTyped) await admin.from("leads").update({ phone: phoneTyped }).eq("id", existing.id).eq("phone", "");
     await admin.from("activity_log").insert({
       entity_type: "lead",
       entity_id: existing.id,
@@ -98,7 +161,8 @@ export async function POST(request: NextRequest) {
       detail: "new website inquiry",
     });
     const attributed = await saveAcquisition(admin as unknown as SupabaseClient, existing.id, acquisition);
-    return NextResponse.json({ ok: true, lead: existing.id, existing: true, ...(attributed !== null && { attributed }) });
+    const smsConsent = await saveConsent(admin as unknown as SupabaseClient, existing.id, phone, consent, ip);
+    return NextResponse.json({ ok: true, lead: existing.id, existing: true, ...(attributed !== null && { attributed }), ...(smsConsent && { smsConsent }) });
   }
 
   const { data: lead, error } = await admin
@@ -107,6 +171,7 @@ export async function POST(request: NextRequest) {
       business_name: name,
       contact_name: name,
       email,
+      ...(phoneTyped && { phone: phoneTyped }),
       source: WEBSITE_LEAD_SOURCE,
       notes: note,
       status: "new",
@@ -124,5 +189,6 @@ export async function POST(request: NextRequest) {
     detail: "from the website",
   });
   const attributed = await saveAcquisition(admin as unknown as SupabaseClient, lead.id, acquisition);
-  return NextResponse.json({ ok: true, lead: lead.id, ...(attributed !== null && { attributed }) });
+  const smsConsent = await saveConsent(admin as unknown as SupabaseClient, lead.id, phone, consent, ip);
+  return NextResponse.json({ ok: true, lead: lead.id, ...(attributed !== null && { attributed }), ...(smsConsent && { smsConsent }) });
 }

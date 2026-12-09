@@ -81,6 +81,11 @@ async function settingsFor(db: Db, endpointId: string | null, mailbox: string | 
   return matches.length === 1 ? toSettings(matches[0]) : null;
 }
 
+/** The intake point that answers a lead (see settingsFor), for the text twin of the reply. */
+export async function intakePointFor(db: Db, endpointId: string | null, mailbox: string | null): Promise<string | null> {
+  return (await settingsFor(db, endpointId, mailbox))?.id ?? null;
+}
+
 type Outcome = { status: "sent" | "drafted" | "skipped" | "failed"; detail?: string | null; messageId?: string | null; draftId?: string | null };
 
 async function record(db: Db, rowId: string, o: Outcome, onlyIfUnclaimed = false): Promise<void> {
