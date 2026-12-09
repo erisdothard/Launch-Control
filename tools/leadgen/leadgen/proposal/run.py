@@ -102,6 +102,10 @@ def _pin_brand(built: builder.Built, dirn: dict[str, Any], cap: Capture) -> buil
     logo = next((c for c in cap.images if c.id == dirn.get("logo")), None)
     brand["logo"] = {**logo.stored, "alt": logo.alt or f"{brand.get('name', '')} logo"} if logo else None
     hero = dict(built.site["hero"])
+    # A logo is never the hero photo: stretched full-bleed it turns into a cropped, faded wallpaper.
+    logo_srcs = {c.stored["src"] for c in cap.images if c.kind == "logo"}
+    if hero.get("image") and hero["image"].get("src") in logo_srcs:
+        hero["image"] = None
     if not hero.get("image"):
         # A race team's first screen without a photo reads as a text document: use the best landscape
         # photo the direction approved, in its order of preference.

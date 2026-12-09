@@ -317,6 +317,8 @@ def test_build_only_sees_the_directions_images_and_keeps_its_logo() -> None:
     assert pinned.site["brand"]["logo"]["src"] == "https://store.test/p/logo.png"
     assert pinned.site["brand"]["colors"]["primary"] == "#f4d21f"
     assert pinned.site["hero"]["image"] is None  # no approved landscape photo to fall back on
+    site["hero"]["image"] = dict(pinned.site["brand"]["logo"])  # a build that used the logo as the hero
+    assert runner._pin_brand(builder.Built(site, {}), dirn, pool).site["hero"]["image"] is None
 
 
 def test_a_hero_without_a_photo_takes_an_approved_landscape_photo() -> None:

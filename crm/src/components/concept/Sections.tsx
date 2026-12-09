@@ -85,11 +85,11 @@ function Story({ section }: { section: Of<"story"> }) {
             />
           </div>
         ) : null}
-        <div className={`flex flex-col gap-8 ${section.image ? "lg:col-span-7" : "lg:col-span-6"}`}>
+        <div className={`flex flex-col gap-8 ${section.image ? "lg:col-span-7" : section.highlights.length > 0 ? "lg:col-span-6" : "lg:col-span-12"}`}>
           <StoryBody section={section} />
           {section.image ? <Highlights section={section} /> : null}
         </div>
-        {section.image ? null : (
+        {section.image || section.highlights.length === 0 ? null : (
           <div className="lg:col-span-6">
             <Highlights section={section} />
           </div>

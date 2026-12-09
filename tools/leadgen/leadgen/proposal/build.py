@@ -232,7 +232,9 @@ The concept website:
   It never promises a response time. Sign it with the company's name, or the owner's first name if a
   source gives it.
 - Booking: what the visitor books (a call, a shop visit, a seat fitting...) from the sources' world.
-- Use the direction's images and colours. Use the exact image ids; never write an image URL.
+- Use the direction's images and colours. Use the exact image ids; never write an image URL. The hero
+  image is a photo or null, never the logo. Every photo you place has a reason to be where it is (a
+  portrait goes with the story, not alone in the media list).
 - Links (media, contact) only from the sources list you are given. Media links are about the company
   itself (its own channels, films and press about it); a page about another organisation is a source,
   not media.

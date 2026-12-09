@@ -45,6 +45,30 @@ function Control({ field, invalid }: { field: InquiryField; invalid: boolean }) 
   return <input {...common} type={field.kind} autoComplete={field.kind === "email" ? "email" : field.kind === "tel" ? "tel" : "off"} />;
 }
 
+/**
+ * Which fields span both columns: textareas always, and a short field that would otherwise sit
+ * alone in a row (its neighbour is a textarea or there is none), so no row has an empty half.
+ */
+function wideFields(fields: readonly InquiryField[]): boolean[] {
+  let col = 0;
+  return fields.map((f, i) => {
+    if (f.kind === "textarea") {
+      col = 0;
+      return true;
+    }
+    if (col === 1) {
+      col = 0;
+      return false;
+    }
+    const next = fields[i + 1];
+    if (next && next.kind !== "textarea") {
+      col = 1;
+      return false;
+    }
+    return true;
+  });
+}
+
 function FieldRow({ field, error, wide }: { field: InquiryField; error?: string; wide: boolean }) {
   return (
     <div className={`flex flex-col gap-2 ${wide ? "sm:col-span-2" : ""}`}>
@@ -144,8 +168,8 @@ export default function InquiryDemo({ inquiry, brandName }: InquiryDemoProps) {
           </fieldset>
           <FieldRow field={nameField} error={errors.name} wide={false} />
           <FieldRow field={emailField} error={errors.email} wide={false} />
-          {path.fields.map((f) => (
-            <FieldRow key={`${path.id}-${f.id}`} field={f} error={errors[f.id]} wide={f.kind === "textarea"} />
+          {path.fields.map((f, i) => (
+            <FieldRow key={`${path.id}-${f.id}`} field={f} error={errors[f.id]} wide={wideFields(path.fields)[i]} />
           ))}
           <div className="sm:col-span-2">
             <button type="submit" className="lc-btn lc-btn-inverse">
