@@ -6,7 +6,7 @@ import { CONCEPT_COPY, fill } from "@/lib/proposals/copy";
 import { ToConfirm } from "./Chrome";
 
 /** Rounds shown per series before "Show all": a long season shouldn't be the whole page. */
-const FIRST = 6;
+const FIRST = 5;
 
 type Groups = Extract<ProposalSection, { kind: "schedule" }>["groups"];
 
@@ -18,12 +18,12 @@ export default function ScheduleTabs({ groups }: { groups: Groups }) {
   return (
     <div className="lc-dark">
       {groups.length > 1 && (
-        <div role="group" aria-label={CONCEPT_COPY.schedule.filter} className="mb-8 flex flex-wrap gap-3 text-[var(--lc-steel)]">
-          <button type="button" className="lc-chip" aria-pressed={active === "all"} onClick={() => setActive("all")}>
+        <div role="group" aria-label={CONCEPT_COPY.schedule.filter} className="-mx-6 mb-8 flex gap-3 overflow-x-auto px-6 pb-1 text-[var(--lc-steel)] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
+          <button type="button" className="lc-chip shrink-0 whitespace-nowrap" aria-pressed={active === "all"} onClick={() => setActive("all")}>
             {CONCEPT_COPY.schedule.all}
           </button>
           {groups.map((g, i) => (
-            <button key={g.label} type="button" className="lc-chip" aria-pressed={active === i} onClick={() => setActive(i)}>
+            <button key={g.label} type="button" className="lc-chip shrink-0 whitespace-nowrap" aria-pressed={active === i} onClick={() => setActive(i)}>
               {g.label}
             </button>
           ))}

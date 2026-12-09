@@ -54,6 +54,34 @@ class Encoded:
     height: int
 
 
+BG_TOLERANCE = 28
+
+
+def clear_flat_background(img: Image.Image) -> Image.Image | None:
+    """A logo saved as a JPEG on a flat colour (a dark square on our dark ground) with that colour made
+    transparent, softly at the edges. None when the border isn't one flat colour, so photos and
+    busy marks are left alone."""
+    rgb = img.convert("RGB")
+    w, h = rgb.size
+    if w < 8 or h < 8:
+        return None
+    px = rgb.load()
+    border = [px[x, y] for x in range(w) for y in (0, h - 1)] + [px[x, y] for y in range(h) for x in (0, w - 1)]
+    mean = tuple(sum(c[i] for c in border) / len(border) for i in range(3))
+    off = sum(1 for c in border if max(abs(c[i] - mean[i]) for i in range(3)) > BG_TOLERANCE)
+    # Only a dark flat ground is cleared: on our near-black page it shows as a box, while a logo on
+    # white keeps its white tile (cleared, its dark lettering would vanish on our ground).
+    if off > len(border) * 0.03 or max(mean) > 60:
+        return None
+    rgba = rgb.convert("RGBA")
+    data = []
+    for r, g, b, _ in rgba.get_flattened_data():
+        d = max(abs(r - mean[0]), abs(g - mean[1]), abs(b - mean[2]))
+        data.append((r, g, b, 0 if d <= BG_TOLERANCE else min(255, (d - BG_TOLERANCE) * 8)))
+    rgba.putdata(data)
+    return rgba
+
+
 def normalise(raw: bytes, max_edge: int = MAX_EDGE, keep_alpha: bool = False) -> Encoded | None:
     """Decode any image Pillow reads, fix orientation, shrink to max_edge, re-encode (PNG when it has
     transparency and keep_alpha, else JPEG). None when it isn't an image."""
@@ -66,6 +94,10 @@ def normalise(raw: bytes, max_edge: int = MAX_EDGE, keep_alpha: bool = False) ->
     img.thumbnail((max_edge, max_edge))
     out = io.BytesIO()
     has_alpha = img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info)
+    if keep_alpha and not has_alpha:
+        cleared = clear_flat_background(img)
+        if cleared is not None:
+            img, has_alpha = cleared, True
     if keep_alpha and has_alpha:
         img.convert("RGBA").save(out, "PNG", optimize=True)
         return Encoded(out.getvalue(), "image/png", img.width, img.height)

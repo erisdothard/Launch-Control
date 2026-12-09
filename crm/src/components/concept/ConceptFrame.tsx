@@ -14,8 +14,8 @@ function Wordmark({ site }: { site: SiteContent }) {
   return (
     <a href="#top" className="flex min-w-0 items-center gap-3 no-underline">
       {logo ? <Picture image={logo} sizes="40px" className="h-10 w-10 shrink-0 object-contain" /> : null}
-      {/* With a logo, a phone shows the logo alone: a long name would truncate beside the button. */}
-      <span className={`lc-signage truncate text-[var(--lc-steel)] ${logo ? "hidden sm:inline" : ""}`}>{name}</span>
+      {/* A long name wraps to two short lines on a phone rather than truncating beside the button. */}
+      <span className="lc-signage line-clamp-2 text-[0.62rem] leading-tight tracking-[0.06em] sm:tracking-[0.14em] text-[var(--lc-steel)] sm:line-clamp-1 sm:text-[13px]">{name}</span>
     </a>
   );
 }
@@ -51,7 +51,6 @@ export function ConceptNav({ site }: { site: SiteContent }) {
  */
 export function ConceptHero({ site }: { site: SiteContent }) {
   const { hero, brand } = site;
-  const logoHero = !hero.image && Boolean(brand.logo);
   return (
     <section id="top" aria-labelledby="hero-title" className="relative isolate overflow-hidden">
       {hero.image ? (
@@ -61,15 +60,8 @@ export function ConceptHero({ site }: { site: SiteContent }) {
           <div className="absolute inset-0 bg-[var(--lc-bg)]/65 md:bg-transparent md:bg-gradient-to-r md:from-[var(--lc-bg)] md:from-25% md:via-[var(--lc-bg)]/60 md:via-50% md:to-transparent md:to-75%" />
           <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[var(--lc-bg)] to-transparent" />
         </div>
-      ) : brand.logo ? (
-        <div aria-hidden="true" className="absolute inset-y-0 right-0 -z-10 hidden w-[40%] items-center justify-center lg:flex">
-          <Picture image={brand.logo} sizes="480px" className="h-auto max-h-[60%] w-auto max-w-[78%] object-contain mix-blend-lighten" />
-        </div>
       ) : null}
-      <div className="mx-auto flex min-h-[min(88svh,52rem)] max-w-[75rem] flex-col justify-center px-6 pb-20 pt-16 lg:px-12 lg:pb-28">
-        {!hero.image && brand.logo ? (
-          <Picture image={brand.logo} sizes="160px" className="mb-8 h-auto max-h-24 w-auto max-w-[60%] self-start object-contain object-left mix-blend-lighten lg:hidden" />
-        ) : null}
+      <div className={`mx-auto flex ${hero.image ? "min-h-[min(88svh,52rem)]" : "min-h-[min(64svh,40rem)]"} max-w-[75rem] flex-col justify-center px-6 pb-20 pt-16 lg:px-12 lg:pb-28`}>
         <Stripe className="mb-8" />
         {hero.eyebrow.length > 0 && (
           <ul className="lc-label m-0 mb-6 flex list-none flex-wrap gap-x-3 gap-y-1 p-0 text-[var(--lc-accent)]">
@@ -85,10 +77,10 @@ export function ConceptHero({ site }: { site: SiteContent }) {
             ))}
           </ul>
         )}
-        <h1 id="hero-title" className={`lc-hero max-w-[17ch] ${logoHero ? "lg:max-w-[58%]" : ""}`}>
+        <h1 id="hero-title" className={`lc-hero max-w-[17ch]`}>
           {hero.title}
         </h1>
-        <p className={`lc-lead mt-8 max-w-[52ch] text-[var(--lc-muted)] ${logoHero ? "lg:max-w-[54%]" : ""}`}>{hero.body}</p>
+        <p className={`lc-lead mt-8 max-w-[52ch] text-[var(--lc-muted)]`}>{hero.body}</p>
         <div className="mt-10 flex flex-wrap gap-4">
           <a href={inquireHref(hero.primaryCta.path)} className="lc-btn lc-btn-primary">
             {hero.primaryCta.label}

@@ -80,7 +80,15 @@ def _pin_brand(built: builder.Built, dirn: dict[str, Any], cap: Capture) -> buil
     brand = {**built.site["brand"], "colors": dirn["colors"]}
     logo = next((c for c in cap.images if c.id == dirn.get("logo")), None)
     brand["logo"] = {**logo.stored, "alt": logo.alt or f"{brand.get('name', '')} logo"} if logo else None
-    return builder.Built({**built.site, "brand": brand}, built.proposal)
+    hero = dict(built.site["hero"])
+    if not hero.get("image"):
+        # A race team's first screen without a photo reads as a text document: use the best landscape
+        # photo the direction approved, in its order of preference.
+        order = [dirn.get("hero_image"), *(dirn.get("gallery") or []), dirn.get("story_image")]
+        by_id = {c.id: c for c in cap.images if c.kind == "photo" and c.stored["width"] >= 1.2 * c.stored["height"]}
+        pick = next((by_id[i] for i in order if i in by_id), None)
+        hero["image"] = {**pick.stored, "alt": pick.alt} if pick else None
+    return builder.Built({**built.site, "brand": brand, "hero": hero}, built.proposal)
 
 
 def run_proposal(rows: ProposalRows, row: dict[str, Any], asker: builder.Asker,

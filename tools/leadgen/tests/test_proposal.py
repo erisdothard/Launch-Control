@@ -183,6 +183,22 @@ def test_normalise_refuses_non_images_and_keeps_logo_alpha() -> None:
     assert media.normalise(rgba.getvalue()).content_type == "image/jpeg"
 
 
+def test_a_logo_on_a_flat_dark_square_loses_the_square_but_a_white_one_keeps_it() -> None:
+    def logo(ground: tuple[int, int, int]) -> bytes:
+        img = Image.new("RGB", (80, 40), ground)
+        img.paste((244, 210, 31), (20, 10, 60, 30))
+        out = io.BytesIO()
+        img.save(out, "JPEG", quality=95)
+        return out.getvalue()
+
+    dark = media.normalise(logo((12, 12, 12)), keep_alpha=True)
+    assert dark.content_type == "image/png"
+    cleared = Image.open(io.BytesIO(dark.data))
+    assert cleared.getpixel((2, 2))[3] == 0 and cleared.getpixel((40, 20))[3] == 255
+    assert media.normalise(logo((255, 255, 255)), keep_alpha=True).content_type == "image/jpeg"
+    assert media.normalise(png((200, 30, 30), (300, 200))).content_type == "image/jpeg"  # photos untouched
+
+
 # --- the loop -----------------------------------------------------------------------------------------
 
 class FakeRows:
@@ -297,3 +313,16 @@ def test_build_only_sees_the_directions_images_and_keeps_its_logo() -> None:
     pinned = runner._pin_brand(builder.Built(site, {}), dirn, pool)
     assert pinned.site["brand"]["logo"]["src"] == "https://store.test/p/logo.png"
     assert pinned.site["brand"]["colors"]["primary"] == "#f4d21f"
+    assert pinned.site["hero"]["image"] is None  # no approved landscape photo to fall back on
+
+
+def test_a_hero_without_a_photo_takes_an_approved_landscape_photo() -> None:
+    cap = fake_capture()
+    dirn = {"logo": "img-1", "hero_image": None, "story_image": None, "gallery": ["img-2"],
+            "colors": {"primary": "#f4d21f", "secondary": None, "tertiary": None}}
+    pool = runner.picked(cap, dirn)
+    site = builder.resolve(model_site(), pool, {"https://example.com/team"})
+    site["hero"]["image"] = None
+    pinned = runner._pin_brand(builder.Built(site, {}), dirn, pool)
+    assert pinned.site["hero"]["image"]["src"] == "https://store.test/p/car.jpg"
+    SiteContent.model_validate(pinned.site)

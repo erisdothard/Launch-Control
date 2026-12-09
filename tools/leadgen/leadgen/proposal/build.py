@@ -239,6 +239,10 @@ The concept website:
 - Edit hard. A story is four to six highlights, never a full career list, and no row reads like a
   citation ("per the 2008 report"). If a whole group of facts needs confirming, mark the group once
   (in toConfirm) rather than every row. An offer has at most three points; every point is a real fact.
+- The site speaks as the company, in plain statements. Never cite where a fact came from ("its
+  materials say", "his profile lists", "per the report") and never write defensive asides ("not to
+  us", "belongs to X, not Y"): state the fact correctly and positively ("raced the ex-TRG GTO.R")
+  and let a To confirm mark carry any doubt. No pointers to other sections ("see the media below").
 - Button labels fit on one line on a phone: four words or fewer ("Ask about a seat").
 - Write prices the client gave as plain words a buyer reads ("From $N per person per event"), never
   as shorthand.
@@ -350,9 +354,18 @@ def copy_problems(site: SiteContent, proposal: ProposalContent) -> list[str]:
     return [f"Time or speed word in our copy: '{h}'. Rewrite that sentence without it." for h in sorted(hits)]
 
 
+def _obj(value: Any) -> dict[str, Any]:
+    """A part of the reply as an object: tool inputs sometimes carry a nested object as JSON text."""
+    if isinstance(value, str) and value.strip().startswith("{"):
+        value = json.loads(value)
+    if not isinstance(value, dict):
+        raise ValueError("expected a JSON object for 'site' and for 'proposal'")
+    return value
+
+
 def validate(raw: dict[str, Any], cap: Capture, allowed: set[str]) -> tuple[SiteContent, ProposalContent]:
-    site = SiteContent.model_validate(resolve(raw.get("site") or {}, cap, allowed))
-    proposal = ProposalContent.model_validate(_clean_text(raw.get("proposal") or {}))
+    site = SiteContent.model_validate(resolve(_obj(raw.get("site") or {}), cap, allowed))
+    proposal = ProposalContent.model_validate(_clean_text(_obj(raw.get("proposal") or {})))
     return site, proposal
 
 

@@ -109,7 +109,7 @@ function Highlights({ section }: { section: Of<"story"> }) {
             <ul className="m-0 list-none border-t border-[var(--lc-border)] p-0">
               {section.highlights.map((h, i) => (
                 <li key={h.text} className="grid grid-cols-[2.5rem_1fr] items-baseline gap-3 border-b border-[var(--lc-border)] py-4">
-                  <span className="lc-label tabular-nums" style={{ color: stripeColor(i) }}>
+                  <span className="lc-label tabular-nums text-[var(--lc-accent)]">
                     {String(i + 1).padStart(2, "0")}
                   </span>
                   <span className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[var(--lc-text)]">

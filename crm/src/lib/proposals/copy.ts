@@ -10,6 +10,11 @@ export const CONCEPT_COPY = {
   navCta: "Inquire",
   nav: { offers: "Offers", story: "About", schedule: "Schedule", media: "Media" },
   demoLabel: "Working demo. Nothing is sent.",
+  inquirySteps: [
+    "Pick what you're asking about and answer its questions.",
+    "The instant reply confirms what you asked, in {name}'s words.",
+    "Pick a time to talk or visit from the booking link.",
+  ],
   form: {
     pathLabel: "What are you asking about?",
     name: "Your name",
