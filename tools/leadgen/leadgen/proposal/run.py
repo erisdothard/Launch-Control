@@ -124,6 +124,16 @@ def _dedupe(v: Any, seen: set[str]) -> Any:
     return v
 
 
+def _even_offer_images(section: Any) -> Any:
+    """Offer images on every card or on none: one card with a picture knocks the row out of line."""
+    if not isinstance(section, dict) or section.get("kind") != "offers":
+        return section
+    items = section.get("items") or []
+    if all(isinstance(i, dict) and i.get("image") for i in items):
+        return section
+    return {**section, "items": [{**i, "image": None} if isinstance(i, dict) else i for i in items]}
+
+
 def cut_logo(cap: Capture, dirn: dict[str, Any], bucket: Any) -> Capture:
     """When the direction picks a mark that was captured as a photo (a JPEG logo on a dark square), store
     it again as a logo, so its flat ground is cleared and it sits on our ground instead of in a box."""
@@ -156,7 +166,9 @@ def _pin_brand(built: builder.Built, dirn: dict[str, Any], cap: Capture) -> buil
     # The same photo twice reads as "they only have one photo": a hero photo leaves the sections.
     if hero.get("image"):
         sections = _scrub(sections, {hero["image"]["src"]})
-    sections = _dedupe(sections, set())
+    # Even before dedupe (an uneven row frees its images for other sections) and after (dedupe can
+    # make a row uneven again).
+    sections = [_even_offer_images(s) for s in _dedupe([_even_offer_images(s) for s in sections], set())]
     built = builder.Built({**built.site, "sections": sections}, built.proposal)
     if not hero.get("image"):
         # A race team's first screen without a photo reads as a text document: use the best landscape

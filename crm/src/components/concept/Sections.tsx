@@ -14,6 +14,8 @@ const CELL_BORDERS =
 function Offers({ section }: { section: Of<"offers"> }) {
   const cols = section.items.length === 2 || section.items.length === 4 ? "sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3";
   const borders = section.items.length === 2 || section.items.length === 4 ? "border-b border-[var(--lc-border)] sm:border-r sm:[&:nth-child(2n)]:border-r-0" : CELL_BORDERS;
+  // Images on every card or on none, so numbers, titles and buttons stay in line across the row.
+  const pictured = section.items.every((i) => i.image);
   return (
     <Section id={section.id}>
       <SectionHead id={section.id} title={section.title} intro={section.intro} />
@@ -21,7 +23,7 @@ function Offers({ section }: { section: Of<"offers"> }) {
         {section.items.map((item, index) => (
           <li key={item.title} className={`${borders} transition-colors duration-150 hover:bg-[var(--lc-elevated)]/60`}>
             <div className="flex h-full flex-col gap-4 py-8 sm:px-6">
-              {item.image ? (
+              {pictured && item.image ? (
                 // A drawing on white or a photo, both framed the same: one ratio across the row.
                 <div className="relative mb-2 aspect-[16/9] overflow-hidden border border-[var(--lc-border)] bg-[var(--lc-surface)]">
                   <Picture
@@ -147,14 +149,26 @@ function Schedule({ section }: { section: Of<"schedule"> }) {
 }
 
 /** Photos and links out: their films, clips and profiles. */
+const isBanner = (i: { width: number; height: number }) => i.width >= 2.2 * i.height;
+
 function Media({ section }: { section: Of<"media"> }) {
+  const photos = section.images.filter((i) => !isBanner(i));
+  const banners = section.images.filter(isBanner);
   return (
     <Section id={section.id} tone="surface">
       <SectionHead id={section.id} title={section.title} intro={section.intro} />
-      {section.images.length > 0 && (
-        <div className={`mb-10 grid grid-cols-1 gap-4 ${section.images.length > 1 ? "sm:grid-cols-2" : ""} ${section.images.length > 2 ? "lg:grid-cols-3" : ""}`}>
-          {section.images.map((image) => (
+      {photos.length > 0 && (
+        <div className={`mb-10 grid grid-cols-1 gap-4 ${photos.length > 1 ? "sm:grid-cols-2" : ""} ${photos.length > 2 ? "lg:grid-cols-3" : ""}`}>
+          {photos.map((image) => (
             <Picture key={image.src} image={image} sizes="(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw" className="block aspect-[3/2] h-auto w-full border border-[var(--lc-border)] object-cover" />
+          ))}
+        </div>
+      )}
+      {/* Wide banners and livery drawings at their own shape, never cropped into a 3:2 box. */}
+      {banners.length > 0 && (
+        <div className={`mb-10 grid grid-cols-1 gap-4 ${banners.length > 1 ? "sm:grid-cols-2" : ""}`}>
+          {banners.map((image) => (
+            <Picture key={image.src} image={image} sizes="(min-width: 640px) 50vw, 100vw" className="block h-auto w-full border border-[var(--lc-border)]" />
           ))}
         </div>
       )}

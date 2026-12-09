@@ -346,11 +346,21 @@ def test_an_offer_carries_its_image_and_no_image_is_placed_twice() -> None:
     raw["sections"][3]["images"] = ["img-3"]  # the offer's image again, further down
     site = builder.resolve(raw, pool, {"https://example.com/team"})
     pinned = runner._pin_brand(builder.Built(site, {}), dirn, pool).site
-    items = pinned["sections"][0]["items"]
-    assert items[0]["image"]["src"] == "https://store.test/p/livery.jpg"
-    assert items[1]["image"] is None
-    assert pinned["sections"][3]["images"] == []
+    # The hero photo leaves card 2, so no card keeps an image and the livery stays in the media row.
+    assert all(i["image"] is None for i in pinned["sections"][0]["items"])
+    assert [i["src"] for i in pinned["sections"][3]["images"]] == ["https://store.test/p/livery.jpg"]
     SiteContent.model_validate(pinned)
+
+    raw = model_site()
+    for item in raw["sections"][0]["items"]:
+        item["image"] = "img-3"
+    raw["sections"][3]["images"] = []
+    site = builder.resolve(raw, pool, {"https://example.com/team"})
+    pinned = runner._pin_brand(builder.Built(site, {}), dirn, pool).site
+    # Every card had one, but the same image twice is not allowed: the first card keeps it, so the row
+    # is uneven again and the images go.
+    items = pinned["sections"][0]["items"]
+    assert len(items) < 2 or all(i["image"] is None for i in items)
 
 
 def test_a_logo_captured_as_a_photo_is_stored_again_as_a_cut_out_logo() -> None:

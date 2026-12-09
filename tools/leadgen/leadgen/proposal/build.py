@@ -122,7 +122,8 @@ Rules:
 - Pick only images that clearly belong to THIS company (their cars, shop, people, logo, events). Reject
   other brands' logos, series or sanctioning-body graphics, sponsor banners, stock-looking or blurry
   images, screenshots of text, and anything you are unsure about.
-- The hero image must be a sharp landscape photo with room for type on its left; null if none qualifies.
+- The hero image must be a sharp landscape photograph (never a drawing, illustration or graphic) with
+  room for type on its left; null if none qualifies.
 - The logo must be the company's own mark; null if none qualifies.
 - Colours: the primary is the company's main brand colour (from its logo, livery or site), as #rrggbb.
   Secondary and tertiary are its next colours, or null. Never pick a grey, black or white as primary
@@ -130,8 +131,8 @@ Rules:
   leads on a near-black ground (buttons, eyebrows, the inquiry panel), so when the brand has a bright
   colour and a dark one (say yellow and navy), the bright one is the primary. Read the colours off the
   company's own logo and livery; colours from a host site's chrome (a series or club page) are not theirs.
-- A photo of their car or their people beats a logo for the hero. A wide banner (about 3:1) works as the
-  hero when it shows their car.
+- A photo of their car or their people beats a logo for the hero. A wide photographic banner (about 3:1)
+  works as the hero when it shows their car.
 {VOICE}
 
 Reply with ONLY a JSON object:
@@ -235,9 +236,10 @@ The concept website:
 - Booking: what the visitor books (a call, a shop visit, a seat fitting...) from the sources' world.
 - Use the direction's images and colours. Use the exact image ids; never write an image URL. The hero
   image is a photo or null, never the logo. Every photo you place has a reason to be where it is (a
-  portrait goes with the story, not alone in the media list). Give an offer the image that shows it
-  (the car you drive in an arrive-and-drive offer, the car you race for a seat) when one exists; null
-  otherwise. No image appears twice on the page.
+  portrait goes with the story, not alone in the media list). Offer images go on every offer or on
+  none: give each offer the image that shows it (the car you drive in an arrive-and-drive offer, the car
+  you race for a seat) only when every offer has one. The hero is a photograph, never a drawing. No
+  image appears twice on the page.
 - Links (media, contact) only from the sources list you are given. Media links are about the company
   itself (its own channels, films and press about it); a page about another organisation is a source,
   not media.
