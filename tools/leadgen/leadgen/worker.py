@@ -18,6 +18,7 @@ it is not an agent and logs a line, not an agent_runs row. deliverability.run_on
 Separately, the campaign, follow-up, calendar and mail-sync loops report each pass to alarms.py, which
 emails Eris when one keeps failing and again when it recovers.
 Every agent call is wrapped: one agent failing never stops the worker.
+Build proposal rows (the CRM lead page's button) run on their own thread: leadgen/proposal/run.py.
 """
 
 from __future__ import annotations
@@ -49,6 +50,7 @@ from leadgen.config import PACKAGE_ROOT, Config, load_config, supabase_env
 from leadgen.filters import CONTACT_FIELDS
 from leadgen.gmail_sync import start_background_sync
 from leadgen.pipeline import RunCancelled, RunOptions, run
+from leadgen.proposal import run as proposals
 from leadgen.store import Store
 
 # A run request can name a search profile (params.profile). Max's lead rules (2026-12-08) run each of
@@ -247,6 +249,8 @@ def serve(cfg: Config, poll_seconds: float = 20.0) -> None:
     # Mass email goes out a few a minute, so it has its own once-a-minute caller (Guardian-gated).
     campaigns.start_background(lambda: Store(*env))
     start_crew(lambda: Store(*env))
+    # Build proposal (CRM lead page): its own thread, so a long lead-gen run never holds one up.
+    proposals.start_background(lambda: Store(*env))
     log.info("worker ready, polling every %.0fs", poll_seconds)
     while True:
         try:

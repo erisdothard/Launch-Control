@@ -1,4 +1,4 @@
-"""`python -m leadgen run|worker|backfill|export|pit-report ...`"""
+"""`python -m leadgen run|worker|backfill|export|pit-report|proposal ...`"""
 
 from __future__ import annotations
 
@@ -54,6 +54,9 @@ def build_parser() -> argparse.ArgumentParser:
     pr = sub.add_parser("pit-report", help="build the Pit Report video from live rows (optionally upload it)")
     pr.add_argument("--out", required=True, help="folder for the MP4, the poster and the card stills")
     pr.add_argument("--upload", action="store_true", help="also upload to the private ops-private bucket")
+
+    pp = sub.add_parser("proposal", help="run the next queued Build proposal (the worker's job) once, from here")
+    pp.add_argument("--base", help="where the concept pages are served, for the review screenshots (default CRM_PUBLIC_URL)")
 
     e = sub.add_parser("export", help="write a CSV of scored leads")
     e.add_argument("--config", default=str(PACKAGE_ROOT / "config.yaml"))
@@ -139,6 +142,17 @@ def cmd_pit_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_proposal(args: argparse.Namespace) -> int:
+    from leadgen.proposal import run as proposals
+
+    env = supabase_env()
+    if env is None:
+        raise RuntimeError("SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set")
+    ran = proposals.process_one(Store(*env), base=args.base)
+    sys.stdout.write("ran one proposal\n" if ran else "no queued proposal\n")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     logging.basicConfig(
@@ -156,6 +170,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_backfill(args)
         if args.command == "pit-report":
             return cmd_pit_report(args)
+        if args.command == "proposal":
+            return cmd_proposal(args)
         return cmd_run(args) if args.command == "run" else cmd_export(args)
     except (RuntimeError, FileNotFoundError, ValueError) as exc:
         log.error("%s", exc)

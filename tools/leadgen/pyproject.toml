@@ -15,6 +15,8 @@ dependencies = [
     "python-dotenv>=1.0",
     "pillow>=11.0",
     "imageio-ffmpeg>=0.6",
+    # Proposal capture and review: pinned to the Playwright build whose Chromium the gosom base image ships (/opt/browsers).
+    "playwright==1.57.0",
 ]
 
 [dependency-groups]
@@ -53,4 +55,6 @@ select = ["E", "F", "W", "B", "UP", "I"]
 "leadgen/prompt.py" = ["E501"]
 "leadgen/enrich/people.py" = ["E501"]
 "leadgen/enrich/extract.py" = ["E501"]
+# Build proposal: prompts, the in-page capture script and JSON shapes read better unwrapped.
+"leadgen/proposal/*.py" = ["E501"]
 "tests/*" = ["E501"]

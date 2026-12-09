@@ -1,0 +1,299 @@
+"""Build proposal: the content models (against the CRM's own fixtures), the build step's guards, colour
+and screenshot helpers, and the capture -> build -> review -> iterate loop with fakes (no network)."""
+
+from __future__ import annotations
+
+import copy
+import io
+import json
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+
+import pytest
+from PIL import Image
+from pydantic import ValidationError
+
+from leadgen.proposal import build as builder
+from leadgen.proposal import media
+from leadgen.proposal import review as reviewer
+from leadgen.proposal import run as runner
+from leadgen.proposal.capture import Candidate, Capture, Source, page_palette
+from leadgen.proposal.content import ProposalContent, SiteContent
+
+CRM_FIXTURES = Path(__file__).resolve().parents[3] / "crm" / "src" / "lib" / "proposals" / "fixtures"
+
+
+def site_fixture() -> dict[str, Any]:
+    return json.loads((CRM_FIXTURES / "site.json").read_text())
+
+
+def proposal_fixture() -> dict[str, Any]:
+    return json.loads((CRM_FIXTURES / "proposal.json").read_text())
+
+
+def png(color: tuple[int, int, int], size: tuple[int, int] = (600, 400)) -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", size, color).save(out, "PNG")
+    return out.getvalue()
+
+
+def fake_capture() -> Capture:
+    cap = Capture()
+    cap.sources = [Source(url="https://example.com/team", kind="link", ok=True, title="Team", text="# Ridgeline\nArrive and drive.")]
+    cap.images = [
+        Candidate("img-1", "https://example.com/logo.png", "https://example.com/team", "Ridgeline logo", "logo", png((31, 79, 209), (200, 200)),
+                  {"src": "https://store.test/p/logo.png", "width": 200, "height": 200}),
+        Candidate("img-2", "https://example.com/car.jpg", "https://example.com/team", "Car", "photo", png((200, 30, 30)),
+                  {"src": "https://store.test/p/car.jpg", "width": 1500, "height": 843}),
+    ]
+    cap.palette = ["#1f4fd1"]
+    return cap
+
+
+def model_site() -> dict[str, Any]:
+    """The CRM fixture as Claude would write it: image ids instead of image objects."""
+    s = site_fixture()
+    s["brand"]["logo"] = "img-1"
+    s["hero"]["image"] = "img-2"
+    s["contact"]["links"] = [{"label": "Team page", "href": "https://example.com/team"}, {"label": "Made up", "href": "https://invented.test"}]
+    s["sections"][3]["links"] = [{"label": "Clips", "href": "https://example.com/team", "kind": "video"}]
+    return s
+
+
+# --- content models -----------------------------------------------------------------------------------
+
+def test_crm_fixtures_validate() -> None:
+    site = SiteContent.model_validate(site_fixture())
+    assert site.sections[0].kind == "offers"
+    assert site.sections[0].items[1].confirm is False
+    assert len(ProposalContent.model_validate(proposal_fixture()).sections) == 4
+
+
+@pytest.mark.parametrize("mutate", [
+    lambda s: s["brand"]["colors"].update(primary="blue"),
+    lambda s: s["sections"][0].update(kind="carousel"),
+    lambda s: s["contact"]["links"][0].update(href="javascript:alert(1)"),
+    lambda s: s["hero"].update(title="x" * 91),
+    lambda s: s.update(sections=s["sections"] * 2),
+])
+def test_bad_site_content_is_refused(mutate: Any) -> None:
+    s = site_fixture()
+    mutate(s)
+    with pytest.raises(ValidationError):
+        SiteContent.model_validate(s)
+
+
+def test_proposal_sections_must_be_in_order() -> None:
+    p = proposal_fixture()
+    p["sections"].reverse()
+    with pytest.raises(ValidationError):
+        ProposalContent.model_validate(p)
+
+
+# --- build guards -------------------------------------------------------------------------------------
+
+def test_parse_json_reads_fenced_and_bare() -> None:
+    assert builder.parse_json('Here:\n```json\n{"a": 1}\n```') == {"a": 1}
+    assert builder.parse_json('ok {"b": [1, 2]} done') == {"b": [1, 2]}
+    with pytest.raises(ValueError):
+        builder.parse_json("no json here")
+
+
+def test_resolve_maps_images_and_drops_links_not_from_a_source() -> None:
+    cap = fake_capture()
+    site = builder.resolve(model_site(), cap, {"https://example.com/team"})
+    assert site["brand"]["logo"]["src"] == "https://store.test/p/logo.png"
+    assert site["hero"]["image"]["width"] == 1500
+    assert [ln["label"] for ln in site["contact"]["links"]] == ["Team page"]
+    SiteContent.model_validate(site)
+
+
+def test_unknown_image_id_becomes_null() -> None:
+    s = model_site()
+    s["hero"]["image"] = "img-99"
+    assert builder.resolve(s, fake_capture(), set())["hero"]["image"] is None
+
+
+def test_em_dashes_and_exclamations_are_cleaned_but_ids_kept() -> None:
+    cleaned = builder._clean_text({"title": "Race with us — today!", "id": "race-with-us", "href": "https://x.test/a!b"})
+    assert cleaned == {"title": "Race with us, today.", "id": "race-with-us", "href": "https://x.test/a!b"}
+
+
+def test_to_ids_is_the_reverse_of_resolve() -> None:
+    cap = fake_capture()
+    site = builder.resolve(model_site(), cap, {"https://example.com/team"})
+    back = builder.to_ids(site, cap)
+    assert back["brand"]["logo"] == "img-1"
+    assert back["hero"]["image"] == "img-2"
+
+
+def test_copy_problems_flags_speed_claims_but_not_the_feature_name() -> None:
+    site = SiteContent.model_validate(site_fixture())
+    ok = ProposalContent.model_validate(proposal_fixture())
+    assert builder.copy_problems(site, ok) == []
+    bad = proposal_fixture()
+    bad["intro"] = "We reply fast to every lead."
+    problems = builder.copy_problems(site, ProposalContent.model_validate(bad))
+    assert problems and "'fast'" in problems[0]
+
+
+def test_direction_drops_unknown_ids_and_bad_colours() -> None:
+    class A:
+        def ask(self, system: str, content: list[dict[str, Any]], max_tokens: int) -> str:
+            return json.dumps({"summary": "s", "logo": "img-1", "hero_image": "img-7", "gallery": ["img-2", "img-9"],
+                               "colors": {"primary": "blue", "secondary": "#ffffff"}})
+
+    d = builder.direction(A(), fake_capture(), "brief", "Ridgeline")
+    assert d["logo"] == "img-1" and d["hero_image"] is None and d["gallery"] == ["img-2"]
+    assert d["colors"] == {"primary": "#1f4fd1", "secondary": "#ffffff", "tertiary": None}
+
+
+# --- colour and screenshot helpers ---------------------------------------------------------------------
+
+def test_page_palette_drops_greys_and_ranks_by_use() -> None:
+    colors = {"rgb(255, 255, 255)": 50, "rgb(30, 30, 30)": 40, "rgb(128, 128, 128)": 9, "rgb(31, 79, 209)": 6, "rgb(227, 38, 29)": 9}
+    assert page_palette(colors, "#00ff00") == ["#e3261d", "#1f4fd1", "#00ff00"]
+
+
+def test_dominant_colors_finds_the_brand_colour_on_white() -> None:
+    img = Image.new("RGB", (100, 100), (255, 255, 255))
+    for x in range(20, 80):
+        for y in range(20, 80):
+            img.putpixel((x, y), (31, 79, 209))
+    out = io.BytesIO()
+    img.save(out, "PNG")
+    found = media.dominant_colors(out.getvalue())
+    assert found
+    r, g, b = (int(found[0][i : i + 2], 16) for i in (1, 3, 5))
+    assert b > 180 and r < 60
+
+
+def test_tiles_cut_from_the_top_and_cap() -> None:
+    tall = png((10, 10, 10), (1440, 5000))
+    parts = media.tiles(tall, 1000, 3, width=720)
+    assert len(parts) == 3 and parts[0].size == (720, 500)
+
+
+def test_normalise_refuses_non_images_and_keeps_logo_alpha() -> None:
+    assert media.normalise(b"not an image") is None
+    rgba = io.BytesIO()
+    Image.new("RGBA", (64, 64), (0, 0, 0, 0)).save(rgba, "PNG")
+    assert media.normalise(rgba.getvalue(), keep_alpha=True).content_type == "image/png"
+    assert media.normalise(rgba.getvalue()).content_type == "image/jpeg"
+
+
+# --- the loop -----------------------------------------------------------------------------------------
+
+class FakeRows:
+    def __init__(self) -> None:
+        self.patches: list[dict[str, Any]] = []
+        self.store = object()
+
+    def patch(self, proposal_id: str, **fields: Any) -> None:
+        self.patches.append(fields)
+
+    def lead(self, lead_id: str) -> dict[str, Any]:
+        return {"id": lead_id, "business_name": "Ridgeline Endurance", "city": "Springfield", "state": "OH"}
+
+    def last(self, key: str) -> Any:
+        return next(p[key] for p in reversed(self.patches) if key in p)
+
+
+class FakeAsker:
+    def __init__(self, scores: list[float]) -> None:
+        self.scores = scores
+        self.calls: list[str] = []
+
+    def ask(self, system: str, content: list[dict[str, Any]], max_tokens: int) -> str:
+        if system == builder.DIRECTION_SYSTEM:
+            self.calls.append("direction")
+            return json.dumps({"summary": "Cobalt on black.", "logo": "img-1", "hero_image": "img-2", "gallery": [],
+                               "colors": {"primary": "#1f4fd1", "secondary": None, "tertiary": None}})
+        if system == builder.BUILD_SYSTEM:
+            self.calls.append("build")
+            site = model_site()
+            site["hero"]["title"] = f"Round {self.calls.count('build')} headline"
+            return json.dumps({"site": site, "proposal": proposal_fixture()})
+        self.calls.append("review")
+        score = self.scores.pop(0)
+        return json.dumps({"score": score, "summary": f"scored {score}", "defects": [{"area": "hero", "problem": "p", "fix": "f"}]})
+
+
+@pytest.fixture
+def loop(monkeypatch: pytest.MonkeyPatch) -> FakeRows:
+    class FakeBucket:
+        def __init__(self, store: Any, pid: str) -> None:
+            pass
+
+        def put(self, enc: media.Encoded, stem: str) -> dict[str, Any]:
+            return {"src": f"https://store.test/{stem}.jpg", "width": enc.width, "height": enc.height}
+
+    shot = png((5, 6, 7), (1440, 900))
+    monkeypatch.setattr(runner.media, "Bucket", FakeBucket)
+    monkeypatch.setattr(runner, "capture", lambda b, bucket, url, links, progress=None: fake_capture())
+    monkeypatch.setattr(runner.reviewer, "screenshot", lambda b, url: reviewer.Shots(shot, shot, shot, shot))
+    return FakeRows()
+
+
+@contextmanager
+def no_browser():
+    yield object()
+
+
+ROW = {"id": "00000000-0000-0000-0000-000000000001", "lead_id": "00000000-0000-0000-0000-000000000002",
+       "token": "t" * 43, "input_url": None, "input_links": ["https://example.com/team"], "input_brief": "Ridgeline races."}
+
+
+def test_iterates_until_it_passes_and_records_every_round(loop: FakeRows) -> None:
+    asker = FakeAsker([6.5, 8.4])
+    runner.run_proposal(loop, ROW, asker, browser=no_browser, base="https://crm.test")
+    assert asker.calls == ["direction", "build", "review", "build", "review"]
+    assert loop.last("status") == "ready"
+    assert loop.last("review_score") == 8.4
+    assert loop.last("rounds") == 2
+    assert [h["score"] for h in loop.last("review_history")] == [6.5, 8.4]
+    assert loop.last("site_content")["hero"]["title"] == "Round 2 headline"
+    assert loop.last("captured")["concept"]["desktop"]["src"].startswith("https://store.test/concept-desktop")
+
+
+def test_stops_after_three_reviews_and_keeps_the_best_round(loop: FakeRows) -> None:
+    asker = FakeAsker([6.0, 7.5, 7.1])
+    runner.run_proposal(loop, ROW, asker, browser=no_browser, base="https://crm.test")
+    assert asker.calls.count("review") == 3
+    assert loop.last("status") == "ready"
+    assert loop.last("review_score") == 7.5
+    assert loop.last("site_content")["hero"]["title"] == "Round 2 headline"
+
+
+def test_a_failure_marks_the_row_failed_with_the_reason(loop: FakeRows, monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(*a: Any, **k: Any) -> Capture:
+        raise RuntimeError("browser crashed")
+
+    monkeypatch.setattr(runner, "capture", broken)
+    runner.run_proposal(loop, ROW, FakeAsker([]), browser=no_browser, base="https://crm.test")
+    assert loop.last("status") == "failed"
+    assert "browser crashed" in loop.last("error")
+
+
+def test_nothing_readable_and_no_brief_fails(loop: FakeRows, monkeypatch: pytest.MonkeyPatch) -> None:
+    empty = Capture(sources=[Source(url="https://x.test", kind="link", ok=False, error="timeout")])
+    monkeypatch.setattr(runner, "capture", lambda *a, **k: empty)
+    row = {**copy.deepcopy(ROW), "input_brief": ""}
+    runner.run_proposal(loop, row, FakeAsker([]), browser=no_browser, base="https://crm.test")
+    assert loop.last("status") == "failed"
+
+
+def test_build_only_sees_the_directions_images_and_keeps_its_logo() -> None:
+    cap = fake_capture()
+    dirn = {"logo": "img-1", "hero_image": None, "story_image": None, "gallery": [],
+            "colors": {"primary": "#f4d21f", "secondary": None, "tertiary": None}}
+    pool = runner.picked(cap, dirn)
+    assert [c.id for c in pool.images] == ["img-1"]
+    assert len(cap.images) == 2  # the capture itself is untouched
+    site = builder.resolve(model_site(), pool, {"https://example.com/team"})
+    assert site["hero"]["image"] is None  # img-2 was not picked, so it can't be placed
+    site["brand"]["logo"] = None  # a revision that dropped the logo
+    pinned = runner._pin_brand(builder.Built(site, {}), dirn, pool)
+    assert pinned.site["brand"]["logo"]["src"] == "https://store.test/p/logo.png"
+    assert pinned.site["brand"]["colors"]["primary"] == "#f4d21f"

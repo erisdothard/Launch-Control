@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "brand": {
+    "name": "Ridgeline Endurance",
+    "logo": { "src": "https://example.com/logo.png", "width": 400, "height": 400, "alt": "Ridgeline Endurance logo" },
+    "colors": { "primary": "#1f4fd1", "secondary": null, "tertiary": null },
+    "location": "Springfield, Ohio"
+  },
+  "direction": { "summary": "Dark ground, their cobalt as the accent, the cars as the hero image." },
+  "hero": {
+    "eyebrow": ["Arrive and drive", "Endurance racing"],
+    "title": "Race a prepared endurance car with a full crew",
+    "body": "Seats in crewed cars, restoration and race preparation, from one shop.",
+    "image": { "src": "https://example.com/car.jpg", "width": 1500, "height": 843, "alt": "The team's car on track" },
+    "primaryCta": { "label": "Ask about a seat", "path": "drive" },
+    "secondaryCta": { "label": "See the schedule", "section": "schedule" }
+  },
+  "sections": [
+    {
+      "kind": "offers",
+      "id": "race-with-us",
+      "title": "Race with us",
+      "intro": "Three ways in.",
+      "items": [
+        { "title": "Arrive and drive", "body": "A crewed car at each round.", "points": ["Four seats per car"], "meta": "From $1,000 per weekend", "confirm": true, "cta": { "label": "Ask about a seat", "path": "drive" } },
+        { "title": "Restoration", "body": "Full restorations for outside customers.", "cta": { "label": "Discuss a project", "path": "restore" } }
+      ]
+    },
+    {
+      "kind": "story",
+      "id": "about",
+      "title": "About the team",
+      "body": "A full-service shop.",
+      "highlights": [{ "text": "Class championship", "confirm": true }]
+    },
+    {
+      "kind": "schedule",
+      "id": "schedule",
+      "title": "Schedule",
+      "groups": [{ "label": "Series A", "events": [{ "date": "Mar 1-2", "venue": "Example Raceway", "place": "Ohio" }] }],
+      "footnote": "Subject to change."
+    },
+    {
+      "kind": "media",
+      "id": "watch",
+      "title": "Watch",
+      "links": [{ "label": "Clips", "href": "https://example.com/clips", "kind": "video" }]
+    }
+  ],
+  "inquiry": {
+    "title": "Tell us what you want to race",
+    "paths": [
+      { "id": "drive", "label": "Drive", "fields": [{ "id": "series", "label": "Series", "kind": "select", "options": ["Series A"] }] },
+      { "id": "restore", "label": "Restore", "fields": [{ "id": "car", "label": "The car", "kind": "text", "required": true }] }
+    ],
+    "reply": { "subject": "Thanks, {name}", "body": "Hi {name}, thanks for asking about {path}." },
+    "booking": { "title": "Pick a time to talk", "visitTypes": ["Call", "Shop visit"] }
+  },
+  "contact": { "links": [{ "label": "Instagram", "href": "https://example.com/ig" }] },
+  "toConfirm": ["Seat price"]
+}

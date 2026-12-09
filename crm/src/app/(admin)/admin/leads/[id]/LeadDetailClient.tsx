@@ -44,6 +44,7 @@ interface LeadDetailClientProps {
   meetings: CalendarEvent[];
   today: string; // the team's calendar day, from the server
   messages: React.ReactNode; // MessagesPanel, owned by the Inbox builder
+  proposal?: React.ReactNode; // ProposalPanel: Build proposal
 }
 
 function Meetings({ lead, meetings }: { lead: Lead; meetings: CalendarEvent[] }) {
@@ -166,7 +167,7 @@ function Activity({ activity }: { activity: ActivityEntry[] }) {
   );
 }
 
-export default function LeadDetailClient({ lead, deal, draft, lastFromThem, activity, meetings, today, messages }: LeadDetailClientProps) {
+export default function LeadDetailClient({ lead, deal, draft, lastFromThem, activity, meetings, today, messages, proposal }: LeadDetailClientProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [editing, setEditing] = useState(false);
@@ -400,6 +401,7 @@ export default function LeadDetailClient({ lead, deal, draft, lastFromThem, acti
 
         <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
           <div className="order-2 min-w-0 scroll-mt-6 lg:order-none">{messages}</div>
+          {proposal && <div className="order-3 min-w-0 lg:order-none">{proposal}</div>}
           <div className="order-4 lg:order-none">
             <Meetings lead={lead} meetings={meetings} />
           </div>

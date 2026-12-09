@@ -11,6 +11,8 @@ import { getPendingDrafts } from "@/lib/store/drafts";
 import { getLeadTexting, type LeadTexting } from "@/lib/store/sms";
 import { smsServerNotReady } from "@/lib/sms/twilio";
 import TextsPanel from "./TextsPanel";
+import ProposalPanel from "./ProposalPanel";
+import { getLeadProposal } from "@/lib/proposals/server";
 
 /** Why the text box can't send, in words; null when it may try (the server checks every gate again). */
 function textBlocked(t: LeadTexting): string | null {
@@ -39,7 +41,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
   const lead = await getLeadById(id);
   if (!lead) notFound();
 
-  const [allActivity, messages, accounts, meetings, drafts, deals, texting] = await Promise.all([
+  const [allActivity, messages, accounts, meetings, drafts, deals, texting, proposal] = await Promise.all([
     getActivityLog(200),
     getThread(id),
     getEmailAccounts(),
@@ -47,6 +49,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
     getPendingDrafts(),
     getDealsForLead(id),
     textingFor(id, lead.phone),
+    getLeadProposal(id),
   ]);
   const draft = drafts.find((d) => d.leadId === id);
   const leadActivity = allActivity.filter((a) => a.entityType === "lead" && a.entityId === id);
@@ -63,6 +66,7 @@ export default async function LeadDetailPage({ params }: { params: Promise<{ id:
       activity={leadActivity}
       meetings={meetings}
       today={teamTodayISO()}
+      proposal={<ProposalPanel leadId={lead.id} website={lead.prospect?.website ?? ""} proposal={proposal} />}
       messages={
         <>
         <MessagesPanel

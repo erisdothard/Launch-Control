@@ -1,0 +1,181 @@
+import type { CapturedView, ProposalContent, ProposalImage, SiteContent } from "@/lib/proposals/schema";
+import { PROPOSAL_COPY, fill } from "@/lib/proposals/copy";
+import { BrandMark } from "@/components/brand/BrandMark";
+import { BrowserFrame, PhoneFrame, Section, SectionHead, Stripe, stripeColor } from "./Chrome";
+
+// The one-page proposal (/p/<token>/proposal). It comes from Launch Control, so it wears our own
+// colours (yellow leads); the client's brand lives on the concept it links to. Order: what's weak
+// today, the new site, the CRM set up their way, the next step on the yellow panel.
+
+const P = PROPOSAL_COPY;
+
+interface ProposalViewProps {
+  site: SiteContent;
+  proposal: ProposalContent;
+  view: CapturedView;
+  conceptHref: string;
+}
+
+function Points({ points }: { points: string[] }) {
+  if (points.length === 0) return null;
+  return (
+    <ul className="m-0 list-none border-t border-[var(--lc-border)] p-0">
+      {points.map((point, i) => (
+        <li key={point} className="grid grid-cols-[2.5rem_1fr] items-baseline gap-3 border-b border-[var(--lc-border)] py-4">
+          <span className="lc-label tabular-nums" style={{ color: stripeColor(i) }}>
+            {String(i + 1).padStart(2, "0")}
+          </span>
+          <span className="text-[var(--lc-text)]">{point}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Desktop capture in a browser frame, the phone capture overlapping its bottom-left corner (DESIGN.md "Work"). */
+function Collage({ desktop, mobile, label }: { desktop: ProposalImage | null; mobile: ProposalImage | null; label: string }) {
+  if (!desktop && !mobile) return null;
+  return (
+    <div className="relative pb-10 sm:pb-16">
+      {desktop ? (
+        <div className="hidden sm:ml-[18%] sm:block">
+          <BrowserFrame image={desktop} sizes="(min-width: 1024px) 560px, 80vw" label={label} />
+        </div>
+      ) : null}
+      {mobile ? (
+        <PhoneFrame
+          image={mobile}
+          sizes="(min-width: 640px) 200px, 260px"
+          className={`mx-auto w-[260px] ${desktop ? "sm:absolute sm:bottom-0 sm:left-0 sm:mx-0 sm:w-[30%] sm:max-w-[200px]" : ""}`}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+export default function ProposalView({ site, proposal, view, conceptHref }: ProposalViewProps) {
+  const [today, newSite, crm, next] = proposal.sections;
+  const name = site.brand.name;
+  return (
+    <>
+      <header className="sticky top-0 z-30 border-b border-[var(--lc-border)] bg-[var(--lc-bg)]">
+        <div className="mx-auto flex h-16 max-w-[75rem] items-center justify-between gap-6 px-6 lg:px-12">
+          <span className="lc-signage flex items-center gap-2.5 whitespace-nowrap text-[12px] text-[var(--lc-steel)]">
+            <BrandMark className="h-6 w-auto shrink-0" />
+            <span className="hidden sm:inline">{P.brand}</span>
+          </span>
+          <a href={conceptHref} className="lc-btn lc-btn-nav">
+            {P.openConcept}
+          </a>
+        </div>
+      </header>
+
+      <main>
+        <section aria-labelledby="proposal-title" className="mx-auto max-w-[75rem] px-6 pb-16 pt-16 lg:px-12 lg:pb-24 lg:pt-24">
+          <Stripe className="mb-8" />
+          <p className="lc-label mb-6 text-[var(--lc-accent)]">{fill(P.preparedFor, { name })}</p>
+          <h1 id="proposal-title" className="lc-hero max-w-[20ch]">
+            {proposal.headline}
+          </h1>
+          <p className="lc-lead mt-8 max-w-[60ch] text-[var(--lc-muted)]">{proposal.intro}</p>
+          <p className="lc-label mt-10 text-[var(--lc-subtle)]">{P.preparedBy}</p>
+        </section>
+
+        <Section id="today" tone="surface">
+          <SectionHead id="today" title={today.title} intro={today.body} index={0} />
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
+            <div className="lg:col-span-5">
+              <Points points={today.points} />
+            </div>
+            <div className="lg:col-span-7">
+              {view.current?.desktop || view.current?.mobile ? (
+                <>
+                  <p className="lc-label mb-4 text-[var(--lc-subtle)]">{P.currentLabel}</p>
+                  <Collage desktop={view.current.desktop} mobile={view.current.mobile} label={view.current.url} />
+                </>
+              ) : (
+                <div className="border border-dashed border-[var(--lc-subtle)] p-6 sm:p-8">
+                  <p className="lc-title">{P.noSiteTitle}</p>
+                  <p className="mt-3 max-w-[48ch] text-[var(--lc-muted)]">{P.noSiteBody}</p>
+                </div>
+              )}
+            </div>
+          </div>
+        </Section>
+
+        <Section id="site">
+          <SectionHead id="site" title={newSite.title} intro={newSite.body} index={1} />
+          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
+            <div className="flex flex-col gap-8 lg:col-span-5">
+              <Points points={newSite.points} />
+              <a href={conceptHref} className="lc-btn lc-btn-primary w-full sm:w-fit">
+                {P.openConcept}
+              </a>
+            </div>
+            <div className="lg:col-span-7">
+              <Collage desktop={view.concept?.desktop ?? null} mobile={view.concept?.mobile ?? null} label={P.conceptLabel} />
+            </div>
+          </div>
+        </Section>
+
+        <Section id="crm" tone="surface">
+          <SectionHead id="crm" title={crm.title} intro={crm.body} index={2} />
+          <ul className="m-0 grid list-none grid-cols-1 border-t border-[var(--lc-border)] p-0 sm:grid-cols-2">
+            {P.crmFeatures.map((f, i) => (
+              <li key={f.id} className="border-b border-[var(--lc-border)] py-6 sm:px-5 sm:[&:nth-child(odd)]:border-r sm:[&:nth-child(odd)]:pl-0">
+                <p className="lc-label mb-3" style={{ color: stripeColor(i) }}>
+                  {String(i + 1).padStart(2, "0")}
+                </p>
+                <h3 className="lc-title">{f.title}</h3>
+                <p className="mt-3 max-w-[40ch] text-[var(--lc-muted)]">{f.body}</p>
+              </li>
+            ))}
+          </ul>
+          {crm.points.length > 0 && (
+            <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-12">
+              <p className="lc-label text-[var(--lc-subtle)] lg:col-span-5">{fill(P.setUpFor, { name })}</p>
+              <div className="lg:col-span-7">
+                <Points points={crm.points} />
+              </div>
+            </div>
+          )}
+        </Section>
+
+        <section id="next" aria-labelledby="next-title" className="bg-[var(--lc-panel)] text-[var(--lc-on-panel)]">
+          <div className="mx-auto grid max-w-[75rem] grid-cols-1 gap-10 px-6 py-16 lg:grid-cols-12 lg:gap-12 lg:px-12 lg:py-20">
+            <div className="lg:col-span-5">
+              <p className="lc-label mb-4 opacity-80">04</p>
+              <h2 id="next-title" className="lc-display !text-[var(--lc-on-panel)]">
+                {next.title}
+              </h2>
+            </div>
+            <div className="flex flex-col gap-6 lg:col-span-7">
+              <p className="lc-lead max-w-[56ch]">{next.body}</p>
+              {next.points.length > 0 && (
+                <ul className="m-0 list-none border-t border-current p-0">
+                  {next.points.map((point) => (
+                    <li key={point} className="border-b border-current py-3 opacity-90">
+                      {point}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div>
+                <a href={conceptHref} className="lc-btn lc-btn-inverse">
+                  {P.openConcept}
+                </a>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="border-t border-[var(--lc-border)] bg-[var(--lc-surface)]">
+        <div className="mx-auto flex max-w-[75rem] flex-col gap-2 px-6 py-6 lg:flex-row lg:items-center lg:justify-between lg:px-12">
+          <p className="lc-label text-[var(--lc-steel)]">{P.preparedBy}</p>
+          <p className="lc-caption text-[var(--lc-subtle)]">{fill(P.footerNote, { name })}</p>
+        </div>
+      </footer>
+    </>
+  );
+}

@@ -1,0 +1,170 @@
+"""Images for a Build proposal: the headless browser, image normalising, colours, and the storage bucket.
+
+Browser: Playwright's Chromium. On Railway it is the build the gosom base image ships in /opt/browsers
+(Dockerfile.worker sets PLAYWRIGHT_BROWSERS_PATH; pyproject pins the matching Playwright). On a Mac,
+PROPOSAL_BROWSER_CHANNEL=chrome uses the installed Chrome instead.
+
+Storage: the public `proposal-assets` bucket (migration 20261208000007), one folder per proposal, random
+file names. Only the service role writes it.
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import logging
+import os
+import secrets
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+from PIL import Image, ImageOps
+
+from leadgen.store import Store, StoreError
+
+log = logging.getLogger(__name__)
+
+BUCKET = "proposal-assets"
+MAX_EDGE = 2000
+UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+
+
+@contextmanager
+def browser() -> Iterator[Any]:
+    """A headless Chromium for one proposal run; closed on exit."""
+    from playwright.sync_api import sync_playwright
+
+    channel = os.environ.get("PROPOSAL_BROWSER_CHANNEL") or None
+    with sync_playwright() as p:
+        b = p.chromium.launch(channel=channel, headless=True, args=["--no-sandbox", "--disable-dev-shm-usage"])
+        try:
+            yield b
+        finally:
+            b.close()
+
+
+@dataclass(frozen=True)
+class Encoded:
+    data: bytes
+    content_type: str
+    width: int
+    height: int
+
+
+def normalise(raw: bytes, max_edge: int = MAX_EDGE, keep_alpha: bool = False) -> Encoded | None:
+    """Decode any image Pillow reads, fix orientation, shrink to max_edge, re-encode (PNG when it has
+    transparency and keep_alpha, else JPEG). None when it isn't an image."""
+    try:
+        img = Image.open(io.BytesIO(raw))
+        img.load()
+    except Exception:
+        return None
+    img = ImageOps.exif_transpose(img)
+    img.thumbnail((max_edge, max_edge))
+    out = io.BytesIO()
+    has_alpha = img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info)
+    if keep_alpha and has_alpha:
+        img.convert("RGBA").save(out, "PNG", optimize=True)
+        return Encoded(out.getvalue(), "image/png", img.width, img.height)
+    rgb = img.convert("RGBA")
+    flat = Image.new("RGB", rgb.size, (255, 255, 255))
+    flat.paste(rgb, mask=rgb.split()[3])
+    flat.save(out, "JPEG", quality=85, optimize=True, progressive=True)
+    return Encoded(out.getvalue(), "image/jpeg", img.width, img.height)
+
+
+def thumbnail_b64(raw: bytes, edge: int = 512) -> str | None:
+    """A small JPEG, base64, for showing an image to Claude."""
+    enc = normalise(raw, max_edge=edge)
+    return base64.b64encode(enc.data).decode() if enc else None
+
+
+def jpeg_b64(img: Image.Image, quality: int = 80) -> str:
+    out = io.BytesIO()
+    img.convert("RGB").save(out, "JPEG", quality=quality)
+    return base64.b64encode(out.getvalue()).decode()
+
+
+def tiles(png: bytes, tile_h: int, max_tiles: int, width: int | None = None) -> list[Image.Image]:
+    """Cut a full-page screenshot into screen-sized pieces from the top (and scale to width)."""
+    img = Image.open(io.BytesIO(png)).convert("RGB")
+    if width and img.width != width:
+        scale = width / img.width
+        img = img.resize((width, round(img.height * scale)))
+        tile_h = round(tile_h * scale)
+    out = []
+    for top in range(0, img.height, tile_h):
+        if len(out) >= max_tiles:
+            break
+        out.append(img.crop((0, top, img.width, min(img.height, top + tile_h))))
+    return out
+
+
+def _saturation(rgb: tuple[int, int, int]) -> float:
+    hi, lo = max(rgb), min(rgb)
+    return 0.0 if hi == 0 else (hi - lo) / hi
+
+
+def dominant_colors(raw: bytes, count: int = 4) -> list[str]:
+    """The image's most common colours that aren't near-white, near-black or grey, most common first."""
+    try:
+        img = Image.open(io.BytesIO(raw)).convert("RGBA")
+    except Exception:
+        return []
+    img.thumbnail((160, 160))
+    flat = Image.new("RGB", img.size, (255, 255, 255))
+    flat.paste(img, mask=img.split()[3])
+    pal = flat.quantize(colors=12, method=Image.Quantize.MEDIANCUT)
+    palette = pal.getpalette() or []
+    counts = sorted(pal.getcolors() or [], reverse=True)
+    out: list[str] = []
+    for _, idx in counts:
+        rgb = tuple(palette[idx * 3 : idx * 3 + 3])
+        if len(rgb) != 3:
+            continue
+        r, g, b = rgb
+        bright = max(rgb)
+        if _saturation(rgb) < 0.28 or bright < 40 or min(rgb) > 225:
+            continue
+        hexed = f"#{r:02x}{g:02x}{b:02x}"
+        if hexed not in out:
+            out.append(hexed)
+        if len(out) >= count:
+            break
+    return out
+
+
+def fetch_bytes(client: httpx.Client, url: str, max_bytes: int = 15_000_000) -> bytes | None:
+    try:
+        r = client.get(url, headers={"User-Agent": UA}, follow_redirects=True, timeout=20)
+    except httpx.HTTPError:
+        return None
+    if r.status_code >= 400 or len(r.content) > max_bytes:
+        return None
+    return r.content
+
+
+class Bucket:
+    """Uploads to the proposal-assets bucket under one proposal's folder; returns public URLs."""
+
+    def __init__(self, store: Store, proposal_id: str) -> None:
+        self.base = store.base.removesuffix("/rest/v1")
+        self.headers = {k: v for k, v in store.headers.items() if k != "Content-Type"}
+        self.client = store.client
+        self.folder = proposal_id
+
+    def put(self, enc: Encoded, stem: str) -> dict[str, Any]:
+        ext = "png" if enc.content_type == "image/png" else "jpg"
+        name = f"{self.folder}/{stem}-{secrets.token_urlsafe(9)}.{ext}"
+        resp = self.client.post(
+            f"{self.base}/storage/v1/object/{BUCKET}/{name}",
+            headers={**self.headers, "Content-Type": enc.content_type, "x-upsert": "true"},
+            content=enc.data,
+            timeout=60,
+        )
+        if resp.status_code >= 400:
+            raise StoreError(f"storage upload {stem} -> {resp.status_code}: {resp.text[:200]}")
+        return {"src": f"{self.base}/storage/v1/object/public/{BUCKET}/{name}", "width": enc.width, "height": enc.height}

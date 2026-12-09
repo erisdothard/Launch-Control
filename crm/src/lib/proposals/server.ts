@@ -1,0 +1,108 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createServerSupabaseClient, createServiceRoleClient } from "@/lib/supabase/server";
+import { isDemoMode } from "@/lib/demo/mode";
+import { bookingBaseUrl } from "@/lib/booking/server";
+import { parseCapturedView, parseProposalContent, parseSiteContent, type CapturedView, type ProposalContent, type SiteContent } from "./schema";
+import { isProposalToken, proposalLinks } from "./token";
+
+// Build proposal, server side. Two readers:
+//   app/p/[token]/...           loadPublicProposal: the public pages, by token, with the service role
+//                               (no login; the token is the credential). The demo has no service key: 404.
+//   app/(admin)/.../leads/[id]  getLeadProposal: the lead page panel, with the signed-in user's session.
+
+export const PROPOSAL_STATUSES = ["queued", "capturing", "building", "reviewing", "ready", "failed"] as const;
+export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
+
+export interface PublicProposal {
+  id: string;
+  site: SiteContent;
+  proposal: ProposalContent | null;
+  view: CapturedView;
+}
+
+/** The pages' content for a token, or null (unknown token, not built yet, content invalid, demo). */
+export async function loadPublicProposal(token: unknown): Promise<PublicProposal | null> {
+  if (isDemoMode() || !isProposalToken(token)) return null;
+  const admin = createServiceRoleClient();
+  if (!admin) return null;
+  try {
+    const { data, error } = await (admin as unknown as SupabaseClient)
+      .from("proposals")
+      .select("id, site_content, proposal_content, captured")
+      .eq("token", token)
+      .maybeSingle();
+    if (error) throw error;
+    const row = data as { id: string; site_content: unknown; proposal_content: unknown; captured: unknown } | null;
+    if (!row?.site_content) return null;
+    const site = parseSiteContent(row.site_content);
+    if (!site.ok) {
+      console.error("[proposal] site content invalid", row.id, site.error);
+      return null;
+    }
+    const proposal = row.proposal_content ? parseProposalContent(row.proposal_content) : null;
+    if (proposal && !proposal.ok) console.error("[proposal] proposal content invalid", row.id, proposal.error);
+    return { id: row.id, site: site.value, proposal: proposal?.ok ? proposal.value : null, view: parseCapturedView(row.captured) };
+  } catch (err) {
+    console.error("[proposal] not loaded", err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+export interface LeadProposal {
+  id: string;
+  status: ProposalStatus;
+  stage: string | null;
+  inputUrl: string;
+  inputLinks: string[];
+  inputBrief: string;
+  reviewScore: number | null;
+  reviewNotes: string;
+  rounds: number;
+  error: string | null;
+  approvedAt: string | null;
+  createdAt: string;
+  site: SiteContent | null;
+  proposal: ProposalContent | null;
+  links: { concept: string; proposal: string } | null;
+}
+
+/** The lead's newest proposal, or null. A read failure (say, the migration not applied) hides the panel's history only. */
+export async function getLeadProposal(leadId: string): Promise<LeadProposal | null> {
+  try {
+    const supabase = (await createServerSupabaseClient()) as unknown as SupabaseClient;
+    const { data, error } = await supabase
+      .from("proposals")
+      .select("id, status, stage, token, input_url, input_links, input_brief, review_score, review_notes, rounds, error, approved_at, created_at, site_content, proposal_content")
+      .eq("lead_id", leadId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    const r = data as Record<string, unknown>;
+    const site = r.site_content ? parseSiteContent(r.site_content) : null;
+    const proposal = r.proposal_content ? parseProposalContent(r.proposal_content) : null;
+    const base = bookingBaseUrl();
+    return {
+      id: String(r.id),
+      status: r.status as ProposalStatus,
+      stage: (r.stage as string | null) ?? null,
+      inputUrl: (r.input_url as string | null) ?? "",
+      inputLinks: (r.input_links as string[] | null) ?? [],
+      inputBrief: (r.input_brief as string | null) ?? "",
+      reviewScore: r.review_score === null || r.review_score === undefined ? null : Number(r.review_score),
+      reviewNotes: (r.review_notes as string | null) ?? "",
+      rounds: Number(r.rounds ?? 0),
+      error: (r.error as string | null) ?? null,
+      approvedAt: (r.approved_at as string | null) ?? null,
+      createdAt: String(r.created_at),
+      site: site?.ok ? site.value : null,
+      proposal: proposal?.ok ? proposal.value : null,
+      links: base && site?.ok ? proposalLinks(base, String(r.token)) : null,
+    };
+  } catch (err) {
+    console.error("[proposal] lead proposal not read", leadId, err instanceof Error ? err.message : err);
+    return null;
+  }
+}

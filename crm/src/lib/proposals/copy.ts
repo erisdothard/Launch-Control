@@ -1,0 +1,117 @@
+// Fixed words for Build proposal: the lead page panel, the concept page chrome and the proposal page.
+// Per-client words live in the proposals row, never here (this repo is public).
+// No time or speed claims anywhere: "Instant reply" is the feature's name, nothing more.
+
+export const CONCEPT_COPY = {
+  banner: "Concept by Launch Control",
+  bannerNote: "A draft for {name} to review. Not their live website.",
+  toConfirm: "To confirm",
+  toConfirmNote: "Marked “To confirm”: details still waiting for {name}'s sign-off.",
+  navCta: "Inquire",
+  nav: { offers: "Offers", story: "About", schedule: "Schedule", media: "Media" },
+  demoLabel: "Working demo. Nothing is sent.",
+  form: {
+    pathLabel: "What are you asking about?",
+    name: "Your name",
+    email: "Email",
+    submit: "Send inquiry",
+    required: "Fill this in to send.",
+    emailInvalid: "Enter an email address.",
+  },
+  reply: {
+    label: "Instant reply",
+    note: "The reply every inquiry gets, in your words, with a link to book.",
+    from: "From",
+    subject: "Subject",
+    bookCta: "Pick a time",
+  },
+  booking: {
+    label: "Booking link",
+    visitType: "What kind of visit?",
+    day: "Day",
+    time: "Time",
+    confirm: "Book it",
+    booked: "Booked",
+    bookedNote: "It is on {name}'s calendar and on the lead in the CRM, with a follow-up set.",
+    again: "Start the demo again",
+  },
+  footer: {
+    credit: "Concept by Launch Control",
+    note: "Built from {name}'s own materials in Launch Control's design system. Details marked “To confirm” are not yet confirmed.",
+    contact: "Contact",
+    elsewhere: "Elsewhere",
+  },
+  schedule: { all: "All", filter: "Filter the schedule", more: "Show all {count} rounds", less: "Show fewer" },
+  choose: "Choose",
+} as const;
+
+export const PROPOSAL_COPY = {
+  metaTitle: "Proposal by Launch Control",
+  brand: "Launch Control",
+  setUpFor: "Set up for {name}",
+  footerNote: "Prepared for {name}. Private link, not for publication.",
+  preparedFor: "Proposal for {name}",
+  preparedBy: "Prepared by Launch Control",
+  openConcept: "Open the concept site",
+  noSiteTitle: "No website of their own",
+  noSiteBody: "There is no site of their own to look at, so the concept below starts from their materials.",
+  currentLabel: "Their site as it stands",
+  conceptLabel: "The concept",
+  desktop: "Desktop",
+  phone: "Phone",
+  crmFeatures: [
+    { id: "instant-reply", title: "Instant reply", body: "Every inquiry gets an answer in their words, with the next step in it." },
+    { id: "booking", title: "Booking link", body: "The buyer picks a time to talk or visit. It lands on the calendar and the lead." },
+    { id: "follow-up", title: "Follow-up", body: "Leads that go quiet come back up when a follow-up is due, drafted and ready." },
+    { id: "texting", title: "Texting", body: "Two-way texts from the lead page, with consent and opt-out handled." },
+  ],
+} as const;
+
+export const PANEL_COPY = {
+  title: "Build proposal",
+  intro: "A redone website concept and a one-page proposal on a private link. Nothing is sent: you review, edit and approve it, then put the link in your email.",
+  url: "Their website",
+  urlHint: "Leave empty if they have no site.",
+  links: "Social or reference links",
+  linksHint: "One per line. Instagram, YouTube, a team profile.",
+  brief: "Brief",
+  briefHint: "What they offer and what the site should do. Facts here are used; nothing else is invented.",
+  build: "Build proposal",
+  rebuild: "Build again",
+  queued: "Queued",
+  needInput: "Give a website, links or a brief.",
+  status: {
+    queued: "Waiting for the worker",
+    capturing: "Capturing",
+    building: "Building",
+    reviewing: "Reviewing",
+    ready: "Ready to review",
+    failed: "Failed",
+  },
+  score: "Review score",
+  rounds: "rounds",
+  concept: "Concept site",
+  proposal: "Proposal",
+  edit: "Edit the proposal",
+  headline: "Headline",
+  introLabel: "Intro",
+  sectionTitle: "Title",
+  sectionBody: "Text",
+  sectionPoints: "Points, one per line",
+  heroTitle: "Concept headline",
+  heroBody: "Concept lead",
+  save: "Save text",
+  saved: "Saved",
+  approve: "Approve",
+  approved: "Approved",
+  copy: "Copy link for email",
+  copied: "Copied",
+  copyFailed: "Couldn't copy. Select the link below and copy it.",
+  approveFirst: "Approve it to copy the link for your email.",
+  toConfirm: "Still to confirm with them",
+  reviewNotes: "Reviewer notes",
+} as const;
+
+export function fill(template: string, values: Record<string, string>): string {
+  return template.replace(/\{(\w+)\}/g, (m, key: string) => values[key] ?? m);
+}

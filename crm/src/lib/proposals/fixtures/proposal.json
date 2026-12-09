@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "headline": "A home for Ridgeline Endurance, and a system behind it",
+  "intro": "Ridgeline has no website of its own. Here is what we would build and run.",
+  "sections": [
+    { "id": "today", "title": "Where things stand", "body": "Inquiries arrive through social messages.", "points": ["No site of its own"] },
+    { "id": "site", "title": "The new site", "body": "One place for the three offers." },
+    { "id": "crm", "title": "The CRM, set up your way", "body": "Every inquiry lands in one place.", "points": ["Instant reply", "Booking link", "Follow-up", "Texting"] },
+    { "id": "next", "title": "Next step", "body": "Reply to the email this link came in." }
+  ]
+}
