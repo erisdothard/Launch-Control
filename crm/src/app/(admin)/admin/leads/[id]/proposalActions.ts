@@ -9,6 +9,7 @@ import { logActivity } from "@/lib/store/activity";
 import { newProposalToken } from "@/lib/proposals/token";
 import { PROPOSAL_SECTION_IDS, parseProposalContent, parseSiteContent } from "@/lib/proposals/schema";
 import { PANEL_COPY } from "@/lib/proposals/copy";
+import { needsPhoto } from "@/lib/proposals/conceptTheme";
 
 // The lead page's Build proposal panel. Queueing inserts a proposals row the worker picks up
 // (tools/leadgen/leadgen/proposal/run.py); edits and approval write the same row. Nothing here sends
@@ -129,6 +130,13 @@ export async function approveProposalAction(proposalId: string): Promise<Result>
   if (!email) return { ok: false, error: "Sign in again to approve." };
   if (typeof proposalId !== "string" || !UUID.test(proposalId)) return { ok: false, error: "That proposal doesn't exist." };
   const supabase = await db();
+  // The photo rule: a concept with no real photo on its first screen is not sent.
+  // It fails closed: a row that can't be read or parsed is not approved either.
+  const { data: row, error: readError } = await supabase.from("proposals").select("site_content").eq("id", proposalId).maybeSingle();
+  if (readError) return { ok: false, error: "Could not read that proposal. Try again." };
+  if (!row) return { ok: false, error: "That proposal doesn't exist." };
+  const site = parseSiteContent((row as { site_content: unknown }).site_content);
+  if (!site.ok || needsPhoto(site.value)) return { ok: false, error: PANEL_COPY.needsPhotoError };
   const { data, error } = await supabase
     .from("proposals")
     .update({ approved_at: new Date().toISOString(), approved_by: email, updated_at: new Date().toISOString() })

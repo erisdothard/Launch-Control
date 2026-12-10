@@ -194,6 +194,14 @@ const FULL_BLEED_MIN = 1600;
 const FRAME_MIN = 800;
 
 /**
+ * The photo rule: a concept whose first screen has no real photo of the company is not sent. True
+ * when this site has none big enough, so the page fell back to their mark beside the headline.
+ */
+export function needsPhoto(site: { design: ConceptDesign; hero: { image: { width: number } | null } }): boolean {
+  return heroLayout(site.design, site.hero.image) === "type";
+}
+
+/**
  * The hero the page can honestly show: the chosen layout, stepped down when the photo is too small
  * for it. "type" (their mark beside the headline) is for a company with no photo that qualifies, so
  * a build that has a good photo always shows it.

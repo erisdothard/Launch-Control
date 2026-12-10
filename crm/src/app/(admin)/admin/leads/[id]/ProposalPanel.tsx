@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { LeadProposal } from "@/lib/proposals/server";
 import { PANEL_COPY as C, fill } from "@/lib/proposals/copy";
+import { needsPhoto } from "@/lib/proposals/conceptTheme";
 import { approveProposalAction, queueProposalAction, saveProposalTextAction, type ProposalEdits } from "./proposalActions";
 
 // Build proposal on the lead page. Max gives a website (or links and a brief) and presses Build; the
@@ -260,7 +261,9 @@ function Ready({ proposal, onChange }: { proposal: LeadProposal; onChange: () =>
       )}
       {proposal.proposal && proposal.site && <Editor proposal={proposal} onSaved={onChange} />}
       <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-[var(--color-border)] pt-4">
-        {!proposal.approvedAt ? (
+        {!proposal.approvedAt && (!proposal.site || needsPhoto(proposal.site)) ? (
+          <p className="m-0 text-sm text-[var(--color-hot)]">{C.needsPhoto}</p>
+        ) : !proposal.approvedAt ? (
           <>
             <button type="button" onClick={approve} disabled={pending} className="btn btn-primary btn-sm">
               {C.approve}

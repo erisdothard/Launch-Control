@@ -1,7 +1,7 @@
 import type { SiteContent } from "@/lib/proposals/schema";
 import { navItems } from "@/lib/proposals/schema";
 import { CONCEPT_COPY, fill } from "@/lib/proposals/copy";
-import { Picture, ToConfirm } from "./Chrome";
+import { Picture, ToConfirm, DraftTag } from "./Chrome";
 
 // The concept's nav, hero and footer. The site is the company's own: its name, logo, photos,
 // colours, ground, type and corner shape (conceptTheme.ts). Nothing of Launch Control's shows.
@@ -32,9 +32,9 @@ function Wordmark({ site }: { site: SiteContent }) {
   const { logo, name } = site.brand;
   return (
     <a href="#top" className="flex min-w-0 items-center gap-3 no-underline">
-      {logo ? <Picture image={logo} sizes="44px" className="h-11 w-11 shrink-0 object-contain" /> : null}
-      {/* A long name wraps to two short lines on a phone rather than truncating beside the button. */}
-      <span className="lc-signage line-clamp-2 leading-tight text-[var(--lc-steel)] sm:line-clamp-1">{name}</span>
+      {logo ? <Picture image={logo} sizes="112px" className="h-11 w-auto max-w-[7rem] shrink-0 object-contain" /> : null}
+      {/* On a phone their logo carries the name; with no logo the name wraps to two short lines. */}
+      <span className={`lc-signage line-clamp-2 leading-tight text-[var(--lc-steel)] sm:line-clamp-1 ${logo ? "max-sm:sr-only" : ""}`}>{name}</span>
     </a>
   );
 }
@@ -44,7 +44,10 @@ export function ConceptNav({ site }: { site: SiteContent }) {
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--lc-border)] bg-[var(--lc-bg)]">
       <nav aria-label="Main" className="mx-auto flex h-[4.5rem] max-w-[75rem] items-center justify-between gap-6 px-6 lg:px-12">
-        <Wordmark site={site} />
+        <div className="flex min-w-0 items-center gap-3">
+          <Wordmark site={site} />
+          <DraftTag />
+        </div>
         <div className="flex items-center gap-8">
           <ul className="m-0 hidden list-none gap-8 whitespace-nowrap p-0 lg:flex">
             {navItems(site, CONCEPT_COPY.nav).map((item) => (
@@ -127,7 +130,7 @@ export function ConceptHero({ site, layout }: { site: SiteContent; layout: "phot
           </div>
           {mark ? (
             <div className="order-first flex justify-center lg:order-none lg:col-span-5">
-              <Picture image={mark} priority sizes="(min-width: 1024px) 440px, 70vw" className="h-auto w-[min(70vw,26rem)] object-contain" />
+              <Picture image={mark} priority sizes="(min-width: 1024px) 416px, 176px" className="h-auto w-[min(44vw,11rem)] object-contain lg:w-[26rem]" />
             </div>
           ) : null}
         </div>

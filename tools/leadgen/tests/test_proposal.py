@@ -496,3 +496,106 @@ def test_a_page_that_cannot_be_measured_does_not_pass() -> None:
 
 def test_failed_checks_are_named_for_the_lead_page() -> None:
     assert reviewer.failed_checks({"overflow": 4, "broken": [], "soft": ["x"], "gap": 900, "errors": []}) == ["overflow", "soft", "gap"]
+
+
+# ---- photo search: the full-size file behind a thumbnail, and the photos inside a collage ----
+
+def _noise(size: tuple[int, int], seed: int, base: tuple[int, int, int]) -> "Image.Image":
+    """A stand-in photo: a colour that drifts across the frame, with grain."""
+    import random
+
+    from PIL import Image
+
+    rnd = random.Random(seed)
+    w, h = size
+    img = Image.new("RGB", size)
+    img.putdata([tuple(max(0, min(255, c + (x * 90 // w) - (y * 70 // h) + rnd.randint(-12, 12))) for c in base)
+                 for y in range(h) for x in range(w)])
+    return img
+
+
+def _jpeg(img: "Image.Image") -> bytes:
+    import io
+
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=92)
+    return buf.getvalue()
+
+
+def test_split_panels_cuts_a_collage_into_its_photos_and_drops_the_logo_panel():
+    import io
+
+    from PIL import Image
+
+    from leadgen.proposal import media
+
+    collage = Image.new("RGB", (1600, 1200), (0, 0, 0))
+    collage.paste(Image.new("RGB", (1400, 480), (245, 209, 48)), (100, 60))  # a flat logo panel on the frame
+    collage.paste(_noise((800, 560), 1, (150, 150, 150)), (0, 640))  # two photos that touch, no gutter
+    collage.paste(_noise((800, 560), 2, (30, 60, 110)), (800, 640))
+    panels = [Image.open(io.BytesIO(p)).size for p in media.split_panels(_jpeg(collage))]
+    assert len(panels) == 2
+    assert all(780 <= w <= 800 and 540 <= h <= 560 for w, h in panels)
+
+
+def test_split_panels_leaves_a_single_photo_alone():
+    from PIL import Image
+
+    from leadgen.proposal import media
+
+    assert media.split_panels(_jpeg(_noise((900, 600), 3, (120, 130, 90)))) == []
+    # A flat band across a photo (a dark shirt, a clear sky) is not a frame: it does not reach an edge.
+    banded = _noise((900, 600), 4, (120, 130, 90))
+    banded.paste(Image.new("RGB", (900, 120), (10, 10, 10)), (0, 240))
+    assert media.split_panels(_jpeg(banded)) == []
+    assert media.split_panels(b"not an image") == []
+
+
+def test_image_candidates_judge_a_photo_by_its_real_file():
+    from leadgen.proposal import capture
+
+    cdn = "https://images.squarespace-cdn.com/content/v1/a/b/still"
+    data = {
+        "imgs": [
+            # A lazy gallery thumbnail: 500x281 on the page, the real file is 1920x1080.
+            {"src": cdn, "full": cdn, "alt": "still", "w": 1920, "h": 1080, "rw": 400, "top": 900, "logo": False},
+            {"src": "/small.jpg", "full": "", "alt": "", "w": 320, "h": 200, "rw": 320, "top": 100, "logo": False},
+            {"src": "/a.png", "full": "", "alt": "logo", "w": 200, "h": 80, "rw": 200, "top": 0, "logo": True},
+            {"src": "/b.png", "full": "", "alt": "logo", "w": 200, "h": 80, "rw": 200, "top": 0, "logo": True},
+            {"src": "/c.png", "full": "", "alt": "logo", "w": 200, "h": 80, "rw": 200, "top": 0, "logo": True},
+        ],
+        "loose": ["/bg/hero.jpg"],
+        "icons": ["/i1.png", "/i2.png"],
+    }
+    got = capture._image_candidates(data, "https://example.com/work")
+    photos = [u for u, _, kind in got if kind == "photo"]
+    assert photos == [cdn + "?format=2500w", "https://example.com/bg/hero.jpg"]
+    assert sum(kind == "logo" for _, _, kind in got) == 3  # two page logos and one icon, so photos keep their slots
+    assert capture.full_size("https://example.com/p.jpg?w=200") == "https://example.com/p.jpg?w=200"
+
+
+def test_fetch_never_reaches_a_private_address(monkeypatch):
+    import httpx
+
+    assert media.public_url("http://127.0.0.1/x.jpg") is False
+    assert media.public_url("http://169.254.169.254/latest/meta-data") is False
+    assert media.public_url("http://10.0.0.5/x.jpg") is False
+    assert media.public_url("file:///etc/passwd") is False
+    assert media.public_url("ftp://example.com/x.jpg") is False
+
+    calls: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        if request.url.path == "/hop":
+            return httpx.Response(302, headers={"location": "http://127.0.0.1/secret"})
+        if request.url.path == "/big":
+            return httpx.Response(200, content=b"x" * 5000)
+        return httpx.Response(200, content=b"ok")
+
+    monkeypatch.setattr(media, "public_url", lambda url: "127.0.0.1" not in url)
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        assert media.fetch_bytes(client, "https://example.com/a.jpg") == b"ok"
+        assert media.fetch_bytes(client, "https://example.com/hop") is None  # a redirect to loopback is not followed
+        assert media.fetch_bytes(client, "https://example.com/big", max_bytes=1000) is None
+    assert not any("127.0.0.1" in c for c in calls)

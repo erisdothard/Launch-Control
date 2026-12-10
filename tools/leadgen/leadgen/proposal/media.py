@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import base64
 import io
+import ipaddress
 import logging
 import os
 import secrets
+import socket
 import subprocess
 import tempfile
 from collections.abc import Iterator
@@ -22,6 +24,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urljoin, urlparse
 
 import httpx
 from PIL import Image, ImageOps
@@ -142,6 +145,139 @@ def tiles(png: bytes, tile_h: int, max_tiles: int, width: int | None = None) -> 
     return out
 
 
+GUTTER_TOLERANCE = 20  # how far a gutter pixel may sit from the gutter's own colour, per channel
+GUTTER_SHARE = 0.985  # share of a row or column that must match for it to count as gutter
+FLAT_SHARE = 0.35  # a panel this much one colour is a logo or a graphic, not a photo
+PANEL_MIN = 280
+
+
+def _gutter_lines(px: Any, start: int, stop: int, lo: int, hi: int, rows: bool) -> list[bool]:
+    """For each row (or column) in [start, stop), whether it is one flat colour across [lo, hi)."""
+    out: list[bool] = []
+    span = hi - lo
+    for a in range(start, stop):
+        line = [px[b, a] if rows else px[a, b] for b in range(lo, hi)]
+        ref = sorted(line)[span // 2]
+        same = sum(1 for c in line if max(abs(c[0] - ref[0]), abs(c[1] - ref[1]), abs(c[2] - ref[2])) <= GUTTER_TOLERANCE)
+        out.append(same >= GUTTER_SHARE * span)
+    return out
+
+
+def _bands(flags: list[bool], offset: int, min_len: int) -> list[tuple[int, int]]:
+    """Runs of non-gutter lines at least min_len long, as (start, stop) in image coordinates."""
+    out: list[tuple[int, int]] = []
+    start: int | None = None
+    for i, gutter in enumerate([*flags, True]):
+        if not gutter and start is None:
+            start = i
+        elif gutter and start is not None:
+            if i - start >= min_len:
+                out.append((offset + start, offset + i))
+            start = None
+    return out
+
+
+def _is_flat(img: Image.Image) -> bool:
+    small = img.copy()
+    small.thumbnail((64, 64))
+    counts: dict[tuple[int, int, int], int] = {}
+    for r, g, b in small.get_flattened_data():
+        key = (r >> 4, g >> 4, b >> 4)
+        counts[key] = counts.get(key, 0) + 1
+    total = sum(counts.values())
+    return bool(total) and max(counts.values()) / total >= FLAT_SHARE
+
+
+SPLIT_MAX_PIXELS = 40_000_000
+SEAM_STEP = 26  # a jump this big between neighbouring pixels, on most of a line, is where two photos meet
+SEAM_SHARE = 0.75  # measured: a real join 0.83, the strongest line inside single photos 0.62
+
+
+def _far(a: tuple[int, int, int], b: tuple[int, int, int], by: int) -> bool:
+    return max(abs(a[0] - b[0]), abs(a[1] - b[1]), abs(a[2] - b[2])) > by
+
+
+def _seam(px: Any, box: tuple[int, int, int, int], need: int, vertical: bool) -> int | None:
+    """Where two photos that touch with no gutter meet inside box: the line most of whose pixels jump
+    from their neighbour across it. None when there is no such line with a full panel either side."""
+    left, top, right, bottom = box
+    lo, hi = (left, right) if vertical else (top, bottom)
+    a0, a1 = (top, bottom) if vertical else (left, right)
+    best: tuple[float, int] | None = None
+    for cut in range(lo + need, hi - need):
+        jumps = sum(1 for a in range(a0, a1)
+                    if _far(px[cut - 1, a] if vertical else px[a, cut - 1], px[cut + 1, a] if vertical else px[a, cut + 1], SEAM_STEP))
+        share = jumps / (a1 - a0)
+        if share >= SEAM_SHARE and (best is None or share > best[0]):
+            best = (share, cut)
+    return best[1] if best else None
+
+
+def _cut_at_seams(px: Any, box: tuple[int, int, int, int], need: int, depth: int = 0) -> list[tuple[int, int, int, int]]:
+    if depth >= 3:
+        return [box]
+    left, top, right, bottom = box
+    for vertical in (True, False):
+        cut = _seam(px, box, need, vertical)
+        if cut is not None:
+            halves = [(left, top, cut, bottom), (cut, top, right, bottom)] if vertical else [(left, top, right, cut), (left, cut, right, bottom)]
+            return [b for half in halves for b in _cut_at_seams(px, half, need, depth + 1)]
+    return [box]
+
+
+def split_panels(raw: bytes, min_side: int = PANEL_MIN) -> list[bytes]:
+    """The separate photos inside a collage (several pictures laid out on one flat ground), as JPEG
+    bytes, largest first. Empty when the image is a single picture. Logo and text panels are left out.
+
+    Only an image with a flat frame along one of its edges is treated as a collage: a dark shirt or a
+    clear sky can run flat across a single photo, but it does not also run along the picture's edge."""
+    try:
+        opened = Image.open(io.BytesIO(raw))
+        if opened.width * opened.height > SPLIT_MAX_PIXELS:  # checked before decoding
+            return []
+        full = opened.convert("RGB")
+    except Exception:
+        return []
+    work = ImageOps.contain(full, (480, 480)) if max(full.size) > 480 else full
+    if min(work.size) < 16:
+        return []
+    scale = full.width / work.width
+    px = work.load()
+    need = max(8, int(min_side / scale))
+    rows = _gutter_lines(px, 0, work.height, 0, work.width, rows=True)
+    cols = _gutter_lines(px, 0, work.width, 0, work.height, rows=False)
+    mid_x, mid_y = work.width // 2, work.height // 2
+    edges = [(all(rows[:2]), px[mid_x, 0]), (all(rows[-2:]), px[mid_x, work.height - 1]),
+             (all(cols[:2]), px[0, mid_y]), (all(cols[-2:]), px[work.width - 1, mid_y])]
+    ground = next((colour for flat, colour in edges if flat), None)
+    if ground is None:
+        return []
+    # Only lines in the frame's own colour separate panels.
+    rows = [g and not _far(px[work.width // 2, y], ground, GUTTER_TOLERANCE) for y, g in enumerate(rows)]
+    boxes: list[tuple[int, int, int, int]] = []
+    for top, bottom in _bands(rows, 0, need):
+        band_cols = _gutter_lines(px, 0, work.width, top, bottom, rows=False)
+        band_cols = [g and not _far(px[x, (top + bottom) // 2], ground, GUTTER_TOLERANCE) for x, g in enumerate(band_cols)]
+        for left, right in _bands(band_cols, 0, need):
+            boxes.extend(_cut_at_seams(px, (left, top, right, bottom), need))
+    whole = len(boxes) == 1 and (boxes[0][2] - boxes[0][0]) * (boxes[0][3] - boxes[0][1]) >= 0.8 * work.width * work.height
+    if not boxes or whole:
+        return []
+    panels: list[Image.Image] = []
+    for left, top, right, bottom in boxes:
+        # One work pixel in from each edge, so no sliver of gutter or of the next photo comes along.
+        crop = full.crop((round((left + 1) * scale), round((top + 1) * scale), round((right - 1) * scale), round((bottom - 1) * scale)))
+        if min(crop.size) >= min_side and not _is_flat(crop):
+            panels.append(crop)
+    panels.sort(key=lambda im: -(im.width * im.height))
+    out: list[bytes] = []
+    for panel in panels:
+        buf = io.BytesIO()
+        panel.save(buf, "JPEG", quality=92)
+        out.append(buf.getvalue())
+    return out
+
+
 DRAWING_WHITE = 0.3
 
 
@@ -194,14 +330,46 @@ def dominant_colors(raw: bytes, count: int = 4) -> list[str]:
     return out
 
 
-def fetch_bytes(client: httpx.Client, url: str, max_bytes: int = 15_000_000) -> bytes | None:
+def public_url(url: str) -> bool:
+    """True for an http(s) URL whose host resolves only to public addresses. Image URLs come from
+    pages we don't control, so the worker never fetches its own network, loopback or metadata hosts."""
+    parts = urlparse(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        return False
     try:
-        r = client.get(url, headers={"User-Agent": UA}, follow_redirects=True, timeout=20)
-    except httpx.HTTPError:
-        return None
-    if r.status_code >= 400 or len(r.content) > max_bytes:
-        return None
-    return r.content
+        infos = socket.getaddrinfo(parts.hostname, parts.port or (443 if parts.scheme == "https" else 80), proto=socket.IPPROTO_TCP)
+    except OSError:
+        return False
+    return bool(infos) and all(ipaddress.ip_address(info[4][0].split("%")[0]).is_global for info in infos)
+
+
+FETCH_REDIRECTS = 4
+
+
+def fetch_bytes(client: httpx.Client, url: str, max_bytes: int = 15_000_000) -> bytes | None:
+    """The bytes at url, or None. Every hop is checked with public_url, and the download stops at max_bytes."""
+    for _ in range(FETCH_REDIRECTS + 1):
+        if not public_url(url):
+            log.warning("proposal media: not fetched, not a public address: %s", urlparse(url).hostname)
+            return None
+        try:
+            with client.stream("GET", url, headers={"User-Agent": UA}, follow_redirects=False, timeout=20) as r:
+                if r.is_redirect and r.headers.get("location"):
+                    url = urljoin(url, r.headers["location"])
+                    continue
+                if r.status_code >= 400:
+                    return None
+                chunks: list[bytes] = []
+                size = 0
+                for chunk in r.iter_bytes():
+                    size += len(chunk)
+                    if size > max_bytes:
+                        return None
+                    chunks.append(chunk)
+                return b"".join(chunks)
+        except httpx.HTTPError:
+            return None
+    return None
 
 
 class Bucket:

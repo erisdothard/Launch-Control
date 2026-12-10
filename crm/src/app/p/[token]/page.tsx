@@ -5,7 +5,6 @@ import { connection } from "next/server";
 import { proposalForToken } from "@/lib/proposals/load";
 import { conceptTheme, conceptVars, heroLayout } from "@/lib/proposals/conceptTheme";
 import { CONCEPT_COPY, fill } from "@/lib/proposals/copy";
-import { DraftTag } from "@/components/concept/Chrome";
 import { CallBar, ConceptFooter, ConceptHero, ConceptNav, telHref } from "@/components/concept/ConceptFrame";
 import { ConceptSection } from "@/components/concept/Sections";
 import { InquiryPanel } from "@/components/concept/InquiryDemo";
@@ -47,7 +46,6 @@ export default async function ConceptPage({ params }: ConceptPageProps) {
       </main>
       <ConceptFooter site={site} />
       <CallBar phone={site.contact.phone} />
-      <DraftTag />
     </div>
   );
 }

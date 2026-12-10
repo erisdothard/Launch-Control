@@ -118,6 +118,8 @@ export const PANEL_COPY = {
   copy: "Copy link for email",
   copied: "Copied",
   copyFailed: "Couldn't copy. Select the link below and copy it.",
+  needsPhoto: "Needs photos. The first screen has no real photo of them, so this one is not sent. Ask them for 3 to 5 large photos (their product, their place, their people), add the links above, and build again.",
+  needsPhotoError: "This one needs photos first. Add photo links and build again.",
   approveFirst: "Approve it to copy the link for your email.",
   toConfirm: "Still to confirm with them",
   playbook: {

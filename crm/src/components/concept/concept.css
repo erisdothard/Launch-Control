@@ -345,10 +345,7 @@
   }
   /* The small tag that marks a concept as a draft. It names no one. */
   .lc-draft {
-    position: fixed;
-    left: 0.75rem;
-    bottom: 0.75rem;
-    z-index: 40;
+    flex: none;
     margin: 0;
     padding: 0.3rem 0.65rem;
     border-radius: 9999px;
@@ -383,9 +380,6 @@
   @media (max-width: 767.98px) {
     .lc-concept[data-callbar] {
       padding-bottom: 3.25rem;
-    }
-    .lc-concept[data-callbar] .lc-draft {
-      bottom: 4rem;
     }
   }
 

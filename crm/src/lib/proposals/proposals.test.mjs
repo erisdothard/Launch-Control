@@ -156,7 +156,7 @@ test("lifting never goes past white", () => {
 
 // --- the concept's own look (never Launch Control's) -------------------------------------------------
 
-const { conceptTheme, conceptVars, heroLayout } = await import("./conceptTheme.ts");
+const { conceptTheme, conceptVars, heroLayout, needsPhoto } = await import("./conceptTheme.ts");
 const DESIGNS = [
   { ground: "dark", type: "condensed", shape: "square", hero: "photo", headings: "upper" },
   { ground: "light", type: "slab", shape: "soft", hero: "split", headings: "normal" },
@@ -220,4 +220,11 @@ test("quiet text reads on every ground it sits on", () => {
 test("a build with a good photo always shows it", () => {
   const type = { ground: "dark", type: "modern", shape: "soft", hero: "type", headings: "normal" };
   assert.equal(heroLayout(type, { width: 2400 }), "split");
+});
+
+test("the photo rule: no real photo on the first screen means it is not sent", () => {
+  const design = { ground: "dark", type: "modern", shape: "soft", hero: "photo", headings: "normal" };
+  assert.equal(needsPhoto({ design, hero: { image: null } }), true);
+  assert.equal(needsPhoto({ design, hero: { image: { width: 640 } } }), true);
+  assert.equal(needsPhoto({ design, hero: { image: { width: 1500 } } }), false);
 });

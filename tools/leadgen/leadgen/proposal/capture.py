@@ -23,9 +23,10 @@ log = logging.getLogger(__name__)
 DESKTOP = {"width": 1440, "height": 900}
 MOBILE = {"width": 390, "height": 844}
 TEXT_MAX = 9000
-IMAGES_PER_PAGE = 10
-PER_PAGE = 6
-IMAGES_MAX = 20
+IMAGES_PER_PAGE = 8
+LOGOS_PER_PAGE = 2
+PER_PAGE = 11
+IMAGES_MAX = 26
 LOGOS_MAX = 4
 
 # Runs in the page: the readable text, the large images, logo candidates and the colours the page
@@ -46,9 +47,32 @@ PAGE_JS = r"""
     const r = img.getBoundingClientRect();
     const src = img.currentSrc || img.src;
     if (!src || src.startsWith("data:")) continue;
-    imgs.push({ src, alt: img.alt || "", w: img.naturalWidth, h: img.naturalHeight, rw: Math.round(r.width), top: Math.round(r.top + scrollY),
+    // Lazy galleries show a thumbnail and keep the real file and its size in data attributes or srcset.
+    let full = img.dataset.src || img.dataset.image || img.dataset.lazySrc || img.dataset.original || "";
+    let w = img.naturalWidth, h = img.naturalHeight;
+    const dim = /^(\d+)x(\d+)$/.exec(img.dataset.imageDimensions || "");
+    if (dim && +dim[1] > w) { w = +dim[1]; h = +dim[2]; }
+    let widest = 0;
+    // Matched, not split on commas: image hosts put commas inside their URLs (w_300,c_fill).
+    for (const m of (img.srcset || img.dataset.srcset || "").matchAll(/(\S+)\s+(\d+)w(?=\s*(?:,|$))/g)) {
+      if (!/^(https?:|\/)/.test(m[1])) continue;
+      if (+m[2] > widest) { widest = +m[2]; if (!full || +m[2] >= w) full = m[1]; }
+    }
+    // An image that has not loaded yet has no shape of its own: assume a 3:2 photo until it is fetched.
+    if (widest > w) { h = img.naturalWidth ? Math.round(widest * img.naturalHeight / img.naturalWidth) : Math.round(widest * 2 / 3); w = widest; }
+    imgs.push({ src, full, alt: img.alt || "", w, h, rw: Math.round(r.width), top: Math.round(r.top + scrollY),
       logo: /logo|brand/i.test(src + " " + img.alt + " " + img.className + " " + (img.id || "")) || !!img.closest("header,nav,[class*=logo]") });
   }
+  // Photos painted as CSS backgrounds and video posters: no size known until fetched.
+  const loose = new Set();
+  for (const el of document.querySelectorAll("section,div,figure,header,a,li,span")) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 400 || r.height < 200) continue;
+    const m = /url\(["']?([^"')]+)["']?\)/.exec(getComputedStyle(el).backgroundImage || "");
+    if (m && !m[1].startsWith("data:")) loose.add(m[1]);
+    if (loose.size >= 12) break;
+  }
+  for (const v of document.querySelectorAll("video[poster]")) loose.add(v.poster);
   const icons = [...document.querySelectorAll("link[rel*='apple-touch-icon'],link[rel='icon']")].map((l) => l.href);
   const colors = {};
   const add = (c, n) => { if (c && !/rgba\(.*,\s*0\)$/.test(c) && c !== "transparent") colors[c] = (colors[c] || 0) + n; };
@@ -58,7 +82,7 @@ PAGE_JS = r"""
     add(s.color, 1);
   }
   return { title: document.title, description: meta("og:description") || meta("description"), ogTitle: meta("og:title"),
-    ogImage: meta("og:image"), themeColor: meta("theme-color"), text: blocks.join("\n"), imgs, icons, colors };
+    ogImage: meta("og:image"), themeColor: meta("theme-color"), text: blocks.join("\n"), imgs, loose: [...loose], icons, colors };
 }
 """
 
@@ -182,23 +206,35 @@ def read_page(browser: Any, url: str, kind: str) -> tuple[Source, dict[str, Any]
         ctx.close()
 
 
+def full_size(url: str) -> str:
+    """The largest version a known image host will serve for this URL."""
+    parts = urlparse(url)
+    host = parts.hostname or ""
+    if host == "squarespace-cdn.com" or host.endswith(".squarespace-cdn.com"):
+        return parts._replace(query="format=2500w").geturl()
+    return url
+
+
 def _image_candidates(data: dict[str, Any], page_url: str) -> list[tuple[str, str, str]]:
-    """(url, alt, kind) for the page's logo candidates and big photos, best first."""
+    """(url, alt, kind) for the page's logo candidates and big photos, best first. A photo is judged
+    by the size of its real file, not of the thumbnail the page happens to show."""
     out: list[tuple[str, str, str]] = []
     imgs = data.get("imgs") or []
-    for i in imgs:
-        if i.get("logo") and (i.get("w") or 0) >= 48:
-            out.append((urljoin(page_url, i["src"]), i.get("alt", ""), "logo"))
-    for icon in data.get("icons") or []:
+    logos = [i for i in imgs if i.get("logo") and (i.get("w") or 0) >= 48]
+    for i in logos[:LOGOS_PER_PAGE]:
+        out.append((urljoin(page_url, i["src"]), i.get("alt", ""), "logo"))
+    for icon in (data.get("icons") or [])[:1]:
         out.append((urljoin(page_url, icon), "", "logo"))
     og = data.get("ogImage")
     if og:
-        out.append((urljoin(page_url, og), data.get("ogTitle") or "", "photo"))
+        out.append((full_size(urljoin(page_url, og)), data.get("ogTitle") or "", "photo"))
     big = [i for i in imgs if (i.get("w") or 0) >= 500 and (i.get("h") or 0) >= 300 and not i.get("logo")]
-    big.sort(key=lambda i: (i.get("top", 0) > 3000, -(i.get("rw") or 0)))
+    big.sort(key=lambda i: (i.get("top", 0) > 3000, -(i.get("w") or 0)))
     for i in big[:IMAGES_PER_PAGE]:
-        out.append((urljoin(page_url, i["src"]), i.get("alt", ""), "photo"))
-    return out
+        out.append((full_size(urljoin(page_url, i.get("full") or i["src"])), i.get("alt", ""), "photo"))
+    for src in (data.get("loose") or [])[:3]:
+        out.append((full_size(urljoin(page_url, src)), "", "photo"))
+    return list(dict.fromkeys(out))
 
 
 def interleave(per_page: list[tuple[str, list[tuple[str, str, str]]]]) -> list[tuple[str, str, str, str]]:
@@ -255,6 +291,13 @@ def capture(browser: Any, bucket: media.Bucket, url: str | None, links: list[str
             enc = media.normalise(raw, keep_alpha=kind == "logo") if raw else None
             if not enc or min(enc.width, enc.height) < (48 if kind == "logo" else 280):
                 continue
+            panels = _panels(bucket, raw, IMAGES_MAX - len(cap.images)) if kind == "photo" else []
+            if panels:
+                # A collage: its photos go in one by one, and the collage itself is never stored.
+                for panel_raw, panel_stored in panels:
+                    cid = f"img-{len(cap.images) + 1}"
+                    cap.images.append(Candidate(cid, img_url, page_url, (alt or "Photo from a collage")[:200], "photo", panel_raw, panel_stored))
+                continue
             try:
                 stored = bucket.put(enc, kind)
             except Exception as exc:
@@ -268,6 +311,23 @@ def capture(browser: Any, bucket: media.Bucket, url: str | None, links: list[str
         palette.extend(s.colors[:4] if s.kind != "link" else [])
     cap.palette = list(dict.fromkeys(palette))[:10]
     return cap
+
+
+def _panels(bucket: media.Bucket, raw: bytes, room: int) -> list[tuple[bytes, dict[str, Any]]]:
+    """The photos cut out of a collage, stored. Empty (and nothing stored) when it was not a collage."""
+    out: list[tuple[bytes, dict[str, Any]]] = []
+    cut = media.split_panels(raw)
+    if len(cut) < 2:
+        return out
+    for panel in cut[: max(room, 0)]:
+        enc = media.normalise(panel)
+        if not enc:
+            continue
+        try:
+            out.append((panel, bucket.put(enc, "photo")))
+        except Exception as exc:
+            log.warning("proposal capture: collage photo not stored: %s", exc)
+    return out
 
 
 def _internal_links(browser: Any, url: str) -> list[str]:
