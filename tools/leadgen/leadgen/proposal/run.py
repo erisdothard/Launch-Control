@@ -10,6 +10,10 @@ time and runs our method on it, writing progress to the row:
                 and their trade                                                             (review.py)
   5. iterate    revise from the reviewer's notes until 8+/10, at most 3 reviews; the best
                 round is kept, with every round's score and notes in review_history
+  6. page       Claude writes the whole site as one HTML page from the final content, under the
+                site rules; checked, screenshot and scored, at most 3 rounds. A page that passes
+                the hard checks is stored and set in site_html_path, and /p/<token> serves it;
+                otherwise the template stays. A failure here never fails the proposal   (page.py)
 
 Nothing is sent: the row ends 'ready' and Max reviews, edits and approves it in the CRM.
 Runs in its own thread inside the worker (worker.serve), or once from the CLI (`leadgen proposal`).
@@ -28,7 +32,8 @@ from datetime import UTC, datetime
 from typing import Any
 
 from leadgen.proposal import build as builder
-from leadgen.proposal import media
+from leadgen.proposal import media, page_assets
+from leadgen.proposal import page as page_writer
 from leadgen.proposal import review as reviewer
 from leadgen.proposal.capture import Capture, capture
 from leadgen.store import Store
@@ -264,8 +269,33 @@ def _place_approved(sections: list[Any], hero: dict[str, Any], brand: dict[str, 
     return out
 
 
+def write_page(rows: ProposalRows, pid: str, page_asker: builder.Asker | None, b: Any, bucket: Any, pool: Capture, brief: str,
+               name: str, place: str, dirn: dict[str, Any], site: dict[str, Any], links: set[str],
+               stage: Callable[[str], None]) -> tuple[page_writer.PageResult | None, dict[str, Any] | None]:
+    """Step 6, fenced off: (the stored page, or None, and a record for `captured`). Never raises."""
+    if page_asker is None:
+        return None, None
+    try:
+        files = page_assets.BucketFiles(bucket)
+        result, history = page_writer.make_page(page_asker, b, files, pool, brief, name, place, dirn, site, links,
+                                                builder.image_blocks(pool), progress=stage)
+    except Exception as exc:
+        log.exception("proposal %s: the page step failed; the template stays", pid)
+        return None, {"used": False, "error": f"{type(exc).__name__}: {str(exc)[:300]}", "rounds": []}
+    if result is None:
+        return None, {"used": False, "rounds": history}
+    try:
+        rows.patch(pid, site_html_path=result.path)
+    except Exception as exc:  # say, the column is not there yet: the template stays
+        log.warning("proposal %s: could not set site_html_path; the template stays", pid, exc_info=True)
+        return None, {"used": False, "error": f"{type(exc).__name__}: {str(exc)[:300]}", "rounds": history, "score": result.score}
+    return result, {"used": True, "path": result.path, "score": result.score, "rounds": history}
+
+
 def run_proposal(rows: ProposalRows, row: dict[str, Any], asker: builder.Asker,
-                 browser: Callable[[], AbstractContextManager[Any]] = media.browser, base: str | None = None) -> None:
+                 browser: Callable[[], AbstractContextManager[Any]] = media.browser, base: str | None = None,
+                 page_asker: builder.Asker | None = None) -> None:
+    """page_asker writes and reviews the page (step 6); without one the step is skipped."""
     pid = str(row["id"])
     token = str(row["token"])
     url = row.get("input_url") or None
@@ -329,16 +359,25 @@ def run_proposal(rows: ProposalRows, row: dict[str, Any], asker: builder.Asker,
 
             assert best is not None
             score, final, shots, result = best
+            page_result, page_record = write_page(rows, pid, page_asker, b, bucket, pool, brief, name, place, dirn, final.site,
+                                                  builder._allowed_links(pool, links, url), stage)
+            views = ((page_result.shots.desktop_view, page_result.shots.phone_view) if page_result
+                     else (shots.desktop_view, shots.mobile_view))
             concept: dict[str, Any] = {"desktop": None, "mobile": None}
-            for slot, png in (("desktop", shots.desktop_view), ("mobile", shots.mobile_view)):
+            for slot, png in zip(("desktop", "mobile"), views, strict=True):
                 enc = reviewer.first_screen(png)
                 if enc:
                     concept[slot] = {**bucket.put(enc, f"concept-{slot}"), "alt": f"Concept for {name}, {slot}"}
+            if page_result:  # the page is what the link shows, so its score and notes are the ones Max sees
+                score, notes = page_result.score, page_result.notes
+            else:
+                notes = reviewer.notes_text(result)
+            extra = {"page": page_record} if page_record else {}
             rows.patch(pid, site_content=final.site, proposal_content=final.proposal, review_score=score,
-                       review_notes=reviewer.notes_text(result),
+                       review_notes=notes,
                        captured={**cap.summary(), "concept": concept, "direction": dirn,
-                                 "playbook": playbook_record(cap, dirn, sharpened, result.get("qa"))},
-                       status="ready", stage=f"ready, scored {score:.1f}/10", error=None)
+                                 "playbook": playbook_record(cap, dirn, sharpened, result.get("qa")), **extra},
+                       status="ready", stage=f"ready, {'page ' if page_result else ''}scored {score:.1f}/10", error=None)
             log.info("proposal %s ready: %.1f/10", pid, score)
     except Exception as exc:
         log.exception("proposal %s failed", pid)
@@ -354,7 +393,8 @@ def process_one(store: Store, asker: builder.Asker | None = None, base: str | No
     row = rows.claim()
     if row is None:
         return False
-    run_proposal(rows, row, asker or builder.ClaudeAsker(), base=base)
+    run_proposal(rows, row, asker or builder.ClaudeAsker(), base=base,
+                 page_asker=None if asker else builder.ClaudeAsker(model=page_writer.MODEL))
     return True
 
 

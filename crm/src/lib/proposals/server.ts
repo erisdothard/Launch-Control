@@ -5,6 +5,7 @@ import { isDemoMode } from "@/lib/demo/mode";
 import { bookingBaseUrl } from "@/lib/booking/server";
 import { parseCapturedView, parsePlaybook, parseProposalContent, parseSiteContent, type CapturedView, type Playbook, type ProposalContent, type SiteContent } from "./schema";
 import { isProposalToken, proposalLinks } from "./token";
+import { isSiteHtmlPath, SITE_PAGE_BUCKET, SITE_PAGE_MAX_BYTES } from "./sitePage";
 
 // Build proposal, server side. Two readers:
 //   app/p/[token]/...           loadPublicProposal: the public pages, by token, with the service role
@@ -135,6 +136,49 @@ export async function getLeadProposal(leadId: string): Promise<LeadProposal | nu
     };
   } catch (err) {
     console.error("[proposal] lead proposal not read", leadId, err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+/**
+ * The stored path of the proposal's written page (lib/proposals/sitePage.ts), or null: unknown token,
+ * no page, demo, or any read error (say, the site_html_path migration not applied yet), so the
+ * template keeps rendering whenever the page can't be found.
+ */
+export async function siteHtmlPathForToken(token: unknown): Promise<string | null> {
+  if (isDemoMode() || !isProposalToken(token)) return null;
+  const admin = createServiceRoleClient();
+  if (!admin) return null;
+  try {
+    const { data, error } = await (admin as unknown as SupabaseClient)
+      .from("proposals")
+      .select("site_html_path")
+      .eq("token", token)
+      .maybeSingle();
+    if (error) throw error;
+    const path = (data as { site_html_path?: unknown } | null)?.site_html_path;
+    return isSiteHtmlPath(path) ? path : null;
+  } catch (err) {
+    console.error("[proposal] site page path not read", err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+/** The written page's HTML, or null when it is missing, unreadable or over the size cap. */
+export async function siteHtmlForPath(path: string): Promise<string | null> {
+  if (!isSiteHtmlPath(path)) return null;
+  const admin = createServiceRoleClient();
+  if (!admin) return null;
+  try {
+    const { data, error } = await admin.storage.from(SITE_PAGE_BUCKET).download(path);
+    if (error || !data) throw error ?? new Error("no data");
+    if (data.size > SITE_PAGE_MAX_BYTES) {
+      console.error("[proposal] site page over the cap", path, data.size);
+      return null;
+    }
+    return new TextDecoder().decode(await data.arrayBuffer());
+  } catch (err) {
+    console.error("[proposal] site page not read", path, err instanceof Error ? err.message : err);
     return null;
   }
 }

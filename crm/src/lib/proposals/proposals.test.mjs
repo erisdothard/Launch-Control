@@ -228,3 +228,26 @@ test("the photo rule: no real photo on the first screen means it is not sent", (
   assert.equal(needsPhoto({ design, hero: { image: { width: 640 } } }), true);
   assert.equal(needsPhoto({ design, hero: { image: { width: 1500 } } }), false);
 });
+
+// --- the written page ---------------------------------------------------------------------------------
+
+const { isSiteHtmlPath, sitePageHeaders, sitePagePath } = await import("./sitePage.ts");
+
+test("only the paths the worker writes are read from storage", () => {
+  assert.equal(isSiteHtmlPath("0b4f2d6e-1c3a-4b5d-8e9f-0a1b2c3d4e5f/site/index-AbC_d-12xyz9.html"), true);
+  assert.equal(isSiteHtmlPath("0b4f2d6e-1c3a-4b5d-8e9f-0a1b2c3d4e5f/../other/index-AbCd12xyz9.html"), false);
+  assert.equal(isSiteHtmlPath("0b4f2d6e-1c3a-4b5d-8e9f-0a1b2c3d4e5f/site/index-AbCd12xyz9.svg"), false);
+  assert.equal(isSiteHtmlPath(null), false);
+});
+
+test("the written page is served sandboxed, unindexed, uncached, with no referrer", () => {
+  const SITE_PAGE_HEADERS = sitePageHeaders("https://abc.supabase.co/");
+  const csp = SITE_PAGE_HEADERS["content-security-policy"];
+  assert.match(csp, /^sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; /);
+  assert.ok(!csp.includes("allow-forms") && !csp.includes("allow-same-origin"));
+  for (const d of ["default-src 'none'", "img-src https://abc.supabase.co", "font-src https://abc.supabase.co", "connect-src 'none'", "form-action 'none'", "base-uri 'none'"]) assert.ok(csp.includes(d), d);
+  assert.equal(SITE_PAGE_HEADERS["x-robots-tag"], "noindex, nofollow");
+  assert.equal(SITE_PAGE_HEADERS["referrer-policy"], "no-referrer");
+  assert.equal(SITE_PAGE_HEADERS["cache-control"], "no-store");
+  assert.equal(sitePagePath("t".repeat(43)), `/p/${"t".repeat(43)}/site`);
+});
