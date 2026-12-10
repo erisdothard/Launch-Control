@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-const { cleanSourceUrl, cleanCompany, upstreamUrl, siteLink, rehomeHtml, mergeSites, isSiteSlug, canSend } = await import("./sites.ts");
+const { cleanSourceUrl, cleanCompany, upstreamUrl, siteLink, rehomeHtml, mergeSites, isSiteSlug, canSend, buildState } = await import("./sites.ts");
 
 test("a hosted address is accepted only on the allowed host, as one folder", () => {
   assert.deepEqual(cleanSourceUrl("https://preview.syntraai.tech/acme-racing-shop/"), { sourceUrl: "https://preview.syntraai.tech/acme-racing-shop/", slug: "acme-racing-shop" });
@@ -71,5 +71,6 @@ test("the list is newest first with one generator build per lead", () => {
   // A site that can't be sent yet goes under the ones that can, however new it is.
   const waiting = { ...row("g3", "generator", "L3", "2026-12-11T10:00:00Z"), state: "not_approved" };
   assert.deepEqual(mergeSites(hand, [...generated, waiting]).map((r) => r.id), ["g-new", "h1", "g2", "g3"]);
-  assert.ok(canSend("ready") && canSend("approved") && !canSend("not_approved") && !canSend("needs_photos"));
+  assert.ok(canSend("ready") && canSend("approved") && !canSend("not_approved") && !canSend("needs_photos") && !canSend("building") && !canSend("failed"));
+  assert.deepEqual(["queued", "capturing", "building", "reviewing", "ready", "failed"].map(buildState), ["building", "building", "building", "building", "built", "failed"]);
 });

@@ -7,6 +7,8 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { isDemoMode } from "@/lib/demo/mode";
 import { SITES_COPY } from "@/lib/sites/copy";
 import { cleanCompany, cleanSourceUrl } from "@/lib/sites/sites";
+import { createLead, findDuplicateLead } from "@/lib/store/leads";
+import { queueProposalAction } from "../leads/[id]/proposalActions";
 
 // The Sites page: add or remove a hand-built site. Nothing here sends anything.
 
@@ -39,6 +41,34 @@ export async function addSiteAction(input: { company: string; source: string }):
     console.error("[sites] not added", error.message);
     return { ok: false, error: E.failed };
   }
+  revalidatePath("/admin/sites");
+  return { ok: true };
+}
+
+/**
+ * Build a site with the generator from the Sites page: the company's lead is found by its website
+ * or name (or made, with no email, so nothing can be sent to it), then the build is queued the same
+ * way the lead page queues one.
+ */
+export async function buildSiteAction(input: { company: string; url: string }): Promise<Result> {
+  const by = await currentCrmUserEmail();
+  if (!by) return { ok: false, error: E.signIn };
+  if (isDemoMode()) return { ok: false, error: E.demo };
+  const company = cleanCompany(input?.company);
+  if (!company) return { ok: false, error: E.company };
+  const raw = typeof input?.url === "string" ? input.url.trim() : "";
+  const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  if (!raw || url.length > 500 || !URL.canParse(url) || !new URL(url).hostname.includes(".")) return { ok: false, error: E.url };
+  let leadId: string;
+  try {
+    const lead = (await findDuplicateLead({ website: url, businessName: company })) ?? (await createLead({ businessName: company, email: "", phone: "", source: "Sites page", notes: "", website: url }));
+    leadId = lead.id;
+  } catch (err) {
+    console.error("[sites] lead not found or made", err instanceof Error ? err.message : err);
+    return { ok: false, error: E.failed };
+  }
+  const queued = await queueProposalAction(leadId, { url, links: "", brief: "" });
+  if (!queued.ok) return queued;
   revalidatePath("/admin/sites");
   return { ok: true };
 }

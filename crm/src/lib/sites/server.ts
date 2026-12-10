@@ -6,7 +6,7 @@ import { bookingBaseUrl } from "@/lib/booking/server";
 import { needsPhoto } from "@/lib/proposals/conceptTheme";
 import { parseSiteContent } from "@/lib/proposals/schema";
 import { isProposalToken, proposalLinks } from "@/lib/proposals/token";
-import { isSiteSlug, mergeSites, siteLink, type SiteRow, type SiteState } from "./sites";
+import { buildState, isSiteSlug, mergeSites, siteLink, type SiteRow, type SiteState } from "./sites";
 
 // Sites, server side. Two readers:
 //   app/(admin)/admin/sites   listSites: the table, with the signed-in user's session
@@ -22,8 +22,7 @@ export async function listSites(): Promise<SiteRow[]> {
       supabase.from("sites").select("id, slug, company, lead_id, created_at").order("created_at", { ascending: false }).limit(500),
       supabase
         .from("proposals")
-        .select("id, token, lead_id, review_score, approved_at, created_at, site_content, leads(business_name)")
-        .eq("status", "ready")
+        .select("id, token, status, lead_id, review_score, approved_at, created_at, site_content, leads(business_name)")
         .order("created_at", { ascending: false })
         .limit(500),
     ]);
@@ -41,16 +40,19 @@ export async function listSites(): Promise<SiteRow[]> {
     }));
     const builtRows: SiteRow[] = [];
     for (const r of (built.data ?? []) as Record<string, unknown>[]) {
-      const site = r.site_content ? parseSiteContent(r.site_content) : null;
-      if (!site?.ok) continue;
       const lead = r.leads as { business_name?: string } | { business_name?: string }[] | null;
       const leadName = Array.isArray(lead) ? lead[0]?.business_name : lead?.business_name;
-      const state: SiteState = r.approved_at ? "approved" : needsPhoto(site.value) ? "needs_photos" : "not_approved";
+      const progress = buildState(String(r.status));
+      const site = progress === "built" && r.site_content ? parseSiteContent(r.site_content) : null;
+      if (progress === "built" && !site?.ok) continue;
+      const state: SiteState = !site?.ok ? (progress === "failed" ? "failed" : "building") : r.approved_at ? "approved" : needsPhoto(site.value) ? "needs_photos" : "not_approved";
+      const name = leadName || (site?.ok ? site.value.brand.name : "");
+      if (!name) continue;
       builtRows.push({
         id: String(r.id),
         kind: "generator",
-        company: leadName || site.value.brand.name,
-        link: base && isProposalToken(r.token) ? proposalLinks(base, r.token).concept : null,
+        company: name,
+        link: site?.ok && base && isProposalToken(r.token) ? proposalLinks(base, r.token).concept : null,
         leadId: (r.lead_id as string | null) ?? null,
         state,
         score: r.review_score === null || r.review_score === undefined ? null : Number(r.review_score),

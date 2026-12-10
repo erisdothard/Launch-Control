@@ -70,7 +70,13 @@ export function rehomeHtml(html: string, slug: string): string {
 }
 
 export type SiteKind = "hand" | "generator";
-export type SiteState = "ready" | "approved" | "not_approved" | "needs_photos";
+export type SiteState = "ready" | "approved" | "not_approved" | "needs_photos" | "building" | "failed";
+
+/** A generator build's row status as the list shows it, before its content is looked at. */
+export function buildState(status: string): "building" | "failed" | "built" {
+  if (status === "ready") return "built";
+  return status === "failed" ? "failed" : "building";
+}
 
 export interface SiteRow {
   id: string;

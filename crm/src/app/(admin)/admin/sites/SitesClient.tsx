@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { SITES_COPY as C } from "@/lib/sites/copy";
 import { canSend, type SiteRow, type SiteState } from "@/lib/sites/sites";
-import { addSiteAction, removeSiteAction } from "./actions";
+import { addSiteAction, buildSiteAction, removeSiteAction } from "./actions";
 
 const GRID = "md:grid md:grid-cols-[minmax(0,1.5fr)_8.5rem_10rem_minmax(0,2.2fr)] md:items-center md:gap-6";
 const COPIED_MS = 1600;
@@ -14,6 +14,8 @@ const STATE_DOT: Record<SiteState, string> = {
   approved: "bg-[var(--color-success)]",
   not_approved: "bg-[var(--color-text-dim)]",
   needs_photos: "bg-[var(--color-hot)]",
+  building: "bg-[var(--color-warm)]",
+  failed: "bg-[var(--color-hot)]",
 };
 
 function Status({ state }: { state: SiteState }) {
@@ -48,6 +50,63 @@ function RemoveButton({ onClick, disabled }: { onClick: () => void; disabled: bo
     <button type="button" className="ml-auto min-h-11 px-2 text-[15px] text-[var(--color-text-dim)] underline-offset-4 hover:text-[var(--color-text)] hover:underline disabled:opacity-50" onClick={onClick} disabled={disabled}>
       {C.remove}
     </button>
+  );
+}
+
+function BuildSite() {
+  const [company, setCompany] = useState("");
+  const [url, setUrl] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [queued, setQueued] = useState(false);
+  const [pending, startTransition] = useTransition();
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setQueued(false);
+    startTransition(async () => {
+      const result = await buildSiteAction({ company, url });
+      if (!result.ok) return setError(result.error);
+      setCompany("");
+      setUrl("");
+      setQueued(true);
+    });
+  }
+
+  return (
+    <form onSubmit={submit} className="card mt-6 px-4 py-5 sm:px-6">
+      <h2 className="text-[16px] font-semibold text-[var(--color-text)]">{C.build.heading}</h2>
+      <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_auto] md:items-start">
+        <div>
+          <label htmlFor="build-company" className="text-[15px] text-[var(--color-text-dim)]">
+            {C.build.company}
+          </label>
+          <input id="build-company" className="field mt-1.5 w-full" placeholder={C.build.companyPlaceholder} value={company} onChange={(e) => setCompany(e.target.value)} maxLength={200} required />
+        </div>
+        <div>
+          <label htmlFor="build-url" className="text-[15px] text-[var(--color-text-dim)]">
+            {C.build.url}
+          </label>
+          <input id="build-url" className="field mt-1.5 w-full" placeholder={C.build.urlPlaceholder} value={url} onChange={(e) => setUrl(e.target.value)} maxLength={500} inputMode="url" aria-describedby="build-url-hint" required />
+          <p id="build-url-hint" className="mt-2 text-[15px] text-[var(--color-text-dim)]">
+            {C.build.hint}
+          </p>
+        </div>
+        <button type="submit" className="btn btn-primary md:mt-[1.85rem]" disabled={pending || !company.trim() || !url.trim()}>
+          {C.build.submit}
+        </button>
+      </div>
+      {error && (
+        <p role="alert" className="mt-3 text-[15px] text-[var(--color-hot)]">
+          {error}
+        </p>
+      )}
+      {queued && (
+        <p role="status" className="mt-3 text-[15px] text-[var(--color-success)]">
+          {C.build.queued}
+        </p>
+      )}
+    </form>
   );
 }
 
@@ -169,7 +228,12 @@ export default function SitesClient({ sites }: { sites: SiteRow[] }) {
                     </>
                   ) : (
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-[15px] text-[var(--color-text-dim)]">{C.noLink}</p>
+                      <p className="text-[15px] text-[var(--color-text-dim)]">{s.state === "building" ? C.buildingNote : s.state === "failed" ? C.failedNote : C.noLink}</p>
+                      {s.kind === "generator" && s.leadId && (
+                        <Link href={`/admin/leads/${s.leadId}`} className="btn btn-sm btn-secondary max-md:min-h-11">
+                          {C.lead}
+                        </Link>
+                      )}
                       {s.kind === "hand" && <RemoveButton onClick={() => remove(s.id)} disabled={pending} />}
                     </div>
                   )}
@@ -179,6 +243,7 @@ export default function SitesClient({ sites }: { sites: SiteRow[] }) {
           </ul>
         </div>
       )}
+      <BuildSite />
       <AddSite />
     </>
   );
