@@ -10,7 +10,7 @@ const FIRST = 5;
 
 type Groups = Extract<ProposalSection, { kind: "schedule" }>["groups"];
 
-/** One filter per series (or "All" when there are several), then a ruled list: date, venue, place, note. */
+/** One filter per series (or "All" when there are several), then a ruled list: date, venue, place, note. The date sits above the venue on a phone: a full date ("October 16-18, 2026") never fits a narrow column. */
 export default function ScheduleTabs({ groups }: { groups: Groups }) {
   // Opens on the first series: two seasons side by side is a long scroll on a phone; "All" is one tap away.
   const [active, setActive] = useState<number | "all">(0);
@@ -37,8 +37,8 @@ export default function ScheduleTabs({ groups }: { groups: Groups }) {
             {g.note ? <p className="lc-caption mb-4 max-w-[60ch] text-[var(--lc-text)]/80">{g.note}</p> : null}
             <ol className="lc-rows m-0 mt-4 list-none border-t border-[var(--lc-border)] p-0">
               {(open ? g.events : g.events.slice(0, FIRST)).map((e) => (
-                <li key={`${e.date}-${e.venue}`} className="lc-row grid grid-cols-[7.75rem_1fr] gap-x-4 gap-y-1 border-b border-[var(--lc-border)] py-4 sm:grid-cols-[8.5rem_1fr]">
-                  <span className="lc-label whitespace-nowrap pt-0.5 text-[var(--lc-accent)]">{e.date}</span>
+                <li key={`${e.date}-${e.venue}`} className="lc-row grid grid-cols-1 gap-x-5 gap-y-1 border-b border-[var(--lc-border)] py-4 sm:grid-cols-[12rem_1fr]">
+                  <span className="lc-label min-w-0 pt-0.5 text-[var(--lc-accent)]">{e.date}</span>
                   <span className="min-w-0">
                     <span className="block font-semibold leading-snug text-[var(--lc-text)]">{e.venue}</span>
                     {(e.place || e.note || e.confirm) && (
