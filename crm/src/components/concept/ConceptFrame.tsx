@@ -1,7 +1,7 @@
 import type { SiteContent } from "@/lib/proposals/schema";
 import { navItems } from "@/lib/proposals/schema";
 import { CONCEPT_COPY, fill } from "@/lib/proposals/copy";
-import { Picture, ToConfirm, DraftTag } from "./Chrome";
+import { Picture, ToConfirm } from "./Chrome";
 
 // The concept's nav, hero and footer. The site is the company's own: its name, logo, photos,
 // colours, ground, type and corner shape (conceptTheme.ts). Nothing of Launch Control's shows.
@@ -46,7 +46,6 @@ export function ConceptNav({ site }: { site: SiteContent }) {
       <nav aria-label="Main" className="mx-auto flex h-[4.5rem] max-w-[75rem] items-center justify-between gap-6 px-6 lg:px-12">
         <div className="flex min-w-0 items-center gap-3">
           <Wordmark site={site} />
-          <DraftTag />
         </div>
         <div className="flex items-center gap-8">
           <ul className="m-0 hidden list-none gap-8 whitespace-nowrap p-0 lg:flex">

@@ -5,7 +5,7 @@
 export const CONCEPT_COPY = {
   draft: "Draft",
   draftNote: "Draft for review, not a live website.",
-  metaTitle: "{name} · Draft",
+  metaTitle: "{name}",
   toConfirm: "To confirm",
   toConfirmNote: "Marked “To confirm”: details still waiting for {name}'s sign-off.",
   navCta: "Inquire",
