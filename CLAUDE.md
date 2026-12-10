@@ -28,6 +28,9 @@ the Hyper Racer threads in Eris's Gmail. This repo is public: no client contacts
 - **Sales status (Dec 7, 2026).** CRM cold email: 238 leads, 3 human replies, 0 deals, most of it to small
   operators. Only 7 manufacturer/parts leads ever emailed. The live conversations came via Explee.
   Current plan and evidence: `docs/plans/2026-12-sales-loop-handoff.md`.
+- **What we make for a company (Eris, 2026-12-10).** For the companies we choose: a website and a proposal. Nothing else.
+  The "concept" in the CRM code IS the website, not a sample or a first stage; after a yes only domain, hosting and form
+  hookup remain. Don't add stages, builds or steps nobody asked for.
 - **Rules for sales advice.** Cite the query, file, thread or URL behind every claim, and say plainly when
   something is a judgment call. Don't relitigate the Explee leads when the question is about the CRM.
 
