@@ -46,6 +46,8 @@ test("slugs, company names and links", () => {
   assert.equal(cleanCompany("x".repeat(201)), null);
   assert.equal(siteLink("https://crm.example.com/", "acme-racing-shop"), "https://crm.example.com/s/acme-racing-shop");
   assert.throws(() => siteLink("https://crm.example.com", "../admin"));
+  assert.equal(siteLink("https://crm.example.com", "acme-racing-shop", "https://sites.example.com/"), "https://sites.example.com/acme-racing-shop");
+  assert.equal(siteLink("https://crm.example.com", "acme-racing-shop", " "), "https://crm.example.com/s/acme-racing-shop");
 });
 
 test("the page is rehomed: its files resolve under /s/<slug>/ and its own markup is left alone", () => {

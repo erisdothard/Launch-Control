@@ -45,10 +45,14 @@ export function upstreamUrl(sourceUrl: string, path: readonly string[]): string 
   return source.sourceUrl + path.join("/");
 }
 
-/** The public link for a hand-built site, under the CRM's public base URL. */
-export function siteLink(base: string, slug: string): string {
+/**
+ * The public link for a hand-built site: under the CRM's public base URL at /s/<slug>, or, when the
+ * short sites address is set up (SITES_PUBLIC_URL), straight under that.
+ */
+export function siteLink(base: string, slug: string, sitesBase?: string | null): string {
   if (!isSiteSlug(slug)) throw new Error("Not a site slug");
-  return `${base.replace(/\/+$/, "")}/s/${slug}`;
+  const short = sitesBase?.trim().replace(/\/+$/, "");
+  return short ? `${short}/${slug}` : `${base.replace(/\/+$/, "")}/s/${slug}`;
 }
 
 /** With a base set, an in-page link (#section) would leave the page; this keeps it a scroll. The page's own markup is untouched. */

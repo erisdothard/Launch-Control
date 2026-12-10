@@ -33,7 +33,7 @@ export async function listSites(): Promise<SiteRow[]> {
       id: String(r.id),
       kind: "hand",
       company: String(r.company),
-      link: base && isSiteSlug(r.slug) ? siteLink(base, r.slug) : null,
+      link: base && isSiteSlug(r.slug) ? siteLink(base, r.slug, process.env.SITES_PUBLIC_URL) : null,
       leadId: (r.lead_id as string | null) ?? null,
       state: "ready",
       score: null,
