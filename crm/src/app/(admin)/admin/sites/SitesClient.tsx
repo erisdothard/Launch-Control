@@ -37,7 +37,7 @@ function CopyLink({ link }: { link: string }) {
     }
   }
   return (
-    <button type="button" className="btn btn-sm btn-secondary" onClick={copy} aria-live="polite">
+    <button type="button" className="btn btn-sm btn-secondary max-md:min-h-11" onClick={copy} aria-live="polite">
       {copied ? C.copied : C.copy}
     </button>
   );
@@ -153,14 +153,14 @@ export default function SitesClient({ sites }: { sites: SiteRow[] }) {
                   {s.link ? (
                     <>
                       <p className="truncate text-[15px] text-[var(--color-text-muted)]">{s.link.replace(/^https?:\/\//, "")}</p>
-                      {!canSend(s.state) && <p className="mt-1 text-[15px] text-[var(--color-text-dim)]">{C.approveFirst}</p>}
+                      {!canSend(s.state) && <p className="mt-2 text-[15px] text-[var(--color-text-dim)]">{C.approveFirst}</p>}
                       <div className="mt-2 flex flex-wrap items-center gap-2">
                         {canSend(s.state) && <CopyLink link={s.link} />}
-                        <a href={s.link} target="_blank" rel="noreferrer" className="btn btn-sm btn-secondary">
+                        <a href={s.link} target="_blank" rel="noreferrer" className="btn btn-sm btn-secondary max-md:min-h-11">
                           {C.open}
                         </a>
                         {!canSend(s.state) && s.leadId && (
-                          <Link href={`/admin/leads/${s.leadId}`} className="btn btn-sm btn-secondary">
+                          <Link href={`/admin/leads/${s.leadId}`} className="btn btn-sm btn-secondary max-md:min-h-11">
                             {C.review}
                           </Link>
                         )}

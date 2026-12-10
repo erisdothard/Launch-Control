@@ -6,7 +6,7 @@ export const SITES_COPY = {
   empty: "No sites yet",
   emptyNote: "Build one from a lead's page, or add a hand-built site here.",
   columns: { company: "Company", kind: "Made by", state: "Status", link: "Link" },
-  kind: { hand: "Hand-built", generator: "Generator" },
+  kind: { hand: "Hand-built", generator: "Built by the CRM" },
   state: { ready: "Ready to send", approved: "Ready to send", not_approved: "Not approved yet", needs_photos: "Needs photos" },
   approveFirst: "Approve it on the lead's page before sending.",
   review: "Review on the lead",
@@ -23,7 +23,7 @@ export const SITES_COPY = {
     companyPlaceholder: "Company name",
     source: "Preview address",
     sourcePlaceholder: "preview.syntraai.tech/company-name",
-    sourceHint: "Paste the site's preview address.",
+    sourceHint: "It gets a Launch Control link you can copy from this page.",
     submit: "Add site",
   },
   errors: {
