@@ -1,0 +1,37 @@
+// Fixed words for the Sites page. Company names live in the database, never here (this repo is public).
+
+export const SITES_COPY = {
+  title: "Sites",
+  subtitle: "Every site built for a company, with the link to send. Copy a link into your own email; nothing here sends anything.",
+  empty: "No sites yet",
+  emptyNote: "Build one from a lead's page, or add a hand-built site here.",
+  columns: { company: "Company", kind: "Made by", state: "Status", link: "Link" },
+  kind: { hand: "Hand-built", generator: "Generator" },
+  state: { ready: "Ready to send", approved: "Ready to send", not_approved: "Not approved yet", needs_photos: "Needs photos" },
+  approveFirst: "Approve it on the lead's page before sending.",
+  review: "Review on the lead",
+  open: "Open",
+  copy: "Copy link",
+  copied: "Copied",
+  noLink: "No link on this deployment",
+  lead: "Open the lead",
+  remove: "Remove",
+  removeConfirm: "Remove this site from the list? Its link stops working.",
+  add: {
+    heading: "Add a hand-built site",
+    company: "Company",
+    companyPlaceholder: "Company name",
+    source: "Preview address",
+    sourcePlaceholder: "preview.syntraai.tech/company-name",
+    sourceHint: "Paste the site's preview address.",
+    submit: "Add site",
+  },
+  errors: {
+    signIn: "Sign in again to do that.",
+    company: "Give the company's name.",
+    source: "That isn't a site address on preview.syntraai.tech.",
+    taken: "That site is already in the list.",
+    failed: "Couldn't save it. Try again in a minute.",
+    demo: "Sites can't be added in the demo.",
+  },
+} as const;

@@ -41,6 +41,12 @@ const DRAWINGS: Record<NavIconName, React.ReactNode> = {
     </>
   ),
   analytics: <path d="M3 17h14M6 14v-4M10 14V5M14 14V8" />,
+  sites: (
+    <>
+      <rect x="2.5" y="4" width="15" height="12" rx="1.5" />
+      <path d="M2.5 7.5h15M5 5.8h.01M7.2 5.8h.01" />
+    </>
+  ),
   customers: (
     <>
       <circle cx="10" cy="6" r="4" />

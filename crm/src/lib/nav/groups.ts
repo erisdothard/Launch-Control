@@ -9,7 +9,7 @@
 
 import { NAV_KEYS, isNavKey, type NavKey } from "@/lib/nav/order";
 
-export const MAIN_KEYS = ["today", "inbox", "pipeline", "leads", "leadgen", "campaigns", "analytics", "customers", "calendar", "tasks"] as const;
+export const MAIN_KEYS = ["today", "inbox", "pipeline", "leads", "leadgen", "campaigns", "analytics", "sites", "customers", "calendar", "tasks"] as const;
 export type MainKey = (typeof MAIN_KEYS)[number];
 
 export const SETUP_KEYS = ["business", "products", "audiences", "training", "accounts", "sending", "suppression", "integrations", "workspace"] as const;
@@ -65,6 +65,7 @@ export const MAIN_ENTRIES: Record<MainKey, NavEntry<MainKey>> = {
   leads: page("leads", "Contacts", "/admin/leads"),
   leadgen: page("leadgen", "Lead Gen", "/admin/lead-gen"),
   campaigns: page("campaigns", "Campaigns", "/admin/campaigns"),
+  sites: page("sites", "Sites", "/admin/sites"),
   analytics: page("analytics", "Analytics", "/admin/analytics"),
   customers: page("customers", "Customers", "/admin/customers"),
   calendar: page("calendar", "Calendar", "/admin/calendar"),

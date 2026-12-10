@@ -116,6 +116,17 @@ const crmItems = [
     ),
   },
   {
+    label: "Sites",
+    key: "sites" as NavKey,
+    href: "/admin/sites",
+    icon: (
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="2.5" y="4" width="15" height="12" rx="1.5" />
+        <path d="M2.5 7.5h15M5 5.8h.01M7.2 5.8h.01" />
+      </svg>
+    ),
+  },
+  {
     label: "Analytics",
     key: "analytics" as NavKey,
     href: "/admin/analytics",
