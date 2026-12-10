@@ -56,6 +56,8 @@ function RemoveButton({ onClick, disabled }: { onClick: () => void; disabled: bo
 function BuildSite() {
   const [company, setCompany] = useState("");
   const [url, setUrl] = useState("");
+  const [links, setLinks] = useState("");
+  const [brief, setBrief] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [queued, setQueued] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -65,10 +67,12 @@ function BuildSite() {
     setError(null);
     setQueued(false);
     startTransition(async () => {
-      const result = await buildSiteAction({ company, url });
+      const result = await buildSiteAction({ company, url, links, brief });
       if (!result.ok) return setError(result.error);
       setCompany("");
       setUrl("");
+      setLinks("");
+      setBrief("");
       setQueued(true);
     });
   }
@@ -76,7 +80,7 @@ function BuildSite() {
   return (
     <form onSubmit={submit} className="card mt-6 px-4 py-5 sm:px-6">
       <h2 className="text-[16px] font-semibold text-[var(--color-text)]">{C.build.heading}</h2>
-      <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_auto] md:items-start">
+      <div className="mt-4 grid gap-4 md:grid-cols-2">
         <div>
           <label htmlFor="build-company" className="text-[15px] text-[var(--color-text-dim)]">
             {C.build.company}
@@ -87,14 +91,29 @@ function BuildSite() {
           <label htmlFor="build-url" className="text-[15px] text-[var(--color-text-dim)]">
             {C.build.url}
           </label>
-          <input id="build-url" className="field mt-1.5 w-full" placeholder={C.build.urlPlaceholder} value={url} onChange={(e) => setUrl(e.target.value)} maxLength={500} inputMode="url" aria-describedby="build-url-hint" required />
-          <p id="build-url-hint" className="mt-2 text-[15px] text-[var(--color-text-dim)]">
-            {C.build.hint}
+          <input id="build-url" className="field mt-1.5 w-full" placeholder={C.build.urlPlaceholder} value={url} onChange={(e) => setUrl(e.target.value)} maxLength={500} inputMode="url" />
+        </div>
+        <div className="md:col-span-2">
+          <label htmlFor="build-links" className="text-[15px] text-[var(--color-text-dim)]">
+            {C.build.links}
+          </label>
+          <textarea id="build-links" className="field mt-1.5 w-full" rows={3} placeholder={C.build.linksPlaceholder} value={links} onChange={(e) => setLinks(e.target.value)} maxLength={6000} />
+        </div>
+        <div className="md:col-span-2">
+          <label htmlFor="build-brief" className="text-[15px] text-[var(--color-text-dim)]">
+            {C.build.brief}
+          </label>
+          <textarea id="build-brief" className="field mt-1.5 w-full" rows={8} value={brief} onChange={(e) => setBrief(e.target.value)} maxLength={20000} aria-describedby="build-brief-hint" />
+          <p id="build-brief-hint" className="mt-2 text-[15px] text-[var(--color-text-dim)]">
+            {C.build.briefHint}
           </p>
         </div>
-        <button type="submit" className="btn btn-primary md:mt-[1.85rem]" disabled={pending || !company.trim() || !url.trim()}>
-          {C.build.submit}
-        </button>
+        <div className="flex flex-col gap-3 md:col-span-2 md:flex-row md:items-center md:justify-between">
+          <p className="text-[15px] text-[var(--color-text-dim)] md:max-w-[60ch]">{C.build.hint}</p>
+          <button type="submit" className="btn btn-primary shrink-0" disabled={pending || !company.trim() || !(url.trim() || links.trim() || brief.trim())}>
+            {C.build.submit}
+          </button>
+        </div>
       </div>
       {error && (
         <p role="alert" className="mt-3 text-[15px] text-[var(--color-hot)]">

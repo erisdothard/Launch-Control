@@ -50,24 +50,28 @@ export async function addSiteAction(input: { company: string; source: string }):
  * or name (or made, with no email, so nothing can be sent to it), then the build is queued the same
  * way the lead page queues one.
  */
-export async function buildSiteAction(input: { company: string; url: string }): Promise<Result> {
+export async function buildSiteAction(input: { company: string; url: string; links: string; brief: string }): Promise<Result> {
   const by = await currentCrmUserEmail();
   if (!by) return { ok: false, error: E.signIn };
   if (isDemoMode()) return { ok: false, error: E.demo };
   const company = cleanCompany(input?.company);
   if (!company) return { ok: false, error: E.company };
   const raw = typeof input?.url === "string" ? input.url.trim() : "";
-  const url = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-  if (!raw || url.length > 500 || !URL.canParse(url) || !new URL(url).hostname.includes(".")) return { ok: false, error: E.url };
+  const url = !raw ? "" : /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  if (url && (url.length > 500 || !URL.canParse(url) || !new URL(url).hostname.includes("."))) return { ok: false, error: E.url };
+  const links = typeof input?.links === "string" ? input.links : "";
+  const brief = typeof input?.brief === "string" ? input.brief : "";
+  if (!url && !links.trim() && !brief.trim()) return { ok: false, error: SITES_COPY.build.needInput };
   let leadId: string;
   try {
-    const lead = (await findDuplicateLead({ website: url, businessName: company })) ?? (await createLead({ businessName: company, email: "", phone: "", source: "Sites page", notes: "", website: url }));
+    const lead = (await findDuplicateLead({ website: url || undefined, businessName: company })) ??
+      (await createLead({ businessName: company, email: "", phone: "", source: "Sites page", notes: "", ...(url && { website: url }) }));
     leadId = lead.id;
   } catch (err) {
     console.error("[sites] lead not found or made", err instanceof Error ? err.message : err);
     return { ok: false, error: E.failed };
   }
-  const queued = await queueProposalAction(leadId, { url, links: "", brief: "" });
+  const queued = await queueProposalAction(leadId, { url, links, brief });
   if (!queued.ok) return queued;
   revalidatePath("/admin/sites");
   return { ok: true };
