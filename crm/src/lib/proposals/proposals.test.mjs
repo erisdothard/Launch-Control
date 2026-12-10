@@ -153,3 +153,71 @@ test("a dark primary gives the lead to a brand colour that reads as it is", () =
 test("lifting never goes past white", () => {
   assert.equal(liftOnGround("#000000", 21), "#ffffff");
 });
+
+// --- the concept's own look (never Launch Control's) -------------------------------------------------
+
+const { conceptTheme, conceptVars, heroLayout } = await import("./conceptTheme.ts");
+const DESIGNS = [
+  { ground: "dark", type: "condensed", shape: "square", hero: "photo", headings: "upper" },
+  { ground: "light", type: "slab", shape: "soft", hero: "split", headings: "normal" },
+  { ground: "light", type: "serif", shape: "round", hero: "type", headings: "normal" },
+  { ground: "dark", type: "modern", shape: "soft", hero: "photo", headings: "normal" },
+];
+const BRANDS = [
+  { primary: "#f5d130", secondary: "#d7282f", tertiary: null },
+  { primary: "#0a1f5c", secondary: "#f4d21f", tertiary: null },
+  { primary: "#c8102e", secondary: null, tertiary: null },
+  { primary: "#1d6b3a", secondary: "#e8e2d0", tertiary: null },
+];
+
+test("a row built before the design existed still parses and gets a look", () => {
+  const r = parseSiteContent(fixture("site.json"));
+  assert.ok(r.ok, r.error);
+  assert.equal(r.value.design.ground, "dark");
+});
+
+test("every ground and brand colour gives readable text, buttons and panel", () => {
+  for (const design of DESIGNS) {
+    for (const colors of BRANDS) {
+      const t = conceptTheme(colors, design);
+      const at = `${colors.primary} on ${design.ground}`;
+      assert.ok(contrast(t.text, t.bg) >= 7, `text ${at}`);
+      assert.ok(contrast(t.muted, t.bg) >= 4.5, `muted ${at}`);
+      assert.ok(contrast(t.accent, t.bg) >= 4.5, `accent ${at}`);
+      assert.ok(contrast(t.onAccent, t.accentFill) >= 4.5, `button ${at}`);
+      assert.ok(contrast(t.onPanel, t.panel) >= 4.5, `panel ${at}`);
+    }
+  }
+});
+
+test("the concept never takes a Launch Control face", () => {
+  for (const design of DESIGNS) {
+    const vars = Object.values(conceptVars(conceptTheme(BRANDS[0], design), design)).join(" ");
+    assert.doesNotMatch(vars, /font-sora|font-michroma|font-chivo/i);
+  }
+});
+
+test("a photo is never shown larger than its file allows", () => {
+  const photo = { ground: "dark", type: "modern", shape: "soft", hero: "photo", headings: "normal" };
+  assert.equal(heroLayout(photo, { width: 2400 }), "photo");
+  assert.equal(heroLayout(photo, { width: 1500 }), "split");
+  assert.equal(heroLayout(photo, { width: 600 }), "type");
+  assert.equal(heroLayout(photo, null), "type");
+});
+
+test("quiet text reads on every ground it sits on", () => {
+  for (const design of DESIGNS) {
+    for (const colors of BRANDS) {
+      const t = conceptTheme(colors, design);
+      for (const ground of [t.bg, t.surface, t.elevated]) {
+        assert.ok(contrast(t.muted, ground) >= 4.5, `muted ${colors.primary} ${design.ground}`);
+        assert.ok(contrast(t.subtle, ground) >= 4.5, `subtle ${colors.primary} ${design.ground}`);
+      }
+    }
+  }
+});
+
+test("a build with a good photo always shows it", () => {
+  const type = { ground: "dark", type: "modern", shape: "soft", hero: "type", headings: "normal" };
+  assert.equal(heroLayout(type, { width: 2400 }), "split");
+});

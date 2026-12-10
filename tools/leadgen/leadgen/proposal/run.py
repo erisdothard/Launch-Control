@@ -2,10 +2,12 @@
 time and runs our method on it, writing progress to the row:
 
   1. capture    their site (screenshots, text), the links Max gave, logo, colours, photos  (capture.py)
-  2. direction  which images and colours go into our design system                        (build.py)
+  2. direction  the look of THEIR site: their images, colours, ground, type and shape     (build.py)
   3. build      the concept site's content and the one-page proposal                       (build.py)
-  4. review     screenshot the live concept at 1440 and 390, vision score vs their site
-                and our standard                                                            (review.py)
+  3b. sharpen   low-res photos the direction chose are upscaled where the tool exists   (media.py)
+  4. review     screenshot the live concept at 1440 and 390, measure it (overflow, broken and
+                soft images, empty bands, console errors), vision score vs their site
+                and their trade                                                             (review.py)
   5. iterate    revise from the reviewer's notes until 8+/10, at most 3 reviews; the best
                 round is kept, with every round's score and notes in review_history
 
@@ -151,8 +153,47 @@ def cut_logo(cap: Capture, dirn: dict[str, Any], bucket: Any) -> Capture:
     return replace(cap, images=[replace(c, kind="logo", stored=stored) if c is logo else c for c in cap.images])
 
 
+SHARPEN_BELOW = 1600
+SHARPEN_BUDGET_S = 420.0
+
+
+def sharpen_photos(cap: Capture, dirn: dict[str, Any], bucket: Any) -> tuple[Capture, int]:
+    """Playbook step 6: every photo the direction chose that is narrower than a full screen is upscaled
+    and stored as a new file, where the sharpen tool exists. Returns the capture and how many changed."""
+    binary = media.sharpen_bin()
+    if not binary:
+        return cap, 0
+    chosen = {dirn.get("hero_image"), dirn.get("story_image"), *(dirn.get("gallery") or [])}
+    images, count = [], 0
+    started = time.monotonic()
+    for c in cap.images:
+        within_budget = time.monotonic() - started < SHARPEN_BUDGET_S
+        if within_budget and c.id in chosen and c.kind == "photo" and c.raw and int(c.stored.get("width") or 0) < SHARPEN_BELOW:
+            try:
+                better = media.sharpen(c.raw, binary)
+                enc = media.normalise(better, max_edge=2400) if better else None
+                if enc and enc.width > int(c.stored.get("width") or 0):
+                    c = replace(c, raw=better, stored=bucket.put(enc, "photo-sr"))
+                    count += 1
+            except Exception:  # a photo left as it was beats a failed run
+                log.warning("proposal: could not sharpen %s", c.id, exc_info=True)
+        images.append(c)
+    return replace(cap, images=images), count
+
+
+def playbook_record(cap: Capture, dirn: dict[str, Any], sharpened: int, checks: dict[str, Any] | None) -> dict[str, Any]:
+    """What each step of the site playbook did on this run, for the lead page."""
+    return {
+        "inventory": {"pages": sum(1 for s in cap.sources if s.ok), "photos": sum(1 for c in cap.images if c.kind == "photo"),
+                      "colours": len(cap.palette), "has_site": cap.current is not None},
+        "look": builder.clean_design(dirn.get("design")),
+        "images": {"sharpened": sharpened, "tool": media.sharpen_bin() is not None},
+        "qa": checks,
+    }
+
+
 def _pin_brand(built: builder.Built, dirn: dict[str, Any], cap: Capture) -> builder.Built:
-    """Colours and logo come from the direction, whatever a build or revision wrote."""
+    """Colours, logo and the look come from the direction, whatever a build or revision wrote."""
     brand = {**built.site["brand"], "colors": dirn["colors"]}
     logo = next((c for c in cap.images if c.id == dirn.get("logo")), None)
     brand["logo"] = {**logo.stored, "alt": logo.alt or f"{brand.get('name', '')} logo"} if logo else None
@@ -185,7 +226,8 @@ def _pin_brand(built: builder.Built, dirn: dict[str, Any], cap: Capture) -> buil
         pick = next((by_id[i] for i in order if i in by_id), None)
         hero["image"] = {**pick.stored, "alt": pick.alt} if pick else None
     sections = _place_approved(built.site.get("sections") or [], hero, brand, dirn, cap)
-    return builder.Built({**built.site, "brand": brand, "hero": hero, "sections": sections}, built.proposal)
+    design = builder.clean_design(dirn.get("design"))
+    return builder.Built({**built.site, "brand": brand, "design": design, "hero": hero, "sections": sections}, built.proposal)
 
 
 MEDIA_MAX = 6
@@ -249,8 +291,10 @@ def run_proposal(rows: ProposalRows, row: dict[str, Any], asker: builder.Asker,
 
             stage("setting the design direction", "building")
             dirn = builder.direction(asker, cap, brief, name)
-            stage("building the concept and the proposal")
+            stage("sharpening low-res photos")
             cap = cut_logo(cap, dirn, bucket)
+            cap, sharpened = sharpen_photos(cap, dirn, bucket)
+            stage("building the concept and the proposal")
             pool = picked(cap, dirn)
             built = _pin_brand(builder.build(asker, pool, brief, name, dirn, url, links), dirn, pool)
 
@@ -262,7 +306,12 @@ def run_proposal(rows: ProposalRows, row: dict[str, Any], asker: builder.Asker,
                 rows.patch(pid, site_content=built.site, proposal_content=built.proposal, status="reviewing",
                            stage=f"reviewing, round {round_no}")
                 shots = reviewer.screenshot(b, concept_url)
-                result = reviewer.review(asker, shots, cap.current_tiles, context)
+                try:
+                    checks = reviewer.qa(b, concept_url)
+                except Exception as exc:  # a page that cannot be measured does not pass
+                    log.warning("proposal %s: QA checks could not run", pid, exc_info=True)
+                    checks = reviewer.qa_unavailable(f"{type(exc).__name__}: {exc}")
+                result = reviewer.with_qa(reviewer.review(asker, shots, cap.current_tiles, context), checks)
                 history.append(reviewer.history_entry(round_no, result))
                 rows.patch(pid, rounds=round_no, review_score=result["score"], review_notes=reviewer.notes_text(result),
                            review_history=history)
@@ -286,8 +335,9 @@ def run_proposal(rows: ProposalRows, row: dict[str, Any], asker: builder.Asker,
                 if enc:
                     concept[slot] = {**bucket.put(enc, f"concept-{slot}"), "alt": f"Concept for {name}, {slot}"}
             rows.patch(pid, site_content=final.site, proposal_content=final.proposal, review_score=score,
-                       review_notes=reviewer.notes_text(result), captured={**cap.summary(), "concept": concept,
-                                                                            "direction": dirn},
+                       review_notes=reviewer.notes_text(result),
+                       captured={**cap.summary(), "concept": concept, "direction": dirn,
+                                 "playbook": playbook_record(cap, dirn, sharpened, result.get("qa"))},
                        status="ready", stage=f"ready, scored {score:.1f}/10", error=None)
             log.info("proposal %s ready: %.1f/10", pid, score)
     except Exception as exc:

@@ -3,11 +3,13 @@
 // No time or speed claims anywhere: "Instant reply" is the feature's name, nothing more.
 
 export const CONCEPT_COPY = {
-  banner: "Concept by Launch Control",
-  bannerNote: "A draft for {name} to review. Not their live website.",
+  draft: "Draft",
+  draftNote: "Draft for review, not a live website.",
+  metaTitle: "{name} · Draft",
   toConfirm: "To confirm",
   toConfirmNote: "Marked “To confirm”: details still waiting for {name}'s sign-off.",
   navCta: "Inquire",
+  call: "Call {phone}",
   nav: { offers: "Offers", story: "About", schedule: "Schedule", media: "Media" },
   demoLabel: "Working demo. Nothing is sent.",
   inquirySteps: [
@@ -41,8 +43,7 @@ export const CONCEPT_COPY = {
     again: "Start the demo again",
   },
   footer: {
-    credit: "Concept by Launch Control",
-    note: "Built from {name}'s own materials in Launch Control's design system. Details marked “To confirm” are not yet confirmed.",
+    note: "Draft for review. Details marked “To confirm” are not yet confirmed.",
     contact: "Contact",
     contactPending: "Email and phone",
     contactForm: "Start an inquiry",
@@ -119,6 +120,26 @@ export const PANEL_COPY = {
   copyFailed: "Couldn't copy. Select the link below and copy it.",
   approveFirst: "Approve it to copy the link for your email.",
   toConfirm: "Still to confirm with them",
+  playbook: {
+    title: "Build steps",
+    inventory: "Inventory",
+    inventoryLine: "{pages} pages read, {photos} photos, {colours} brand colours found. {site}",
+    hasSite: "Their current site was captured.",
+    noSite: "They have no site of their own.",
+    look: "Their look",
+    lookLine: "{ground} ground, {type} type, {shape} corners, {hero} hero.",
+    copy: "Their words",
+    copyLine: "Facts come from their pages and the brief only. {count} marked to confirm.",
+    images: "Photos",
+    sharpened: "{count} low-res photos sharpened. No photo is shown larger than its file.",
+    notSharpened: "No photo is shown larger than its file. Sharpening was not available on this run.",
+    qa: "Screen checks",
+    qaPass: "Passed on desktop and phone: no sideways scroll, no broken or blurry images, no empty bands, no errors.",
+    qaFail: "Failed: {problems}.",
+    qaNone: "Not run on this build.",
+    unmeasured: "the page could not be measured",
+    problem: { overflow: "sideways scroll on {view}", broken: "broken images on {view}", soft: "blurry images on {view}", gap: "an empty band on {view}", errors: "page errors on {view}" },
+  },
   reviewNotes: "Reviewer notes",
 } as const;
 

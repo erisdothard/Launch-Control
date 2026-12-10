@@ -252,6 +252,7 @@ def loop(monkeypatch: pytest.MonkeyPatch) -> FakeRows:
     monkeypatch.setattr(runner.media, "Bucket", FakeBucket)
     monkeypatch.setattr(runner, "capture", lambda b, bucket, url, links, progress=None: fake_capture())
     monkeypatch.setattr(runner.reviewer, "screenshot", lambda b, url: reviewer.Shots(shot, shot, shot, shot))
+    monkeypatch.setattr(runner.reviewer, "qa", lambda b, url: {"views": {}, "passed": True})
     return FakeRows()
 
 
@@ -449,3 +450,49 @@ def test_logos_never_fill_section_images_and_the_hero_photo_is_not_repeated() ->
     assert pinned["sections"][1]["image"] is None
     assert pinned["sections"][3]["images"] == []
     SiteContent.model_validate(pinned)
+
+
+def test_design_choices_are_cleaned_to_known_values() -> None:
+    assert builder.clean_design({"ground": "dark", "type": "condensed", "shape": "nope", "hero": "split"}) == {
+        "ground": "dark", "type": "condensed", "shape": "soft", "hero": "split", "headings": "normal"}
+    assert builder.clean_design(None)["ground"] == "light"
+
+
+def test_the_prompts_never_ask_for_launch_controls_own_look() -> None:
+    for prompt in (builder.DIRECTION_SYSTEM, reviewer.REVIEW_SYSTEM):
+        assert "Sora" not in prompt and "house standard" not in prompt and "Concept by Launch Control" not in prompt
+
+
+@pytest.fixture(autouse=True)
+def _no_sharpen_tool(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests never run the real upscaler, even on a machine that has it."""
+    monkeypatch.setenv("PROPOSAL_SHARPEN_BIN", "/nonexistent/sharpen")
+
+
+def test_a_failed_check_becomes_a_defect_and_blocks_the_pass() -> None:
+    checks = {"views": {"phone": {"overflow": 12, "broken": [], "soft": ["hero: file 800px fills 1500px"], "gap": 0, "errors": []},
+                        "desktop": {"overflow": 0, "broken": [], "soft": [], "gap": 100, "errors": []}}}
+    result = reviewer.with_qa({"score": 9.2, "summary": "fine", "defects": [], "strengths": []}, checks)
+    assert result["score"] < reviewer.PASS_SCORE
+    assert [d["area"] for d in result["defects"]] == ["phone", "images"]
+
+
+def test_clean_checks_leave_the_score_alone() -> None:
+    clean = {"views": {"desktop": {"overflow": 0, "broken": [], "soft": [], "gap": 80, "errors": []}}}
+    assert reviewer.with_qa({"score": 8.4, "summary": "", "defects": []}, clean)["score"] == 8.4
+    assert reviewer.with_qa({"score": 8.4, "summary": "", "defects": []}, None)["score"] == 8.4
+
+
+def test_without_the_tool_no_photo_is_touched() -> None:
+    cap = fake_capture()
+    same, count = runner.sharpen_photos(cap, {"hero_image": cap.images[0].id, "gallery": []}, bucket=None)
+    assert count == 0 and same is cap
+
+
+def test_a_page_that_cannot_be_measured_does_not_pass() -> None:
+    result = reviewer.with_qa({"score": 9.0, "summary": "", "defects": []}, reviewer.qa_unavailable("TimeoutError: 60s"))
+    assert result["score"] < reviewer.PASS_SCORE and result["defects"][0]["area"] == "page"
+
+
+def test_failed_checks_are_named_for_the_lead_page() -> None:
+    assert reviewer.failed_checks({"overflow": 4, "broken": [], "soft": ["x"], "gap": 900, "errors": []}) == ["overflow", "soft", "gap"]

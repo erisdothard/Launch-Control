@@ -1,42 +1,66 @@
 import type { SiteContent } from "@/lib/proposals/schema";
 import { navItems } from "@/lib/proposals/schema";
 import { CONCEPT_COPY, fill } from "@/lib/proposals/copy";
-import { Picture, Stripe, ToConfirm } from "./Chrome";
+import { Picture, ToConfirm } from "./Chrome";
 
-// The concept's nav, hero and footer, built the way the website builds them
-// (web/src/components/nav/Nav.tsx, sections/Hero.tsx, sections/Footer.tsx), with the client's
-// name, logo, photo and colours in place of ours.
+// The concept's nav, hero and footer. The site is the company's own: its name, logo, photos,
+// colours, ground, type and corner shape (conceptTheme.ts). Nothing of Launch Control's shows.
 
 const inquireHref = (path: string | null) => (path ? `#inquire-${path}` : "#inquire");
+/**
+ * A tel: link from a printed phone number, or null when it is not one number we can dial. Only the
+ * first number is used ("555-1212 / 555-3434", "555-1212 ext 12"): digits, with a leading + kept.
+ */
+export function telHref(phone: string): string | null {
+  const first = phone.split(/\s*(?:\/|,|;|\bor\b|\bext\.?|\bx\b)\s*/i)[0] ?? "";
+  const digits = first.trim().replace(/(?!^\+)[^\d]/g, "");
+  return digits.replace("+", "").length >= 7 ? `tel:${digits}` : null;
+}
+
+/** The call bar across the bottom of a phone screen, when the company's number is known. */
+export function CallBar({ phone }: { phone: string }) {
+  const href = telHref(phone);
+  if (!href) return null;
+  return (
+    <a href={href} className="lc-callbar">
+      {fill(CONCEPT_COPY.call, { phone })}
+    </a>
+  );
+}
 
 function Wordmark({ site }: { site: SiteContent }) {
   const { logo, name } = site.brand;
   return (
     <a href="#top" className="flex min-w-0 items-center gap-3 no-underline">
-      {logo ? <Picture image={logo} sizes="40px" className="h-10 w-10 shrink-0 object-contain" /> : null}
+      {logo ? <Picture image={logo} sizes="44px" className="h-11 w-11 shrink-0 object-contain" /> : null}
       {/* A long name wraps to two short lines on a phone rather than truncating beside the button. */}
-      <span className="lc-signage line-clamp-2 text-[0.62rem] leading-tight tracking-[0.06em] sm:tracking-[0.14em] text-[var(--lc-steel)] sm:line-clamp-1 sm:text-[13px]">{name}</span>
+      <span className="lc-signage line-clamp-2 leading-tight text-[var(--lc-steel)] sm:line-clamp-1">{name}</span>
     </a>
   );
 }
 
-/** Wordmark left, up to three sections, the inquiry as the one outlined accent button. Solid surface, no blur. */
+/** Wordmark left, up to three sections, the inquiry as the one filled button. Solid surface, no blur. */
 export function ConceptNav({ site }: { site: SiteContent }) {
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--lc-border)] bg-[var(--lc-bg)]">
-      <nav aria-label="Main" className="mx-auto flex h-16 max-w-[75rem] items-center justify-between gap-6 px-6 lg:px-12">
+      <nav aria-label="Main" className="mx-auto flex h-[4.5rem] max-w-[75rem] items-center justify-between gap-6 px-6 lg:px-12">
         <Wordmark site={site} />
         <div className="flex items-center gap-8">
           <ul className="m-0 hidden list-none gap-8 whitespace-nowrap p-0 lg:flex">
             {navItems(site, CONCEPT_COPY.nav).map((item) => (
               <li key={item.id}>
-                <a href={`#${item.id}`} className="lc-label text-[var(--lc-muted)] no-underline transition-colors hover:text-[var(--lc-text)]">
+                <a href={`#${item.id}`} className="text-[0.975rem] font-medium text-[var(--lc-muted)] no-underline transition-colors hover:text-[var(--lc-text)]">
                   {item.label}
                 </a>
               </li>
             ))}
           </ul>
-          <a href="#inquire" className="lc-btn lc-btn-nav shrink-0">
+          {telHref(site.contact.phone) ? (
+            <a href={telHref(site.contact.phone) ?? undefined} className="hidden whitespace-nowrap font-semibold text-[var(--lc-text)] no-underline md:inline">
+              {site.contact.phone}
+            </a>
+          ) : null}
+          <a href="#inquire" className="lc-btn lc-btn-primary !min-h-[2.75rem] shrink-0 !px-5">
             {CONCEPT_COPY.navCta}
           </a>
         </div>
@@ -45,55 +69,105 @@ export function ConceptNav({ site }: { site: SiteContent }) {
   );
 }
 
-/**
- * Stripe, mono eyebrow, one h1, one lead, primary + secondary button, left-aligned. Their photo takes
- * the engine's place behind the type, under the same left-to-right scrim (an even veil on a phone).
- */
-export function ConceptHero({ site }: { site: SiteContent }) {
-  const { hero, brand } = site;
+function Eyebrow({ items, className }: { items: readonly string[]; className: string }) {
+  if (items.length === 0) return null;
   return (
-    <section id="top" aria-labelledby="hero-title" className="relative isolate overflow-hidden">
-      {hero.image ? (
-        // On a phone the photo stands above the type, uncovered; from md up it fills the hero behind the
-        // type, the subject kept to the right and the veil only where the type sits.
-        <div aria-hidden="true" className="relative aspect-[4/3] md:absolute md:inset-0 md:-z-10 md:aspect-auto">
-          <Picture image={hero.image} fill priority sizes="100vw" className="object-cover object-[70%_center]" />
-          <div className="absolute inset-0 hidden bg-gradient-to-r from-[var(--lc-bg)] from-35% via-[var(--lc-bg)]/75 via-55% to-transparent to-85% md:block" />
-          <div className="absolute inset-x-0 bottom-0 h-1/4 bg-gradient-to-t from-[var(--lc-bg)] to-transparent md:h-32" />
-        </div>
+    // Stacked on a phone; in a row from sm, with a slash so two labels never read as one phrase.
+    <ul className={`lc-label m-0 mb-5 flex list-none flex-col gap-y-1 p-0 sm:flex-row sm:flex-wrap ${className}`}>
+      {items.map((item, i) => (
+        <li key={item}>
+          {i > 0 ? (
+            <span aria-hidden="true" className="mx-3 hidden opacity-50 sm:inline">
+              {CONCEPT_COPY.eyebrowSeparator}
+            </span>
+          ) : null}
+          {item}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function HeroActions({ site, onPanel = false }: { site: SiteContent; onPanel?: boolean }) {
+  const { hero } = site;
+  return (
+    <div className="mt-9 flex flex-wrap gap-4">
+      <a href={inquireHref(hero.primaryCta.path)} className={`lc-btn ${onPanel ? "lc-btn-inverse" : "lc-btn-primary"} w-full sm:w-auto`}>
+        {hero.primaryCta.label}
+      </a>
+      {hero.secondaryCta ? (
+        <a href={`#${hero.secondaryCta.section}`} className={`lc-btn ${onPanel ? "lc-btn-outline-dark" : "lc-btn-secondary"} w-full sm:w-auto`}>
+          {hero.secondaryCta.label}
+        </a>
       ) : null}
-      <div className={`mx-auto flex ${hero.image ? "md:min-h-[min(88svh,52rem)]" : "min-h-[min(64svh,40rem)]"} max-w-[75rem] flex-col justify-center px-6 pb-20 ${hero.image ? "pt-6 md:pt-16" : "pt-16"} lg:px-12 lg:pb-28`}>
-        <Stripe className="mb-8" />
-        {hero.eyebrow.length > 0 && (
-          // Stacked on a phone; in a row from sm, with a slash so two labels never read as one phrase.
-          <ul className="lc-label m-0 mb-6 flex list-none flex-col gap-y-1 p-0 text-[var(--lc-accent)] sm:flex-row sm:flex-wrap">
-            {hero.eyebrow.map((item, i) => (
-              <li key={item}>
-                {i > 0 ? (
-                  <span aria-hidden="true" className="mx-4 hidden text-[var(--lc-subtle)] sm:inline">
-                    {CONCEPT_COPY.eyebrowSeparator}
-                  </span>
-                ) : null}
-                {item}
-              </li>
-            ))}
-          </ul>
-        )}
-        <h1 id="hero-title" className={`lc-hero max-w-[17ch] ${hero.image ? "md:max-w-[46%]" : ""}`}>
-          {hero.title}
-        </h1>
-        <p className={`lc-lead mt-8 max-w-[52ch] text-[var(--lc-muted)] ${hero.image ? "md:max-w-[42%]" : ""}`}>{hero.body}</p>
-        <div className="mt-10 flex flex-wrap gap-4">
-          <a href={inquireHref(hero.primaryCta.path)} className="lc-btn lc-btn-primary w-full sm:w-auto">
-            {hero.primaryCta.label}
-          </a>
-          {hero.secondaryCta ? (
-            <a href={`#${hero.secondaryCta.section}`} className="lc-btn lc-btn-secondary w-full sm:w-auto">
-              {hero.secondaryCta.label}
-            </a>
+    </div>
+  );
+}
+
+/**
+ * One h1, one lead, a primary and a secondary button, in the layout the direction chose for this
+ * company: their photo behind the type, their photo framed beside the type, or (with no photo that
+ * qualifies) type on their own colour.
+ */
+export function ConceptHero({ site, layout }: { site: SiteContent; layout: "photo" | "split" | "type" }) {
+  const { hero, brand } = site;
+  if (layout === "type" || !hero.image) {
+    // No photo that can carry the screen: their own mark does, at sign size, beside the headline.
+    const mark = brand.logo && brand.logo.width >= 400 ? brand.logo : null;
+    return (
+      <section id="top" aria-labelledby="hero-title">
+        <div className="mx-auto grid max-w-[75rem] grid-cols-1 items-center gap-10 px-6 py-12 lg:grid-cols-12 lg:gap-12 lg:px-12 lg:py-16">
+          <div className={mark ? "lg:col-span-7" : "lg:col-span-12"}>
+            <Eyebrow items={hero.eyebrow} className="text-[var(--lc-accent)]" />
+            <h1 id="hero-title" className="lc-hero max-w-[16ch]">
+              {hero.title}
+            </h1>
+            <p className="lc-lead mt-7 max-w-[50ch] text-[var(--lc-muted)]">{hero.body}</p>
+            <HeroActions site={site} />
+          </div>
+          {mark ? (
+            <div className="order-first flex justify-center lg:order-none lg:col-span-5">
+              <Picture image={mark} priority sizes="(min-width: 1024px) 440px, 70vw" className="h-auto w-[min(70vw,26rem)] object-contain" />
+            </div>
           ) : null}
         </div>
-        {brand.location && !hero.eyebrow.some((e) => e.toLowerCase().includes(brand.location!.toLowerCase().split(",")[0])) ? <p className="lc-label mt-12 text-[var(--lc-subtle)]">{brand.location}</p> : null}
+      </section>
+    );
+  }
+  if (layout === "split") {
+    return (
+      <section id="top" aria-labelledby="hero-title">
+        <div className="mx-auto grid max-w-[75rem] grid-cols-1 items-center gap-10 px-6 py-12 lg:grid-cols-12 lg:gap-12 lg:px-12 lg:py-20">
+          <div className="lg:col-span-6">
+            <Eyebrow items={hero.eyebrow} className="text-[var(--lc-accent)]" />
+            <h1 id="hero-title" className="lc-hero max-w-[16ch]">
+              {hero.title}
+            </h1>
+            <p className="lc-lead mt-7 max-w-[48ch] text-[var(--lc-muted)]">{hero.body}</p>
+            <HeroActions site={site} />
+          </div>
+          <div className="lc-frame relative aspect-[4/3] overflow-hidden lg:col-span-6">
+            <Picture image={hero.image} fill priority sizes="(min-width: 1024px) 560px, 100vw" className="object-cover" />
+          </div>
+        </div>
+      </section>
+    );
+  }
+  return (
+    <section id="top" aria-labelledby="hero-title" className="relative isolate overflow-hidden">
+      {/* On a phone the photo stands above the type, uncovered; from md up it fills the hero behind the
+          type, the subject kept to the right and the veil only where the type sits. */}
+      <div aria-hidden="true" className="relative aspect-[4/3] md:absolute md:inset-0 md:-z-10 md:aspect-auto">
+        <Picture image={hero.image} fill priority sizes="100vw" className="object-cover object-[70%_center]" />
+        <div className="absolute inset-0 hidden bg-gradient-to-r from-[var(--lc-bg)] from-35% via-[var(--lc-bg)]/80 via-55% to-transparent to-85% md:block" />
+      </div>
+      <div className="mx-auto flex max-w-[75rem] flex-col justify-center px-6 pb-16 pt-8 md:min-h-[min(84svh,48rem)] md:pt-16 lg:px-12 lg:pb-24">
+        <Eyebrow items={hero.eyebrow} className="text-[var(--lc-accent)]" />
+        <h1 id="hero-title" className="lc-hero max-w-[17ch] md:max-w-[48%]">
+          {hero.title}
+        </h1>
+        <p className="lc-lead mt-7 max-w-[52ch] text-[var(--lc-muted)] md:max-w-[42%]">{hero.body}</p>
+        <HeroActions site={site} />
       </div>
     </section>
   );
@@ -145,8 +219,7 @@ export function ConceptFooter({ site }: { site: SiteContent }) {
       </div>
       <div className="border-t border-[var(--lc-border)]">
         <div className="mx-auto flex max-w-[75rem] flex-col gap-2 px-6 py-5 lg:flex-row lg:items-center lg:justify-between lg:px-12">
-          <p className="lc-label text-[var(--lc-steel)]">{F.credit}</p>
-          <p className="lc-caption max-w-[70ch] text-[var(--lc-subtle)]">{fill(F.note, { name: brand.name })}</p>
+          <p className="lc-caption max-w-[70ch] text-[var(--lc-subtle)]">{F.note}</p>
         </div>
       </div>
     </footer>

@@ -287,10 +287,10 @@ export function InquiryPanel({ inquiry, brandName }: InquiryDemoProps) {
           {inquiry.body ? <p className="lc-lead max-w-[44ch] opacity-85">{inquiry.body}</p> : null}
         </div>
         <div className="lg:col-span-7">
-          <ol className="m-0 list-none border-t border-current p-0">
+          <ol className="m-0 flex list-none flex-col gap-3 p-0">
             {CONCEPT_COPY.inquirySteps.map((step, i) => (
-              <li key={step} className="grid grid-cols-[2.5rem_1fr] items-baseline gap-3 border-b border-current py-4">
-                <span className="lc-label tabular-nums">{String(i + 1).padStart(2, "0")}</span>
+              <li key={step} className="grid grid-cols-[1.75rem_1fr] items-baseline gap-2">
+                <span className="font-semibold tabular-nums">{i + 1}.</span>
                 <span className="max-w-[40ch]">{fill(step, { name: brandName })}</span>
               </li>
             ))}

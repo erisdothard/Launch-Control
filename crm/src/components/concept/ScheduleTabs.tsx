@@ -17,7 +17,7 @@ export default function ScheduleTabs({ groups }: { groups: Groups }) {
   const [open, setOpen] = useState(false);
   const shown = active === "all" ? groups : [groups[active]];
   return (
-    <div className="lc-dark">
+    <div className="lc-on-ground">
       {groups.length > 1 && (
         <div role="group" aria-label={CONCEPT_COPY.schedule.filter} className="mb-8 flex flex-wrap gap-3 text-[var(--lc-steel)]">
           <button type="button" className="lc-chip shrink-0 whitespace-nowrap" aria-pressed={active === "all"} onClick={() => setActive("all")}>
@@ -35,9 +35,9 @@ export default function ScheduleTabs({ groups }: { groups: Groups }) {
           <div key={g.label} className="lc-reveal min-w-0">
             <h3 className="lc-title mb-2">{g.label}</h3>
             {g.note ? <p className="lc-caption mb-4 max-w-[60ch] text-[var(--lc-text)]/80">{g.note}</p> : null}
-            <ol className="m-0 mt-4 list-none border-t border-[var(--lc-border)] p-0">
+            <ol className="lc-rows m-0 mt-4 list-none border-t border-[var(--lc-border)] p-0">
               {(open ? g.events : g.events.slice(0, FIRST)).map((e) => (
-                <li key={`${e.date}-${e.venue}`} className="grid grid-cols-[7.75rem_1fr] gap-x-4 gap-y-1 border-b border-[var(--lc-border)] py-4 sm:grid-cols-[8.5rem_1fr]">
+                <li key={`${e.date}-${e.venue}`} className="lc-row grid grid-cols-[7.75rem_1fr] gap-x-4 gap-y-1 border-b border-[var(--lc-border)] py-4 sm:grid-cols-[8.5rem_1fr]">
                   <span className="lc-label whitespace-nowrap pt-0.5 text-[var(--lc-accent)]">{e.date}</span>
                   <span className="min-w-0">
                     <span className="block font-semibold leading-snug text-[var(--lc-text)]">{e.venue}</span>

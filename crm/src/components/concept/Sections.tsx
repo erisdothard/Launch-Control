@@ -2,34 +2,30 @@ import type { ProposalSection } from "@/lib/proposals/schema";
 import { Picture, Section, SectionHead, ToConfirm } from "./Chrome";
 import ScheduleTabs from "./ScheduleTabs";
 
-// The concept's content sections, in the website's layout vocabulary (DESIGN.md "Layout vocabulary"):
-// ruled editorial panels, a 5/7 title + lede split, numbered cells, hairline dividers, no cards.
+// The concept's content sections. This is the company's site, so none of Launch Control's layout
+// signatures are used: heads are stacked, offers are cards, lists carry a mark, not a numeral.
 
 type Of<K extends ProposalSection["kind"]> = Extract<ProposalSection, { kind: K }>;
 
-const CELL_BORDERS =
-  "border-b border-[var(--lc-border)] sm:border-r sm:[&:nth-child(2n)]:border-r-0 lg:[&:nth-child(2n)]:border-r lg:[&:nth-child(3n)]:border-r-0";
-
-/** What they offer: numbered ruled cells (web sections/Build.tsx), each with its own inquiry button. */
+/** What they offer: one card per offer, each with its own inquiry button. */
 function Offers({ section }: { section: Of<"offers"> }) {
   const cols = section.items.length === 2 || section.items.length === 4 ? "sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3";
-  const borders = section.items.length === 2 || section.items.length === 4 ? "border-b border-[var(--lc-border)] sm:border-r sm:[&:nth-child(2n)]:border-r-0" : CELL_BORDERS;
   // Images on every card or on none, so numbers, titles and buttons stay in line across the row.
   const pictured = section.items.every((i) => i.image);
   return (
-    <Section id={section.id}>
-      <SectionHead id={section.id} title={section.title} intro={section.intro} />
-      <ul className={`m-0 grid list-none grid-cols-1 border-t border-[var(--lc-border)] p-0 ${cols}`}>
-        {section.items.map((item, index) => (
+    <Section id={section.id} tone="surface">
+      <SectionHead id={section.id} title={section.title} intro={section.intro} layout="stack" />
+      <ul className={`m-0 grid list-none grid-cols-1 gap-x-6 gap-y-6 p-0 ${cols}`}>
+        {section.items.map((item) => (
           // Each card is a subgrid of the row's tracks: number, title, copy, points, price and button sit
           // on shared lines across the row however long each card's copy runs. Empty slots keep their row.
           <li
             key={item.title}
-            className={`${borders} ${pictured ? "row-span-7" : "row-span-6"} grid grid-rows-subgrid gap-y-4 py-8 transition-colors duration-150 hover:bg-[var(--lc-elevated)]/60 sm:px-6`}
+            className={`lc-card ${pictured ? "row-span-6" : "row-span-5"} grid grid-rows-subgrid gap-y-4 overflow-hidden p-6 lg:p-7`}
           >
             {pictured && item.image ? (
               // A drawing on white or a photo, both framed the same: one ratio across the row.
-              <div className="relative mb-2 aspect-[16/9] overflow-hidden border border-[var(--lc-border)] bg-[var(--lc-surface)]">
+              <div className="lc-frame relative -mx-6 -mt-6 mb-2 aspect-[16/9] overflow-hidden !rounded-b-none bg-[var(--lc-elevated)] lg:-mx-7 lg:-mt-7">
                 <Picture
                   image={item.image}
                   fill
@@ -38,17 +34,16 @@ function Offers({ section }: { section: Of<"offers"> }) {
                 />
               </div>
             ) : null}
-            <div className="flex min-h-7 flex-wrap items-center gap-3">
-              <p className="lc-label tabular-nums text-[var(--lc-accent)]">{String(index + 1).padStart(2, "0")}</p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <h3 className="lc-title">{item.title}</h3>
               {item.confirm ? <ToConfirm /> : null}
             </div>
-            <h3 className="lc-title">{item.title}</h3>
             {item.body ? <p className="max-w-[40ch] text-[var(--lc-muted)]">{item.body}</p> : <span aria-hidden="true" />}
             {item.points.length > 0 ? (
               <ul className="m-0 flex list-none flex-col gap-2 p-0">
                 {item.points.map((point) => (
                   <li key={point} className="grid grid-cols-[0.75rem_1fr] items-baseline gap-3 text-[var(--lc-text)]">
-                    <span aria-hidden="true" className="h-[2px] w-3 translate-y-[-0.3em] bg-[var(--lc-accent)]" />
+                    <span aria-hidden="true" className="h-2 w-2 translate-y-[-0.1em] rounded-full bg-[var(--lc-accent-fill)]" />
                     <span className="text-[1rem] leading-snug">{point}</span>
                   </li>
                 ))}
@@ -62,7 +57,7 @@ function Offers({ section }: { section: Of<"offers"> }) {
               <span aria-hidden="true" />
             )}
             {item.cta ? (
-              <a href={item.cta.path ? `#inquire-${item.cta.path}` : "#inquire"} className="lc-btn lc-btn-secondary w-full self-start sm:w-fit">
+              <a href={item.cta.path ? `#inquire-${item.cta.path}` : "#inquire"} className="lc-btn lc-btn-primary w-full self-end sm:w-fit">
                 {item.cta.label}
               </a>
             ) : (
@@ -93,20 +88,20 @@ function Story({ section }: { section: Of<"story"> }) {
     // No photo: the story sits beside the title (no empty half beside a lone heading) and the
     // highlights run across the section underneath, in columns that come out even.
     return (
-      <Section id={section.id} tone="surface">
-        <SectionHead id={section.id} title={section.title} aside={<StoryBody section={section} />} />
+      <Section id={section.id}>
+        <SectionHead id={section.id} title={section.title} aside={<StoryBody section={section} />} layout="stack" />
         <Highlights section={section} across />
       </Section>
     );
   }
   // With a photo: the head across, the photo holding the left column in view beside the story.
   return (
-    <Section id={section.id} tone="surface">
-      <SectionHead id={section.id} title={section.title} />
+    <Section id={section.id}>
+      <SectionHead id={section.id} title={section.title} layout="stack" />
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
         <div className="lg:col-span-5">
           {/* A tight crop on the subject: a wide frame brings in other people and sponsor walls. */}
-          <div className={`relative ${section.image.height > section.image.width ? "aspect-[4/5]" : "aspect-[4/3]"} overflow-hidden border border-[var(--lc-border)] lg:sticky lg:top-24`}>
+          <div className={`lc-frame relative ${section.image.height > section.image.width ? "aspect-[4/5]" : "aspect-[4/3]"} overflow-hidden lg:sticky lg:top-24`}>
             <Picture image={section.image} fill sizes="(min-width: 1024px) 440px, 100vw" className="object-cover object-[50%_30%]" />
           </div>
         </div>
@@ -126,7 +121,7 @@ function evenColumns(count: number): string {
   return "";
 }
 
-/** A ruled, numbered list. When every item waits on sign-off, one mark covers the list instead of a chip per row. */
+/** A marked list. When every item waits on sign-off, one mark covers the list instead of a chip per row. */
 function Highlights({ section, across = false }: { section: Of<"story">; across?: boolean }) {
   if (section.highlights.length === 0) return null;
   const allConfirm = section.highlights.every((h) => h.confirm);
@@ -137,10 +132,10 @@ function Highlights({ section, across = false }: { section: Of<"story">; across?
           <ToConfirm />
         </div>
       ) : null}
-      <ul className={`m-0 list-none border-t border-[var(--lc-border)] p-0 ${across ? evenColumns(section.highlights.length) : ""}`}>
-        {section.highlights.map((h, i) => (
-          <li key={h.text} className="grid grid-cols-[2.5rem_1fr] items-baseline gap-3 border-b border-[var(--lc-border)] py-4">
-            <span className="lc-label tabular-nums text-[var(--lc-accent)]">{String(i + 1).padStart(2, "0")}</span>
+      <ul className={`m-0 list-none p-0 ${across ? evenColumns(section.highlights.length) : ""}`}>
+        {section.highlights.map((h) => (
+          <li key={h.text} className="grid grid-cols-[1rem_1fr] items-baseline gap-3 py-2.5">
+            <span aria-hidden="true" className="h-2 w-2 translate-y-[-0.1em] rounded-full bg-[var(--lc-accent-fill)]" />
             <span className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[var(--lc-text)]">
               {h.text}
               {h.confirm && !allConfirm ? <ToConfirm /> : null}
@@ -154,8 +149,8 @@ function Highlights({ section, across = false }: { section: Of<"story">; across?
 
 function Schedule({ section }: { section: Of<"schedule"> }) {
   return (
-    <Section id={section.id}>
-      <SectionHead id={section.id} title={section.title} intro={section.intro} />
+    <Section id={section.id} tone="surface">
+      <SectionHead id={section.id} title={section.title} intro={section.intro} layout="stack" />
       <ScheduleTabs groups={section.groups} />
       {section.footnote ? <p className="lc-caption mt-8 max-w-[70ch] text-[var(--lc-subtle)]">{section.footnote}</p> : null}
     </Section>
@@ -169,12 +164,12 @@ function Media({ section }: { section: Of<"media"> }) {
   const photos = section.images.filter((i) => !isBanner(i));
   const banners = section.images.filter(isBanner);
   return (
-    <Section id={section.id} tone="surface">
-      <SectionHead id={section.id} title={section.title} intro={section.intro} />
+    <Section id={section.id}>
+      <SectionHead id={section.id} title={section.title} intro={section.intro} layout="stack" />
       {photos.length > 0 && (
         <div className={`mb-10 grid grid-cols-1 gap-4 ${photos.length > 1 ? "sm:grid-cols-2" : ""} ${photos.length > 2 ? "lg:grid-cols-3" : ""}`}>
           {photos.map((image) => (
-            <Picture key={image.src} image={image} sizes="(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw" className="block aspect-[3/2] h-auto w-full border border-[var(--lc-border)] object-cover" />
+            <Picture key={image.src} image={image} sizes="(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw" className="lc-frame block aspect-[3/2] h-auto w-full object-cover" />
           ))}
         </div>
       )}
@@ -182,14 +177,14 @@ function Media({ section }: { section: Of<"media"> }) {
       {banners.length > 0 && (
         <div className={`mb-10 grid grid-cols-1 gap-4 ${banners.length > 1 ? "sm:grid-cols-2" : ""} ${banners.length === 3 ? "lg:grid-cols-3" : ""}`}>
           {banners.map((image) => (
-            <Picture key={image.src} image={image} sizes="(min-width: 640px) 50vw, 100vw" className="block h-auto w-full border border-[var(--lc-border)]" />
+            <Picture key={image.src} image={image} sizes="(min-width: 640px) 50vw, 100vw" className="lc-frame block h-auto w-full" />
           ))}
         </div>
       )}
       {section.links.length > 0 && (
-        <ul className="m-0 list-none border-t border-[var(--lc-border)] p-0">
+        <ul className="lc-rows m-0 list-none border-t border-[var(--lc-border)] p-0">
           {section.links.map((link) => (
-            <li key={link.href} className="border-b border-[var(--lc-border)]">
+            <li key={link.href} className="lc-row border-b border-[var(--lc-border)]">
               <a
                 href={link.href}
                 target="_blank"

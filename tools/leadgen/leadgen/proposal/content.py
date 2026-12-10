@@ -150,6 +150,17 @@ class Direction(_M):
     summary: _text(600)  # type: ignore[valid-type]
 
 
+class Design(_M):
+    """How this company's site looks: its own, never ours (crm conceptTheme.ts reads these)."""
+
+    # A row from before the look was chosen per company had its colours picked for a dark ground.
+    ground: Literal["dark", "light"] = "dark"
+    type: Literal["modern", "condensed", "slab", "serif"] = "modern"
+    shape: Literal["square", "soft", "round"] = "soft"
+    hero: Literal["photo", "split", "type"] = "photo"
+    headings: Literal["normal", "upper"] = "normal"
+
+
 class SecondaryCta(_M):
     label: _text(40)  # type: ignore[valid-type]
     section: Slug
@@ -213,6 +224,7 @@ class SiteContent(_M):
     version: Literal[1] = 1
     brand: Brand
     direction: Direction
+    design: Design = Field(default_factory=Design)
     hero: Hero
     sections: list[Section] = Field(min_length=1, max_length=6)
     inquiry: Inquiry

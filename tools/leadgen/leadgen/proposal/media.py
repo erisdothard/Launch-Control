@@ -15,9 +15,12 @@ import io
 import logging
 import os
 import secrets
+import subprocess
+import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -222,3 +225,37 @@ class Bucket:
         if resp.status_code >= 400:
             raise StoreError(f"storage upload {stem} -> {resp.status_code}: {resp.text[:200]}")
         return {"src": f"{self.base}/storage/v1/object/public/{BUCKET}/{name}", "width": enc.width, "height": enc.height}
+
+
+# --- Sharpening (playbook step 6: never a blurry photo) ------------------------------------------------
+
+SHARPEN_TIMEOUT_S = 150.0
+
+
+def sharpen_bin() -> str | None:
+    """The upscaler to run on a low-res photo: PROPOSAL_SHARPEN_BIN, or ~/.claude/bin/sharpen on a Mac
+    that has it. None where neither exists (the worker's container), and the size rule alone applies."""
+    given = os.environ.get("PROPOSAL_SHARPEN_BIN")
+    if given:
+        return given if Path(given).is_file() else None
+    local = Path.home() / ".claude" / "bin" / "sharpen"
+    return str(local) if local.is_file() else None
+
+
+def sharpen(raw: bytes, binary: str, max_width: int = 2400) -> bytes | None:
+    """The photo upscaled by the sharpen tool (`sharpen <image> <outdir> <maxwidth>` prints the new
+    file's path), or None when the tool fails. The original is never changed."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "photo.png"
+        try:
+            Image.open(io.BytesIO(raw)).convert("RGB").save(src)
+            done = subprocess.run([binary, str(src), tmp, str(max_width)], capture_output=True, text=True,
+                                  timeout=SHARPEN_TIMEOUT_S, check=False)
+            out = Path(done.stdout.strip().splitlines()[-1]) if done.returncode == 0 and done.stdout.strip() else None
+            # Resolved on both sides: macOS hands out /var/... and tools print /private/var/...
+            if out is None or not out.is_file() or out.resolve().parent != Path(tmp).resolve():
+                log.warning("sharpen: no usable output (exit %s)", done.returncode)
+                return None
+            return out.read_bytes()
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None

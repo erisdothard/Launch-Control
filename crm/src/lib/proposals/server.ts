@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createServerSupabaseClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { isDemoMode } from "@/lib/demo/mode";
 import { bookingBaseUrl } from "@/lib/booking/server";
-import { parseCapturedView, parseProposalContent, parseSiteContent, type CapturedView, type ProposalContent, type SiteContent } from "./schema";
+import { parseCapturedView, parsePlaybook, parseProposalContent, parseSiteContent, type CapturedView, type Playbook, type ProposalContent, type SiteContent } from "./schema";
 import { isProposalToken, proposalLinks } from "./token";
 
 // Build proposal, server side. Two readers:
@@ -28,16 +28,8 @@ const TEAM_EMAIL = /^[a-z0-9._%+-]+@golaunchcontrol\.com$/i;
 /** The pages' content for a token, or null (unknown token, not built yet, content invalid, demo). */
 export async function loadPublicProposal(token: unknown): Promise<PublicProposal | null> {
   if (isDemoMode() || !isProposalToken(token)) return null;
-  const admin = createServiceRoleClient();
-  if (!admin) return null;
   try {
-    const { data, error } = await (admin as unknown as SupabaseClient)
-      .from("proposals")
-      .select("id, site_content, proposal_content, captured, requested_by")
-      .eq("token", token)
-      .maybeSingle();
-    if (error) throw error;
-    const row = data as { id: string; site_content: unknown; proposal_content: unknown; captured: unknown; requested_by: string | null } | null;
+    const row = (await previewRow(token)) ?? (await storedRow(token));
     if (!row?.site_content) return null;
     const site = parseSiteContent(row.site_content);
     if (!site.ok) {
@@ -50,6 +42,38 @@ export async function loadPublicProposal(token: unknown): Promise<PublicProposal
     return { id: row.id, site: site.value, proposal: proposal?.ok ? proposal.value : null, view: parseCapturedView(row.captured), replyTo };
   } catch (err) {
     console.error("[proposal] not loaded", err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
+type ProposalRow = { id: string; site_content: unknown; proposal_content: unknown; captured: unknown; requested_by: string | null };
+
+async function storedRow(token: string): Promise<ProposalRow | null> {
+  const admin = createServiceRoleClient();
+  if (!admin) return null;
+  const { data, error } = await (admin as unknown as SupabaseClient)
+    .from("proposals")
+    .select("id, site_content, proposal_content, captured, requested_by")
+    .eq("token", token)
+    .maybeSingle();
+  if (error) throw error;
+  return data as ProposalRow | null;
+}
+
+/**
+ * Local design work only: with PROPOSAL_PREVIEW_DIR set on a dev server, /p/<token> reads
+ * <dir>/<token>.json (a saved row) instead of the database. Never runs in a production build.
+ */
+async function previewRow(token: string): Promise<ProposalRow | null> {
+  const dir = process.env.PROPOSAL_PREVIEW_DIR;
+  if (process.env.NODE_ENV !== "development" || !dir) return null;
+  const { readFile } = await import("node:fs/promises");
+  const { join } = await import("node:path");
+  try {
+    const saved = JSON.parse(await readFile(join(dir, `${token}.json`), "utf8")) as Partial<ProposalRow>;
+    return { id: `preview-${token.slice(0, 8)}`, site_content: saved.site_content, proposal_content: saved.proposal_content ?? null, captured: saved.captured ?? null, requested_by: saved.requested_by ?? null };
+  } catch (err) {
+    console.warn("[proposal] preview file not used", token.slice(0, 8), err instanceof Error ? err.message : err);
     return null;
   }
 }
@@ -70,6 +94,8 @@ export interface LeadProposal {
   site: SiteContent | null;
   proposal: ProposalContent | null;
   links: { concept: string; proposal: string } | null;
+  /** What each playbook step did on this build; null on builds made before the steps existed. */
+  playbook: Playbook;
 }
 
 /** The lead's newest proposal, or null. A read failure (say, the migration not applied) hides the panel's history only. */
@@ -78,7 +104,7 @@ export async function getLeadProposal(leadId: string): Promise<LeadProposal | nu
     const supabase = (await createServerSupabaseClient()) as unknown as SupabaseClient;
     const { data, error } = await supabase
       .from("proposals")
-      .select("id, status, stage, token, input_url, input_links, input_brief, review_score, review_notes, rounds, error, approved_at, created_at, site_content, proposal_content")
+      .select("id, status, stage, token, input_url, input_links, input_brief, review_score, review_notes, rounds, error, approved_at, created_at, site_content, proposal_content, captured")
       .eq("lead_id", leadId)
       .order("created_at", { ascending: false })
       .limit(1)
@@ -105,6 +131,7 @@ export async function getLeadProposal(leadId: string): Promise<LeadProposal | nu
       site: site?.ok ? site.value : null,
       proposal: proposal?.ok ? proposal.value : null,
       links: base && site?.ok ? proposalLinks(base, String(r.token)) : null,
+      playbook: parsePlaybook(r.captured),
     };
   } catch (err) {
     console.error("[proposal] lead proposal not read", leadId, err instanceof Error ? err.message : err);

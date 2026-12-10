@@ -111,6 +111,20 @@ export const siteContentSchema = z.object({
   }),
   /** The design direction set for this company (step 2 of the method), shown to the team only. */
   direction: z.object({ summary: text(600) }),
+  /**
+   * How this company's site looks: its own, never ours. Set by the direction step from the company's
+   * current site (or its materials when it has none). Rows built before this existed take the defaults.
+   */
+  design: z
+    .object({
+      // A row from before the look was chosen per company had its colours picked for a dark ground.
+      ground: z.enum(["dark", "light"]).default("dark"),
+      type: z.enum(["modern", "condensed", "slab", "serif"]).default("modern"),
+      shape: z.enum(["square", "soft", "round"]).default("soft"),
+      hero: z.enum(["photo", "split", "type"]).default("photo"),
+      headings: z.enum(["normal", "upper"]).default("normal"),
+    })
+    .default({ ground: "dark", type: "modern", shape: "soft", hero: "photo", headings: "normal" }),
   hero: z.object({
     eyebrow: z.array(text(40)).max(3).default([]),
     title: text(90),
@@ -171,6 +185,32 @@ export const capturedViewSchema = z
   })
   .catch({ current: null, concept: null });
 export type CapturedView = z.infer<typeof capturedViewSchema>;
+
+/**
+ * What each step of the site playbook did on a build, written by the worker (run.py playbook_record)
+ * and shown on the lead page. Rows built before the playbook steps existed have none: null.
+ */
+const qaView = z.object({
+  overflow: z.number().catch(0),
+  broken: z.array(z.string()).catch([]),
+  soft: z.array(z.string()).catch([]),
+  gap: z.number().catch(0),
+  errors: z.array(z.string()).catch([]),
+  /** The checks this view failed, by name (review.py failed_checks). */
+  failed: z.array(z.string()).catch([]),
+});
+export const playbookSchema = z
+  .object({
+    inventory: z.object({ pages: z.number().catch(0), photos: z.number().catch(0), colours: z.number().catch(0), has_site: z.boolean().catch(false) }),
+    look: z.object({ ground: z.string().catch(""), type: z.string().catch(""), shape: z.string().catch(""), hero: z.string().catch(""), headings: z.string().catch("") }),
+    images: z.object({ sharpened: z.number().catch(0), tool: z.boolean().catch(false) }),
+    qa: z.object({ passed: z.boolean().catch(false), error: z.string().catch(""), views: z.record(z.string(), qaView).catch({}) }).nullable().catch(null),
+  })
+  .nullable()
+  .catch(null);
+export type Playbook = z.infer<typeof playbookSchema>;
+export const parsePlaybook = (captured: unknown): Playbook =>
+  playbookSchema.parse(captured && typeof captured === "object" ? ((captured as Record<string, unknown>).playbook ?? null) : null);
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 

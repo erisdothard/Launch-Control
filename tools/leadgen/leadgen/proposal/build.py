@@ -1,8 +1,9 @@
 """Steps 2 and 3 of the method: set a design direction for this company, then build the concept site's
 content and the one-page proposal. Later rounds revise the same content from the reviewer's notes.
 
-Claude writes content, never markup: the page is Launch Control's own components
-(crm/src/components/concept), so every concept is built from our system. Images are referred to by
+Claude writes content and picks the look, never markup. The concept is the company's own site: its
+colours, a light or dark ground, a type family and a corner shape chosen for that company, rendered by
+crm/src/components/concept. Nothing of Launch Control's brand shows on it. Images are referred to by
 the capture ids (img-3) and resolved here, links are kept only when they appear in a source, and
 the result is validated against content.py (the same limits as the CRM's zod schema).
 """
@@ -111,12 +112,30 @@ are final."""
 
 # --- Step 2: direction ------------------------------------------------------------------------------
 
-DIRECTION_SYSTEM = f"""You are Launch Control's design lead. Launch Control builds a company's commercial engine
-(website, CRM, inquiries, follow-up) and runs it with them. You are setting the design direction for a
-concept website for one company, which will be built in Launch Control's own design system: a dark
-neutral ground (#050607), silver display type, Sora/Michroma/Chivo Mono, square corners, ruled editorial
-panels, a thin 3-colour livery stripe, one full-bleed brand-colour panel for the inquiry form. Your job:
-choose which of the company's real images and colours go into that system.
+DIRECTION_SYSTEM = f"""You are a senior web designer. You are setting the design direction for a new website for
+one company. The site is THEIR site and must look like it belongs to them and to their trade. It carries
+no other firm's branding and must not look like a template or like an agency's house style.
+
+The first screen commits to ONE large real thing taken from this business: its best photograph, or its
+own mark at sign size when no photograph is good enough. Never a bare headline on a flat colour.
+
+How to choose the look:
+- If they have a website today (you are shown it), keep what makes it theirs: its colours, whether its
+  ground is light or dark, and the character of its type. The new site is the same brand, made clearer
+  and better built, not a different brand.
+- If they have no website, design from their own materials: the logo, the liveries or products in their
+  photos, their social pages, and what buyers in their trade expect.
+- ground: "light" or "dark". Follow their current site when it has one. Otherwise pick what their logo
+  and photos sit best on (a logo drawn for a black ground wants "dark"; most trades and makers read
+  best on "light").
+- type: "condensed" (bold condensed sans: racing, trucks, trailers, heavy equipment, powersports),
+  "slab" (slab serif: workshops, heritage trades, restoration, farm and construction),
+  "serif" (premium, heritage, classic and collector brands), "modern" (clean sans: everything else).
+- headings: "upper" when the trade's signage runs in capitals and the type is "condensed"; else "normal".
+- shape: "square" (hard, engineered, industrial), "soft" (most companies), "round" (friendly, consumer).
+- hero: "photo" when there is a sharp landscape photograph that can fill the screen with room for type
+  on its left; "split" when the best photo is good but small, portrait or busy (it sits framed beside
+  the type); "type" when no photograph qualifies (their own mark stands at sign size beside the headline).
 
 Rules:
 - Pick only images that clearly belong to THIS company (their cars, shop, people, logo, events). Reject
@@ -128,9 +147,10 @@ Rules:
 - Colours: the primary is the company's main brand colour (from its logo, livery or site), as #rrggbb.
   Secondary and tertiary are its next colours, or null. Never pick a grey, black or white as primary
   unless the brand truly has no colour; then pick the strongest colour in its photos. The primary
-  leads on a near-black ground (buttons, eyebrows, the inquiry panel), so when the brand has a bright
-  colour and a dark one (say yellow and navy), the bright one is the primary. Read the colours off the
-  company's own logo and livery; colours from a host site's chrome (a series or club page) are not theirs.
+  fills the buttons and the inquiry panel, so on a dark ground a bright brand colour leads (yellow
+  before navy) and on a light ground a strong or deep one leads (navy before pale yellow). Read the
+  colours off the company's own logo, livery and site; colours from a host site's chrome (a series or
+  club page) are not theirs.
 - A photo of their car or their people beats a logo for the hero. A wide photographic banner (about 3:1)
   works as the hero when it shows their car.
 {VOICE}
@@ -140,6 +160,8 @@ Reply with ONLY a JSON object:
 "hero_image": "img-N"|null, "story_image": "img-N"|null, "gallery": ["img-N", ...] (0-6: photos, or clean
 drawings of their own cars and liveries, which show an offer well; never a logo),
 "colors": {{"primary": "#rrggbb", "secondary": "#rrggbb"|null, "tertiary": "#rrggbb"|null}},
+"design": {{"ground": "light"|"dark", "type": "modern"|"condensed"|"slab"|"serif", "shape": "square"|"soft"|"round",
+"hero": "photo"|"split"|"type", "headings": "normal"|"upper"}},
 "sections": ["offers"|"story"|"schedule"|"media", ...] (the order that sells this company best, 2-5),
 "notes": "what the builder must get right for this company"}}"""
 
@@ -169,9 +191,34 @@ def image_blocks(cap: Capture) -> list[dict[str, Any]]:
     return blocks
 
 
+DESIGN_CHOICES: dict[str, tuple[str, ...]] = {
+    "ground": ("light", "dark"),
+    "type": ("modern", "condensed", "slab", "serif"),
+    "shape": ("soft", "square", "round"),
+    "hero": ("photo", "split", "type"),
+    "headings": ("normal", "upper"),
+}
+
+
+def clean_design(raw: Any) -> dict[str, str]:
+    """The design choices, each one a known value (the first of its choices when missing or unknown)."""
+    given = raw if isinstance(raw, dict) else {}
+    return {key: given.get(key) if given.get(key) in choices else choices[0] for key, choices in DESIGN_CHOICES.items()}
+
+
+def current_site_blocks(cap: Capture) -> list[dict[str, Any]]:
+    """Their site as it stands, so the direction keeps their identity instead of inventing one."""
+    blocks: list[dict[str, Any]] = []
+    for i, tile in enumerate(cap.current_tiles[:2], 1):
+        blocks.append({"type": "text", "text": f"THEIR CURRENT WEBSITE, desktop, piece {i} from the top"})
+        blocks.append({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": media.jpeg_b64(tile)}})
+    return blocks
+
+
 def direction(asker: Asker, cap: Capture, brief: str, name: str) -> dict[str, Any]:
     content: list[dict[str, Any]] = [
         {"type": "text", "text": f"Company: {name}\n\nColour candidates found: {', '.join(cap.palette) or 'none'}\n\n{sources_text(cap, brief, 12000)}"},
+        *current_site_blocks(cap),
         *image_blocks(cap),
         {"type": "text", "text": "Set the direction now. JSON only."},
     ]
@@ -184,7 +231,10 @@ def direction(asker: Asker, cap: Capture, brief: str, name: str) -> dict[str, An
     colors = data.get("colors") if isinstance(data.get("colors"), dict) else {}
     hexes = [colors.get(k) if isinstance(colors.get(k), str) and re.fullmatch(r"#[0-9a-fA-F]{6}", colors.get(k) or "") else None
              for k in ("primary", "secondary", "tertiary")]
-    data["colors"] = {"primary": hexes[0] or (cap.palette[0] if cap.palette else "#f0c419"), "secondary": hexes[1], "tertiary": hexes[2]}
+    data["colors"] = {"primary": hexes[0] or (cap.palette[0] if cap.palette else "#1f4e79"), "secondary": hexes[1], "tertiary": hexes[2]}
+    data["design"] = clean_design(data.get("design"))
+    if data["hero_image"] is None:
+        data["design"]["hero"] = "type"
     return data
 
 
@@ -221,7 +271,8 @@ SHAPE = """Output shape (JSON). Strings have hard length limits; stay well under
 BUILD_SYSTEM = f"""You are Launch Control's builder. Launch Control is a business development firm: it builds the
 commercial engine behind a company (website, CRM, inquiries, follow-up) and runs it with them. You are
 writing the content for (1) a concept website for one company and (2) a one-page proposal to that company.
-The pages are rendered by Launch Control's own components; you write content only, in the shape below.
+The concept website is the company's own site: it speaks as them and never names Launch Control. Only the
+proposal is from Launch Control. You write content only, in the shape below.
 
 The concept website:
 - Its job: make the company's real offers easy to understand and make inquiring easy. Lead with what a
@@ -430,7 +481,7 @@ def revise(asker: Asker, cap: Capture, brief: str, name: str, built: Built, revi
         f"Company: {name}\n\nThe reviewer scored the current concept {review.get('score')}/10.\n"
         f"Summary: {review.get('summary', '')}\nDefects:\n{defects}\n\n"
         "Fix every defect, and every other instance of the same kind of problem, not just the one named. "
-        "Layout, type and colours are fixed by our components: you fix them through content (shorter or clearer "
+        "Layout, type and colours are set by the design direction: you fix problems through content (shorter or clearer "
         "headlines, better section order, better image choices, tighter copy, clearer offers, better fields).\n\n"
         f"Images you may use (by id):\n{images}\n\nLinks you may use (only these):\n" + "\n".join(sorted(allowed)) +
         f"\n\nCurrent content:\n{json.dumps(current)}\n\nSources:\n{sources_text(cap, brief)}\n\nReply with the full revised JSON only."

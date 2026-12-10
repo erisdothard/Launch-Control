@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { LeadProposal } from "@/lib/proposals/server";
-import { PANEL_COPY as C } from "@/lib/proposals/copy";
+import { PANEL_COPY as C, fill } from "@/lib/proposals/copy";
 import { approveProposalAction, queueProposalAction, saveProposalTextAction, type ProposalEdits } from "./proposalActions";
 
 // Build proposal on the lead page. Max gives a website (or links and a brief) and presses Build; the
@@ -156,6 +156,47 @@ function Editor({ proposal, onSaved }: { proposal: LeadProposal; onSaved: () => 
   );
 }
 
+function qaProblems(playbook: NonNullable<LeadProposal["playbook"]>): string[] {
+  const P: Record<string, string> = C.playbook.problem;
+  const out: string[] = [];
+  if (playbook.qa?.error) out.push(C.playbook.unmeasured);
+  for (const [view, v] of Object.entries(playbook.qa?.views ?? {})) {
+    for (const name of v.failed) if (P[name]) out.push(fill(P[name], { view }));
+  }
+  return out;
+}
+
+/** What each step of the site playbook did on this build. */
+function BuildSteps({ proposal }: { proposal: LeadProposal }) {
+  const pb = proposal.playbook;
+  if (!pb) return null;
+  const B = C.playbook;
+  const problems = qaProblems(pb);
+  const rows: { label: string; text: string; bad?: boolean }[] = [
+    {
+      label: B.inventory,
+      text: fill(B.inventoryLine, { pages: String(pb.inventory.pages), photos: String(pb.inventory.photos), colours: String(pb.inventory.colours), site: pb.inventory.has_site ? B.hasSite : B.noSite }),
+    },
+    { label: B.look, text: fill(B.lookLine, { ground: pb.look.ground, type: pb.look.type, shape: pb.look.shape, hero: pb.look.hero }) },
+    { label: B.copy, text: fill(B.copyLine, { count: String(proposal.site?.toConfirm.length ?? 0) }) },
+    { label: B.images, text: pb.images.sharpened > 0 ? fill(B.sharpened, { count: String(pb.images.sharpened) }) : B.notSharpened },
+    { label: B.qa, text: !pb.qa ? B.qaNone : pb.qa.passed ? B.qaPass : fill(B.qaFail, { problems: problems.join(", ") }), bad: Boolean(pb.qa && !pb.qa.passed) },
+  ];
+  return (
+    <div className="mt-4">
+      <p className="text-sm font-semibold text-[var(--color-text)]">{B.title}</p>
+      <dl className="mt-1.5 grid grid-cols-1 gap-x-4 gap-y-1.5 text-[14px] sm:grid-cols-[8.5rem_1fr]">
+        {rows.map((r) => (
+          <div key={r.label} className="contents">
+            <dt className="text-[var(--color-text-dim)]">{r.label}</dt>
+            <dd className={`m-0 ${r.bad ? "text-[var(--color-hot)]" : "text-[var(--color-text-muted)]"}`}>{r.text}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 function Ready({ proposal, onChange }: { proposal: LeadProposal; onChange: () => void }) {
   const [pending, start] = useTransition();
   const [copied, setCopied] = useState(false);
@@ -200,6 +241,7 @@ function Ready({ proposal, onChange }: { proposal: LeadProposal; onChange: () =>
           </a>
         </div>
       )}
+      <BuildSteps proposal={proposal} />
       {proposal.site && proposal.site.toConfirm.length > 0 && (
         <div className="mt-4">
           <p className="text-sm font-semibold text-[var(--color-text)]">{C.toConfirm}</p>
