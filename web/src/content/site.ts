@@ -598,7 +598,10 @@ const content: SiteContent = {
     email: "maxwell@golaunchcontrol.com",
     location: "Nashville, Tennessee",
     socialLabel: "Elsewhere",
-    social: [{ label: "GitHub", href: "https://github.com/erisdothard" }],
+    social: [
+      { label: "GitHub", href: "https://github.com/erisdothard" },
+      { label: "Built by Syntra AI", href: "https://www.syntraai.tech" },
+    ],
     credit: {
       prefix: "Engine model:",
       modelName: "Disassembled V8 Engine Block",
